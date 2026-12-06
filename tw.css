@@ -1,0 +1,21 @@
+/* Trendwerk – eigenständige App: Login, Hinweise, Briefkasten des Analysten. Farben aus dem Hauptstil (Petrol). */
+[hidden]{display:none!important}
+html,body{margin:0;padding:0;background:var(--bg)}
+body{padding-top:env(safe-area-inset-top)}
+#tw-login{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:24px;overflow:auto}
+#tw-login .tw-box{width:100%;max-width:380px;text-align:center}
+#tw-login .tw-logo{width:72px;height:72px;border-radius:18px;display:block;margin:0 auto 14px}
+#tw-login h1{margin:0 0 6px}
+#tw-login p{color:var(--leise);margin:0 0 18px}
+#tw-login input{width:100%;box-sizing:border-box;border:1px solid var(--linie);border-radius:12px;padding:12px;background:var(--flaeche);color:var(--tinte);font:inherit;font-size:17px;text-align:center;margin-bottom:8px}
+#tw-login input:focus{outline:2px solid var(--akzent);outline-offset:1px}
+#tw-login #tw-code{font-size:28px;letter-spacing:.3em;font-variant-numeric:tabular-nums}
+#tw-login .knopf{width:100%;min-height:48px;font-size:16px;margin-top:8px}
+#tw-login .tw-hin{font-size:13px;margin:14px 0 0}
+#tw-login .tw-hin a{color:var(--akzent)}
+#tw-login .tw-fehler{color:var(--krit);min-height:1.2em;margin:12px 0 0}
+.msg.wartet{color:var(--leise);border-style:dashed}
+.tab.tw-neu{position:relative}
+.tab.tw-neu::after{content:"";position:absolute;top:6px;right:calc(50% - 22px);width:8px;height:8px;border-radius:50%;background:var(--warn)}
+#stand{cursor:pointer}
+#tw-hinweis{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(70px + env(safe-area-inset-bottom));z-index:40;background:var(--band);color:var(--band-tinte);border:0;border-radius:99px;padding:10px 16px;font:inherit;font-weight:600;box-shadow:0 4px 18px rgba(0,0,0,.18);cursor:pointer;max-width:90vw}
