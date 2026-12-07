@@ -91,7 +91,7 @@
     const zeilen = SZEN.map(([k, name]) => { const x = sz[k] || {}, r = zahl(x.wert) !== null ? (x.wert / kurs - 1) * 100 : null, h = x.herleitung || {};
       return `<div class="th-szen ${k}"><div class="th-szen-kopf"><b>${name}</b><span class="num">${esc(x.p)} %</span><span class="num">${wert(x.wert, th.waehrung)}</span><span class="num ${r >= 0 ? "plus" : "minus"}">${pctText(r, 0)}</span></div>
         <div class="balken"><i style="width:${Math.max(0, Math.min(100, zahl(x.p) || 0))}%"></i></div>
-        <p class="klein">${esc(x.text)}${h.kennzahl ? ` <span class="leise">Herleitung: ${esc(h.kennzahl)} ${wert(h.wert, h.einheit)} × ${esc(String(h.vielfaches).replace(".", ","))}.</span>` : ""}</p></div>`; }).join("");
+        <p class="klein">${esc(x.text)}${h.kennzahl ? `<br><span class="leise">Herleitung: ${esc(h.kennzahl)} ${wert(h.wert, h.einheit)} × ${esc(String(h.vielfaches).replace(".", ","))}.</span>` : ""}</p></div>`; }).join("");
     const mit = s && zahl(s.erwartung_mit_markt) !== null && Math.abs(s.markt_delta || 0) >= 0.1
       ? ` Mit dem heutigen Stand der Prognosemärkte: <b>${pctText(s.erwartung_mit_markt)}</b> (${vz(s.markt_delta)} Punkte).` : "";
     return `<h3 class="th-h">Drei Szenarien für sechs Monate</h3><div class="karte">${zeilen}
