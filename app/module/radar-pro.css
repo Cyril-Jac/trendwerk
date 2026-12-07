@@ -6,6 +6,7 @@
 .rp-plaetze{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:10px}
 .rp-platz{display:flex;flex-direction:column;gap:3px;border:1px solid var(--linie);border-radius:10px;padding:10px;background:var(--bg);min-width:0}
 .rp-platz b{overflow-wrap:anywhere}
+.rp-platz .pill{white-space:normal;margin-top:3px}
 .rp-platz.rp-frei{border-style:dashed;border-color:var(--akzent);background:var(--akzent-hell);color:var(--akzent)}
 .rp-platz.rp-tausch{border-color:var(--warn)}
 .rp-karte{padding:6px 14px}

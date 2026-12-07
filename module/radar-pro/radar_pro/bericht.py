@@ -1,7 +1,7 @@
 """Setzt das Ergebnis zusammen: Landkarte, Rangliste, Kandidatenkarten mit Kurzbegründung, Szenarien und Aussenrisiken, Depot-Plätze."""
 import datetime as dt
 from . import SCHEMA, VERSION
-from .basis import parameter, datum, pct, chf
+from .basis import parameter, datum, pct, chf, tag
 from .screener import TEIL_TEXT, depot_bild, rangliste, auswahl
 from .szenarien import risiko_stand, szenarien
 from .trends import landkarte
@@ -41,15 +41,16 @@ def begruendung(k, trend, sz):
     stark = sorted(((v, n) for n, v in (k.get("teile") or {}).items() if v >= 0.2), reverse=True)[:2]
     schwach = sorted((v, n) for n, v in (k.get("teile") or {}).items() if v <= -0.2)[:1]
     if stark:
-        s.append("Dafür spricht: " + " und ".join(f"{TEIL_TEXT.get(n, n)} ({v:+.2f})" for v, n in stark)
-                 + (f"; dagegen: {TEIL_TEXT.get(schwach[0][1], schwach[0][1])} ({schwach[0][0]:+.2f})" if schwach else "") + ".")
+        s.append("Dafür spricht: " + " und ".join(f"{TEIL_TEXT.get(n, n)} (Teilnote {v:+.1f})" for v, n in stark)
+                 + (f"; dagegen: {TEIL_TEXT.get(schwach[0][1], schwach[0][1])} (Teilnote {schwach[0][0]:+.1f})".replace("-", "−") if schwach else "")
+                 + ". Teilnoten reichen von −1 bis +1.")
     s.append(f"Eigene Erwartung {pct(k['erwartung_pct'])} in sechs Monaten gegen {pct(k['drift_pct'])} für den Markt ({k['erwartung_quelle']}); "
              f"nach {k['kosten_pct']:.2f} % Kosten für Kauf und Verkauf bleiben {k['netto_pct']:+.1f} Punkte Mehrertrag.")
     if sz:
         z = sz["szenarien"]
         s.append(f"Spanne: {pct(z['schlecht']['rendite_pct'], 0)} bis {pct(z['gut']['rendite_pct'], 0)}"
                  + (f"; grösstes Aussenrisiko: {sz['groesstes_risiko']}" if sz.get("groesstes_risiko") else "") + ".")
-    s.append(k["platz"]["text"] + ".")
+    s.append(k["platz"]["text"][0].upper() + k["platz"]["text"][1:] + ".")
     return s
 
 
@@ -81,7 +82,7 @@ def bauen(data, trichter=None, scout=None, steckbriefe=None, recherche=None, kat
         alt = datum(t["beleg_stand"])
         if t["n_titel"] and (alt is None or (heute - alt).days > 30):
             offen.append({"art": "trend", "trend_id": t["id"], "trend": t["name"],
-                          "grund": "keine Belege mit Quelle und Datum" if alt is None else f"jüngster Beleg vom {t['beleg_stand']}, älter als 30 Tage"})
+                          "grund": "keine Belege mit Quelle und Datum" if alt is None else f"jüngster Beleg vom {tag(t['beleg_stand'])}, älter als 30 Tage"})
         t["kandidaten"] = [k["sym"] for k in kandidaten if k["trend_id"] == t["id"]]
     tausch = [{"neu": k["sym"], "neu_name": k["name"], **{x: k["platz"][x] for x in ("verdraengt", "verdraengt_name", "vorsprung_pct", "tauschkosten_pct", "text")}}
               for k in kandidaten if k["platz"]["art"] == "tausch"]

@@ -84,7 +84,7 @@ def test_mindesthaltedauer_sperrt_die_verdraengung(bau, eingabe):
     for p in eingabe["data"]["depot"]["positionen"]:
         p["seit"], p["frei_ab"] = "2026-09-15", "2027-03-15"
     k = kand(bau(), "CHIPA.X")
-    assert k["platz"]["art"] == "warteliste" and k["platz"]["frei_ab"] == "2027-03-17" and "Mindesthaltedauer" in k["platz"]["text"]
+    assert k["platz"]["art"] == "warteliste" and k["platz"]["frei_ab"] == "2027-03-17" and "Mindesthaltedauer" in k["platz"]["text"] and "17.03.2027" in k["platz"]["text"]
 
 
 def test_zu_kleiner_vorsprung_bleibt_auf_der_warteliste(bau, eingabe):

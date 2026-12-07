@@ -7,7 +7,7 @@
   const DATEI = "radar_pro.json", ABLAGE = "tw-radar-pro";
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const zahl = (x) => (typeof x === "number" && isFinite(x) ? x : null);
-  const pct = (x, n = 1) => (zahl(x) === null ? "–" : (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(n).replace(".", ",") + " %");
+  const pct = (x, n = 1) => (zahl(x) === null ? "–" : (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(n) + " %");
   const chf = (x) => (zahl(x) === null ? "–" : "CHF " + Math.round(x).toLocaleString("de-CH").replace(/[’,]/g, "'"));
   const kurs = (x, cur) => (zahl(x) === null ? "–" : x.toLocaleString("de-CH", { maximumFractionDigits: 2 }).replace(/’/g, "'") + (cur ? " " + esc(cur) : ""));
   const datum = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || "")); return m ? `${m[3]}.${m[2]}.${m[1]}` : esc(s || "–"); };
@@ -76,7 +76,7 @@
     const liste = zeilen.map((r) => `<div class="zeile rp-rang"><div><span class="num leise">${esc(r.rang_im_trend)}.</span> <b>${esc(r.name)}</b> <span class="klein leise">${esc(r.sym)}</span>
         ${r.im_depot ? `<span class="pill neutral">im Depot</span>` : r.waehlbar ? `<span class="pill gut">wählbar</span>` : ""}${r.trichter ? ` <span class="pill neutral">Trichter: ${esc(r.trichter)}</span>` : ""}</div>
       <div class="num rp-netto${farbe(r.netto_pct)}" title="Mehrertrag über 6 Monate nach Kosten">${zahl(r.netto_pct) === null ? "–" : pct(r.netto_pct).replace(" %", "")}</div>
-      <div class="meta"><span>${esc(r.trend)}</span><span>Erwartung ${pct(r.erwartung_pct)}</span><span>Kosten ${zahl(r.kosten_pct) === null ? "–" : r.kosten_pct.toFixed(2).replace(".", ",") + " %"}</span>${zahl(r.punkte) === null ? "" : `<span>Note ${esc(r.punkte)}</span>`}
+      <div class="meta"><span>${esc(r.trend)}</span><span>Erwartung ${pct(r.erwartung_pct)}</span><span>Kosten ${zahl(r.kosten_pct) === null ? "–" : r.kosten_pct.toFixed(2) + " %"}</span>${zahl(r.punkte) === null ? "" : `<span>Note ${esc(r.punkte)}</span>`}
         ${(r.ausschluss || []).map((a) => `<span class="rp-grund">${esc(a)}</span>`).join("")}</div></div>`).join("");
     return `<h2>Rangliste</h2><div class="karte"><div class="rp-filter"><label class="klein">Trend <select data-rp="trend">${wahl}</select></label>
       <label class="klein"><input type="checkbox" data-rp="nur"${z.nur ? " checked" : ""}> nur wählbare</label>
@@ -90,13 +90,13 @@
   function karte(k) {
     const e = k.erwartung, pl = PLATZ[(k.platz || {}).art] || PLATZ.warteliste, u = k.ueberschneidung || {};
     const sz = e ? ["schlecht", "mittel", "gut"].map((n) => { const s = e.szenarien[n]; return `<div class="rp-sz rp-${n}"><span class="klein leise">${n} · ${esc(s.p)} %</span><b class="num${farbe(s.rendite_pct)}">${pct(s.rendite_pct, 0)}</b><span class="klein num">${kurs(s.kurs, k.cur)}</span></div>`; }).join("") : "";
-    const ris = (k.aussenrisiken || []).map((r) => `<div class="zeile"><div>${esc(r.ereignis)}</div><div class="num">${zahl(r.p_pct) === null ? "–" : String(r.p_pct).replace(".", ",") + " %"}</div>
+    const ris = (k.aussenrisiken || []).map((r) => `<div class="zeile"><div>${esc(r.ereignis)}</div><div class="num">${zahl(r.p_pct) === null ? "–" : r.p_pct + " %"}</div>
       <div class="meta"><span>Wirkung ${pct(r.wirkung_pct, 0)}</span><span>${esc(r.quelle || "")}</span>${r.markt && r.markt.frage ? `<span>«${esc(r.markt.frage)}» bis ${datum(r.markt.ende)}</span>` : ""}<span>${esc(r.herkunft || "")}</span></div></div>`).join("");
     return `<article class="karte rp-kand" id="rp-k-${esc(k.sym)}"><header><div><h3>${esc(k.rang)}. ${esc(k.name)}</h3><span class="klein leise">${esc(k.sym)} · ${esc(k.trend)} · ${kurs(k.kurs, k.cur)}</span></div>
       <span class="pill ${pl[0]}">${pl[1]}</span></header>
       <div class="kacheln"><div class="kachel"><b class="${farbe(k.erwartung_pct).trim()}">${pct(k.erwartung_pct)}</b><span class="klein leise">eigene Erwartung, 6 Monate</span></div>
         <div class="kachel"><b class="${farbe(k.netto_pct).trim()}">${pct(k.netto_pct).replace(" %", "")}</b><span class="klein leise">Punkte Mehrertrag nach Kosten</span></div>
-        <div class="kachel"><b>${zahl(k.kosten_pct) === null ? "–" : k.kosten_pct.toFixed(2).replace(".", ",") + " %"}</b><span class="klein leise">Kauf und Verkauf (${chf(k.kosten_chf)})</span></div></div>
+        <div class="kachel"><b>${zahl(k.kosten_pct) === null ? "–" : k.kosten_pct.toFixed(2) + " %"}</b><span class="klein leise">Kauf und Verkauf (${chf(k.kosten_chf)})</span></div></div>
       <ul class="rp-begr">${(k.begruendung || []).map((s) => `<li>${esc(s)}</li>`).join("")}</ul>
       ${sz ? `<h3>Erwartung in drei Szenarien</h3><div class="rp-szenarien">${sz}</div><p class="klein leise">${esc(e.herleitung || "")}. Eigene Schätzung des Systems, keine Kursziele von Analysten.</p>` : `<p class="leise">Szenarien nicht rechenbar.</p>`}
       <h3>Aussenrisiken</h3>${ris ? `<div class="rp-risiken">${ris}</div>` : `<p class="leise">Noch keine Aussenrisiken verknüpft. Die Recherche steht aus.</p>`}

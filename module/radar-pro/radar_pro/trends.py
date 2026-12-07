@@ -3,6 +3,7 @@ Quellen der Landkarte, in dieser Reihenfolge: Themen des Radars (data.json), The
 der Katalog im Repo (trends.json: Kette, Treiber, erste Belege) und die Recherche des Laufs (radar_pro_recherche.json).
 Stärke und Reife rechnet der Code aus Kursdaten und Kennzahlen; Texte und Belege liefert die Recherche."""
 import json
+import re
 from pathlib import Path
 from .basis import klemm, median, mittel, schluessel, kennung, zahl
 
@@ -113,9 +114,11 @@ def landkarte(data, scout=None, katalog=None, recherche=None, trichter=None, ste
     trends = {}
 
     def trend(name, quelle):
+        name = re.sub(r"\s*\([^)]*\)", "", str(name or "")).strip() or str(name or "")   # «Thema (Kürzel)» ist dasselbe Thema
         k = schluessel(name)
         for t in trends.values():
-            if k == t["_k"] or k in t["_aliase"]:
+            gleich = min(len(k), len(t["_k"])) >= 12 and (k.startswith(t["_k"]) or t["_k"].startswith(k))
+            if k == t["_k"] or k in t["_aliase"] or gleich:
                 if quelle not in t["quellen"]:
                     t["quellen"].append(quelle)
                 return t

@@ -69,7 +69,13 @@ def datum(x):
 
 
 def pct(x, n=1):
-    return f"{x:+.{n}f} %"
+    return f"{x:+.{n}f} %".replace("-", "−")
+
+
+def tag(x):
+    """Datum für Texte: 02.09.2026."""
+    d = datum(x)
+    return d.strftime("%d.%m.%Y") if d else str(x or "–")
 
 
 def chf(x):

@@ -3,7 +3,7 @@ Regeln: höchstens 1 bis 2 Titel pro Trend, Mindesthaltedauer 6 Monate, nur Akti
 import datetime as dt
 import math
 from . import kosten as ko
-from .basis import zahl, datum, pct, chf
+from .basis import zahl, datum, pct, chf, tag
 from .szenarien import grunderwartung
 
 SPERR_SIGNALE = ("Kein Einstieg", "These gebrochen", "Verkaufen")
@@ -38,7 +38,7 @@ def depot_bild(data, pool, p, heute):
             "frei": max(0, plaetze - len(aktien)), "ueberbelegt": max(0, len(aktien) - plaetze), "positionsgroesse_chf": round(groesse, 2),
             "min_position_chf": round(mindest, 2), "min_position_quelle": "Einstellung" if p["min_position_chf"] else "aus den Saxo-Kosten hergeleitet",
             "belegung": belegung, "cfd": [{"sym": x["sym"], "name": x.get("name") or x["sym"]} for x in cfd],
-            "text": f"{plaetze} Plätze zu je rund {chf(groesse)}: kleinere Positionen als {chf(mindest)} lohnen sich wegen der Gebühren nicht"
+            "text": f"{plaetze} Plätze zu je rund {chf(groesse)}: kleinere Positionen als {chf(mindest)} lohnen sich wegen der Gebühren nicht."
             if plaetze else "kein Kapital für Aktienpositionen erkannt"}
 
 
@@ -169,7 +169,7 @@ def auswahl(trends, zeilen, depot, data, p, heute):
                              "text": f"{warum_voll}: würde {b['name']} verdrängen. Erwartung {pct(z['erwartung_pct'])} gegen {pct(b['erwartung_pct'])}, "
                              f"Vorsprung {vorsprung:.1f} Punkte bei {tk:.2f} % Tauschkosten und {p['tausch_puffer_pct']:.0f} Punkten Puffer"
                              + (f"; {b['name']} steht ohnehin auf «{b['signal']}»" if b["signal"] in SPERR_SIGNALE else "")
-                             + f". {b['name']} ist seit {b['frei_ab']} frei (Haltedauer erfüllt)"}
+                             + f". {b['name']} ist seit {tag(b['frei_ab'])} frei (Haltedauer erfüllt)"}
                 else:
                     platz = {"art": "warteliste", "gegen": b["sym"], "vorsprung_pct": round(vorsprung, 2), "noetig_pct": round(noetig, 2),
                              "text": f"{warum_voll}: schwächster freier Titel ist {b['name']} ({pct(b['erwartung_pct'])}). Der Vorsprung von "
@@ -178,7 +178,7 @@ def auswahl(trends, zeilen, depot, data, p, heute):
                 frueh = min((b["frei_ab"] for b in wahl if b["gesperrt"] and b["frei_ab"]), default=None)
                 platz = {"art": "warteliste", "frei_ab": frueh,
                          "text": f"{warum_voll} und alle Titel stehen noch in der Mindesthaltedauer von 6 Monaten"
-                         + (f"; der erste wird am {frueh} frei" if frueh else "")}
+                         + (f"; der erste wird am {tag(frueh)} frei" if frueh else "")}
         kandidaten.append({**z, "platz": platz, "ueberschneidung": ueberschneidung(z, trends_je_sym, depot),
                            "trend_staerke": je_trend[z["trend_id"]]["staerke"], "trend_reife": je_trend[z["trend_id"]]["reife"]})
     for i, k in enumerate(kandidaten, 1):

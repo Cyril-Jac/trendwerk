@@ -64,3 +64,13 @@ def test_steckbrief_risiken_gelten_fuer_den_trend(eingabe):
     trends, _ = landkarte(eingabe["data"], None, {"trends": []}, None, None, eingabe["steckbriefe"])
     ki = next(x for x in trends if x["name"] == "KI-Halbleiter")
     assert [r["pm"]["slug"] for r in ki["aussenrisiken"]] == ["erfundener-markt-rezession"]   # nur Risiken mit Markt wandern zum Trend
+
+
+def test_zusatz_in_klammern_und_laengerer_name_sind_dasselbe_thema():
+    data = {"themen": [{"name": "Auftragsfertiger für Medikamente ausserhalb Chinas", "titel": [{"sym": "A", "mom": 0.3, "r6m": 0.1, "vom_hoch": -0.05}]}]}
+    scout = [{"thema": "Auftragsfertiger für Medikamente ausserhalb Chinas (Gesetz XY): Untertitel", "titel": [{"sym": "A", "name": "Firma A", "rolle": "Rolle A"}]},
+             {"thema": "Strom", "titel": []}, {"thema": "Stromspeicher", "titel": []}]
+    trends, _ = landkarte(data, scout, {"trends": []})
+    assert len([x for x in trends if x["name"].startswith("Auftragsfertiger")]) == 1
+    assert trends[0]["titel"][0]["rolle"] == "Rolle A" and set(trends[0]["quellen"]) == {"Radar", "Scout"}
+    assert {"Strom", "Stromspeicher"} <= {x["name"] for x in trends}          # kurze Namen werden nicht zusammengelegt
