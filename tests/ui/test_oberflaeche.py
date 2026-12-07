@@ -44,6 +44,9 @@ def vergleichen(name: str, png: bytes):
     from io import BytesIO
     from PIL import Image, ImageChops
     BILDER.mkdir(exist_ok=True)
+    ERGEBNIS.mkdir(exist_ok=True)
+    (ERGEBNIS / "alle").mkdir(exist_ok=True)
+    (ERGEBNIS / "alle" / f"{name}.png").write_bytes(png)   # jede Aufnahme, um Referenzbilder aus der CI zu übernehmen
     ziel = BILDER / f"{name}.png"
     if os.environ.get("BILDER_NEU") or not ziel.exists():
         ziel.write_bytes(png)

@@ -48,11 +48,12 @@ jobs:
       - name: Oberfläche (Barrierefreiheit, Überlauf, Bildvergleich, Budget)
         run: python -m pytest -q tests/ui
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: always()
         with:
-          name: abweichende-bilder
+          name: bilder-ci
           path: tests/ui/ergebnis/
           if-no-files-found: ignore
+          retention-days: 14
 
   edge:
     runs-on: ubuntu-24.04
