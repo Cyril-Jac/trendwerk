@@ -1,0 +1,361 @@
+"""Prüfung eines Entwurfs, bevor er an den Gegenleser, den Faktenprüfer und die Veröffentlichung geht.
+
+Fehler (blockieren): Form und Pflichtfelder, Pflicht zur Haltung, unbekannte Belege, nicht handelbare Instrumente,
+unmögliche Kurse und Daten. Hinweise (gehen an den Faktenprüfer): Zahlen im Text, die in keinem Beleg vorkommen.
+Kennzahlen: geprüfte und gestrichene Aussagen (Halluzinationsrate), fehlende oder leere Haltungen (Lähmungsrate)."""
+from __future__ import annotations
+
+import datetime as dt
+import re
+
+ARTEN = {"ausgabe", "eilmeldung", "these", "quartal"}
+HALTUNGEN = {"bleibt", "aendert", "raus", "bedingung_erfuellt", "bedingung_faellt"}
+AUSF = {"markt", "limit", "kurs_bedingung", "ereignis_bedingung"}
+BELEG = re.compile(r"\[(F\d{1,4}|F-[A-Z]-\d{4}-\d{2}-\d{2}(?:-\d+)?-\d+|D:[A-Z]+:[^\]\s]{1,40}:\d{4}-\d{2}-\d{2}|N\d{1,3}|C-\d{4})\]")
+ZAHL = re.compile(r"(?<![\w.,])[-+−]?\d{1,3}(?:['’\s]\d{3})*(?:[.,]\d+)?(?:\s?%|\s?Prozent| Mrd\.?| Mio\.?)?")
+DATUM = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+MIN_BEGRUENDUNG = 60
+
+
+def _t(x):
+    return isinstance(x, str) and x.strip() != ""
+
+
+def _zahl(x):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return None
+
+
+def texte(e: dict) -> list[tuple[str, str]]:
+    """Alle Fliesstexte eines Entwurfs mit ihrer Stelle."""
+    aus = [("titel", e.get("titel") or ""), ("lead", e.get("lead") or "")]
+    for i, a in enumerate(e.get("abschnitte") or []):
+        aus.append((f"abschnitt {i + 1}", a.get("text") or ""))
+    for h in e.get("haltungen") or []:
+        aus.append((f"haltung {h.get('call')}", h.get("begruendung") or ""))
+    for c in e.get("calls") or []:
+        for f in ("these", "scheitern"):
+            aus.append((f"{c.get('lokal')} {f}", c.get(f) or ""))
+        aus.append((f"{c.get('lokal')} ausstieg", (c.get("ausstieg") or {}).get("plan") or ""))
+    bk = e.get("bester_kandidat") or {}
+    aus.append(("bester kandidat", bk.get("begruendung") or ""))
+    return aus
+
+
+def saetze(text: str) -> list[str]:
+    return [s.strip() for s in re.split(r"(?<=[.!?])\s+(?=[A-ZÄÖÜ«\"(])", text) if s.strip()]
+
+
+def zahlen_in(text: str) -> list[float]:
+    aus = []
+    for m in ZAHL.finditer(text or ""):
+        s = m.group(0).replace("−", "-").replace("'", "").replace("’", "").replace(" ", "")
+        s = re.sub(r"(%|Prozent|Mrd\.?|Mio\.?)$", "", s)
+        s = s.replace(",", ".")
+        try:
+            aus.append(float(s))
+        except ValueError:
+            continue
+    return aus
+
+
+def pruefen(e: dict, lage: dict, kurse: dict, fakten: list[dict], heute: str, endgueltig: bool = False,
+            faktenpruefung: dict | None = None) -> dict:
+    """e: Entwurf. lage: Antwort von /redaktion/lage. kurse: {symbol: Kursbild}. fakten: Fakten des Rechercheurs.
+    Rückgabe: {fehler: [...], hinweise: [...], kennzahlen: {...}}"""
+    F, H = [], []
+    art = e.get("art")
+    if art not in ARTEN:
+        F.append("art muss ausgabe, eilmeldung, these oder quartal sein")
+    if not _t(e.get("titel")):
+        F.append("Titel fehlt")
+    if not e.get("abschnitte") or not all(_t(a.get("text")) for a in e.get("abschnitte") or []):
+        F.append("Abschnitte mit Text fehlen")
+
+    # ---------- Belege
+    lokale = {f.get("lokal"): f for f in fakten}
+    for f in fakten:
+        if not re.match(r"^F\d{1,4}$", str(f.get("lokal") or "")):
+            F.append(f"Fakt ohne Kennung F1, F2 …: {str(f.get('aussage'))[:60]}")
+        if not _t(f.get("quelle_url")) or not str(f.get("quelle_url")).startswith("http"):
+            F.append(f"Fakt {f.get('lokal')}: Quelle (URL) fehlt")
+        if f.get("stufe") not in ("A", "B", "C"):
+            F.append(f"Fakt {f.get('lokal')}: Stufe A, B oder C fehlt")
+        if f.get("typ") not in ("zahl", "datum", "ereignis", "zitat", "aussage"):
+            F.append(f"Fakt {f.get('lokal')}: Typ fehlt (zahl, datum, ereignis, zitat, aussage)")
+        if f.get("typ") == "zitat" and not (_t(f.get("original")) and _t(f.get("uebersetzung"))):
+            F.append(f"Fakt {f.get('lokal')}: Zitat braucht Original und Übersetzung")
+        if not DATUM.match(str(f.get("quelle_datum") or "")):
+            H.append(f"Fakt {f.get('lokal')}: Datum der Quelle fehlt – Alter der Information unklar")
+    alte = {f["id"]: f for f in lage.get("fakten") or []}
+    calls_neu = {c.get("lokal"): c for c in e.get("calls") or []}
+    offene = {c["id"]: c for c in lage.get("offene_calls") or []}
+    alle_calls = set(offene) | {c["id"] for c in lage.get("geschlossene_calls") or []}
+    daten = _datenbelege(kurse, lage)
+    verwendet = set()
+    for stelle, t in texte(e):
+        for m in BELEG.finditer(t):
+            b = m.group(1)
+            verwendet.add(b)
+            if b.startswith("F-") and b not in alte:
+                F.append(f"{stelle}: Beleg [{b}] ist nicht in der Faktenbank der Lage")
+            elif re.match(r"^F\d", b) and b not in lokale:
+                F.append(f"{stelle}: Beleg [{b}] fehlt in fakten.json")
+            elif b.startswith("D:") and b not in daten:
+                F.append(f"{stelle}: Datenbeleg [{b}] passt zu keinem Kurs im Archiv (erst «kurse» holen)")
+            elif re.match(r"^N\d", b) and b not in calls_neu:
+                F.append(f"{stelle}: Verweis [{b}] auf einen Call, den es im Entwurf nicht gibt")
+            elif b.startswith("C-") and b not in alle_calls:
+                F.append(f"{stelle}: Verweis [{b}] auf einen unbekannten Call")
+
+    # ---------- Pflicht zur Haltung
+    haltungen = {h.get("call"): h for h in e.get("haltungen") or []}
+    noetig = len(offene) if art == "ausgabe" else len(haltungen)
+    fehlend = 0
+    for cid, c in offene.items():
+        h = haltungen.get(cid)
+        zustand = (c.get("stand") or {}).get("zustand")
+        if not h:
+            if art == "ausgabe":
+                F.append(f"Pflicht zur Haltung: zu {cid} ({c.get('name')}) fehlt bleibt, ändert oder raus")
+                fehlend += 1
+            continue
+        if h.get("haltung") not in HALTUNGEN:
+            F.append(f"Haltung zu {cid}: «{h.get('haltung')}» ist keine gültige Haltung")
+        if len((h.get("begruendung") or "").strip()) < MIN_BEGRUENDUNG:
+            H.append(f"Haltung zu {cid}: Begründung zu knapp – zählt als fehlende Haltung (Lähmung)")
+            fehlend += 1
+        if h.get("haltung") == "aendert" and not any(k in (h.get("aenderung") or {}) for k in ("stopp", "kursziel", "horizont_bis", "plan")):
+            F.append(f"Haltung zu {cid}: «ändert» braucht neue Werte (stopp, kursziel, horizont_bis oder plan)")
+        if zustand == "faellig" and h.get("haltung") not in ("raus",) and not (h.get("aenderung") or {}).get("horizont_bis"):
+            F.append(f"{cid} ist fällig (Horizont überschritten): raus oder ändert mit neuem horizont_bis")
+        if h.get("haltung") in ("bedingung_erfuellt", "bedingung_faellt") and (c.get("ausfuehrung") or {}).get("typ") != "ereignis_bedingung":
+            F.append(f"Haltung zu {cid}: {h.get('haltung')} gibt es nur bei Calls mit Ereignisbedingung")
+    for cid in haltungen:
+        if cid not in offene:
+            F.append(f"Haltung zu {cid}: kein offener Call")
+
+    # ---------- Bester Kandidat
+    bk = e.get("bester_kandidat")
+    kandidat_klar = False
+    if art == "ausgabe":
+        if not bk or not _t(bk.get("symbol")):
+            F.append("Bester Kandidat fehlt (Symbol, Name, kaufen ja/nein, Begründung)")
+            fehlend += 1
+        elif not isinstance(bk.get("kaufen"), bool):
+            F.append("Bester Kandidat: kaufen muss klar true oder false sein – «vielleicht» gilt nicht")
+            fehlend += 1
+        else:
+            kandidat_klar = len((bk.get("begruendung") or "").strip()) >= 80
+            if not kandidat_klar:
+                H.append("Bester Kandidat: Begründung zu knapp")
+        if bk and bk.get("kaufen") is True and not any(c.get("symbol") == bk.get("symbol") and c.get("art") == "kauf"
+                                                       for c in e.get("calls") or []) \
+                and not any(c.get("symbol") == bk.get("symbol") for c in offene.values()):
+            F.append("Bester Kandidat mit kaufen=true, aber ohne Kauf-Call im Entwurf")
+        noetig += 1
+
+    # ---------- Neue Calls
+    for k, c in calls_neu.items():
+        _call_pruefen(k, c, kurse, lokale, alte, heute, F, H)
+
+    # ---------- Fahrplan-Urteile (vom Faktenprüfer)
+    for u in e.get("fahrplan_pruefung") or []:
+        if u.get("call") not in alle_calls:
+            F.append(f"Fahrplan-Urteil zu unbekanntem Call {u.get('call')}")
+        if u.get("urteil") not in ("eingetreten", "teilweise", "nicht_eingetreten", "offen"):
+            F.append(f"Fahrplan-Urteil {u.get('call')}: {u.get('urteil')} unbekannt")
+
+    # ---------- Gegenlesung
+    gl = e.get("gegenlesung") or []
+    if len(gl) > 3:
+        F.append("Höchstens drei Einwände des Gegenlesers")
+    for g in gl:
+        if not _t(g.get("einwand")) or not _t(g.get("antwort")):
+            F.append("Jeder Einwand braucht eine Antwort des Autors")
+
+    # ---------- Zahlen im Text (Hinweise)
+    erlaubt = _erlaubte_zahlen(fakten, lage, kurse, e)
+    for stelle, t in texte(e):
+        for s in saetze(t):
+            if BELEG.search(s):
+                continue
+            for z in zahlen_in(s):
+                if abs(z) <= 12 or 1900 <= abs(z) <= 2100:   # kleine Zahlen und Jahreszahlen
+                    continue
+                if not any(_nah(z, x) for x in erlaubt):
+                    H.append(f"{stelle}: Zahl {z:g} ohne Beleg im Satz «{s[:110]}»")
+                    break
+
+    # ---------- Faktenprüfung
+    kz = {"haltungen_noetig": noetig, "haltungen_fehlend": fehlend, "kandidat_klar": kandidat_klar,
+          "fakten": len(fakten), "belege_im_text": len(verwendet)}
+    if faktenpruefung is not None:
+        aussagen = faktenpruefung.get("aussagen") or []
+        gepr = [a for a in aussagen if a.get("urteil") != "urteil"]
+        schlecht = [a for a in gepr if a.get("urteil") in ("nicht_gedeckt", "falsch")]
+        kz["aussagen_geprueft"] = len(gepr)
+        kz["aussagen_gestrichen"] = len(schlecht)
+        if endgueltig:
+            volltext = "\n".join(t for _, t in texte(e))
+            for a in schlecht:
+                s = (a.get("satz") or "").strip()
+                if len(s) >= 25 and s in volltext:
+                    F.append(f"Vom Faktenprüfer beanstandet und noch im Text: «{s[:120]}»")
+    elif endgueltig:
+        F.append("faktenpruefung.json fehlt – ohne Faktenprüfung keine Veröffentlichung")
+    return {"fehler": F, "hinweise": H, "kennzahlen": kz}
+
+
+def _call_pruefen(k, c, kurse, lokale, alte, heute, F, H):
+    sym = c.get("symbol")
+    if c.get("art") not in ("kauf", "warnung"):
+        F.append(f"{k}: art muss kauf oder warnung sein (keine Optionen, Derivate oder Leerverkäufe)")
+    b = kurse.get(sym)
+    if not b:
+        F.append(f"{k}: für {sym} fehlen Kurse – zuerst «kurse {sym}» holen")
+        letzter = None
+    else:
+        letzter = b.get("schluss")
+        if not b.get("handelbar"):
+            F.append(f"{k}: {sym} ist nicht handelbar im Sinne des Statuts ({b.get('handelbar_grund')})")
+        if c.get("waehrung") and b.get("waehrung") and c["waehrung"] != b["waehrung"]:
+            F.append(f"{k}: Währung {c['waehrung']} passt nicht zu {b['waehrung']} im Archiv")
+    bt = c.get("benchmark_thema")
+    if not _t(bt):
+        F.append(f"{k}: Themen-ETF als Vergleich fehlt")
+    elif bt not in kurse:
+        F.append(f"{k}: Kurse des Themen-ETF {bt} fehlen – «kurse {bt}» holen")
+    a = c.get("ausfuehrung") or {}
+    typ = a.get("typ")
+    if typ not in AUSF:
+        F.append(f"{k}: Ausführung markt, limit, kurs_bedingung oder ereignis_bedingung")
+    if typ and typ != "markt":
+        g = a.get("gueltig_bis")
+        if not DATUM.match(str(g or "")):
+            F.append(f"{k}: gueltig_bis fehlt")
+        elif g < heute:
+            F.append(f"{k}: gueltig_bis liegt in der Vergangenheit")
+    if c.get("art") == "warnung" and typ != "markt":
+        F.append(f"{k}: Warnungen gelten ab der nächsten Eröffnung (Ausführung markt)")
+    if letzter:
+        if typ == "limit":
+            L = _zahl(a.get("limit"))
+            if not L or L <= 0:
+                F.append(f"{k}: Limit fehlt")
+            elif L > letzter * 1.05:
+                F.append(f"{k}: Limit {L:g} liegt mehr als 5 % über dem letzten Schluss {letzter:g} – das ist ein Marktkauf")
+            elif L < letzter * 0.5:
+                F.append(f"{k}: Limit {L:g} ist weniger als die Hälfte des letzten Schlusses – unrealistisch")
+        if typ == "kurs_bedingung":
+            K = _zahl(a.get("kurs"))
+            if not K or a.get("richtung") not in ("ueber", "unter"):
+                F.append(f"{k}: Kursbedingung braucht kurs und richtung (ueber/unter)")
+            elif (a["richtung"] == "ueber" and K <= letzter) or (a["richtung"] == "unter" and K >= letzter):
+                H.append(f"{k}: Kursbedingung ist schon erfüllt – wird zur nächsten Eröffnung ausgeführt")
+        au = c.get("ausstieg") or {}
+        s, z = _zahl(au.get("stopp")), _zahl(au.get("kursziel"))
+        ref = _zahl(a.get("limit")) if typ == "limit" else (_zahl(a.get("kurs")) if typ == "kurs_bedingung" else letzter)
+        ref = ref or letzter
+        if c.get("art") == "kauf":
+            if s is not None and s >= ref:
+                F.append(f"{k}: Stopp {s:g} liegt nicht unter dem Einstieg (rund {ref:g})")
+            if z is not None and z <= ref:
+                F.append(f"{k}: Kursziel {z:g} liegt nicht über dem Einstieg (rund {ref:g})")
+    if typ == "ereignis_bedingung" and not _t(a.get("ereignis")):
+        F.append(f"{k}: Ereignis der Bedingung beschreiben")
+    for f in ("these", "scheitern"):
+        if not _t(c.get(f)):
+            F.append(f"{k}: {'These' if f == 'these' else 'Vorab-Analyse des Scheiterns'} fehlt")
+    if not _t((c.get("ausstieg") or {}).get("plan")):
+        F.append(f"{k}: Ausstiegsplan fehlt")
+    if not (c.get("ausstieg") or {}).get("signale"):
+        H.append(f"{k}: keine Ausstiegssignale genannt")
+    fp = c.get("fahrplan") or []
+    if not fp:
+        F.append(f"{k}: Fahrplan fehlt (erwartete Ereignisse mit Datum und woran man sie erkennt)")
+    for i, p in enumerate(fp):
+        if not _t(p.get("ereignis")) or not DATUM.match(str(p.get("erwartet_bis") or "")):
+            F.append(f"{k}: Fahrplan-Punkt {i + 1} braucht Ereignis und erwartet_bis")
+        elif p["erwartet_bis"] < heute:
+            F.append(f"{k}: Fahrplan-Punkt {i + 1} liegt in der Vergangenheit")
+        if not _t(p.get("pruefung")):
+            H.append(f"{k}: Fahrplan-Punkt {i + 1}: woran erkennt man, dass er eingetreten ist?")
+    hz = c.get("horizont_bis")
+    if not DATUM.match(str(hz or "")):
+        F.append(f"{k}: horizont_bis fehlt")
+    else:
+        if hz <= (dt.date.fromisoformat(heute) + dt.timedelta(days=14)).isoformat():
+            F.append(f"{k}: Horizont kürzer als zwei Wochen – das ist kein Call, sondern ein Tipp")
+        if c.get("outperformance_ab") and c["outperformance_ab"] > hz:
+            F.append(f"{k}: Outperformance erst nach dem Horizont erwartet")
+    for f, w in (("einsatz", ("klein", "normal", "gross")), ("ueberzeugung", ("niedrig", "mittel", "hoch")),
+                 ("faktenlage", ("belegt", "teilweise", "spekulation"))):
+        if c.get(f) not in w:
+            F.append(f"{k}: {f} muss {', '.join(w)} sein")
+    belege = c.get("fakten") or []
+    if not belege and c.get("faktenlage") != "spekulation":
+        F.append(f"{k}: keine Fakten genannt – dann ist die Faktenlage «spekulation»")
+    for b in belege:
+        if b not in lokale and b not in alte:
+            F.append(f"{k}: Fakt {b} unbekannt")
+    if belege and all((lokale.get(b) or alte.get(b) or {}).get("stufe") == "C" for b in belege) and c.get("faktenlage") == "belegt":
+        F.append(f"{k}: nur Quellen der Stufe C – «belegt» ist zu stark")
+
+
+def _datenbelege(kurse: dict, lage: dict) -> set[str]:
+    aus = set()
+    for s, b in kurse.items():
+        for d in b.get("_tage") or [b.get("datum")]:
+            if d:
+                aus.add(f"D:KURS:{s}:{d}")
+    for z in (lage.get("markt") or {}).get("werte") or []:
+        if z.get("symbol") and z.get("datum"):
+            aus.add(f"D:KURS:{z['symbol']}:{z['datum']}")
+    for d in lage.get("daten") or []:
+        aus.add(f"D:{str(d.get('quelle')).upper()}:{d.get('schluessel')}:{d.get('datum')}")
+    return aus
+
+
+def _erlaubte_zahlen(fakten, lage, kurse, e) -> list[float]:
+    aus = []
+    for f in list(fakten) + list(lage.get("fakten") or []):
+        aus += zahlen_in(" ".join(str(f.get(k) or "") for k in ("aussage", "original", "uebersetzung")))
+        w = f.get("wert")
+        if isinstance(w, (int, float)):
+            aus.append(float(w))
+        elif isinstance(w, dict):
+            aus += [float(v) for v in w.values() if isinstance(v, (int, float))]
+    for b in kurse.values():
+        for k in ("schluss", "hoch_52w", "tief_52w"):
+            if isinstance(b.get(k), (int, float)):
+                aus.append(float(b[k]))
+        for k in ("w1", "m1", "m3", "m12", "seit_jahresbeginn", "abstand_hoch"):
+            if isinstance(b.get(k), (int, float)):
+                aus.append(round(b[k] * 100, 1))
+    for z in (lage.get("markt") or {}).get("werte") or []:
+        for k, v in z.items():
+            if isinstance(v, (int, float)):
+                aus += [float(v), round(float(v) * 100, 1)]
+    for d in lage.get("daten") or []:
+        w = d.get("wert") or {}
+        aus += [float(v) for v in (w.values() if isinstance(w, dict) else []) if isinstance(v, (int, float))]
+    for c in e.get("calls") or []:   # eigene Grenzen, Ziele und Stopps dürfen im Text stehen
+        for v in list((c.get("ausfuehrung") or {}).values()) + list((c.get("ausstieg") or {}).values()):
+            if isinstance(v, (int, float)):
+                aus.append(float(v))
+    for h in e.get("haltungen") or []:
+        for v in (h.get("aenderung") or {}).values():
+            if isinstance(v, (int, float)):
+                aus.append(float(v))
+    return aus
+
+
+def _nah(a: float, b: float) -> bool:
+    if a == b:
+        return True
+    if b == 0:
+        return abs(a) < 0.05
+    return abs(a / b - 1) <= 0.012 or abs(abs(a) - abs(b)) <= 0.051

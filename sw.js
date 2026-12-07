@@ -1,16 +1,29 @@
-/* Service Worker Trendwerk: App-Hülle offline, zuerst Netz (damit neue Versionen sofort da sind). Daten aus Supabase nie im Cache. */
-const VERSION = "trendwerk-2.0.0";
-const HUELLE = ["./", "index.html", "tw.css?v=1.0.0", "tw-basis.js?v=1.0.0", "tw-app.js?v=1.0.0", "vendor/supabase.js", "manifest.webmanifest",
-  "icons/icon-192.png", "icons/apple-touch-icon.png",
-  "app/module/rahmen.css?v=1.3.0", "app/module/rahmen.js?v=1.3.0", "app/module/registry.json?v=1.3.0",
-  "ui/schale.css?v=2.0.0", "ui/schale.js?v=2.0.0"];
-self.addEventListener("install", (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(HUELLE)).then(() => self.skipWaiting())); });
+// Service Worker von Trendwerk 3: Hülle (HTML, Skripte, Stil, Schriften) für unterwegs zwischenspeichern.
+// Daten kommen nie aus diesem Speicher (die App hält den letzten Stand selbst und zeigt sein Alter).
+const VERSION = "trendwerk-3.0.0";
+const HUELLE = [
+  "./", "index.html", "manifest.webmanifest", "styles/app.css?v=3.0.0", "app/main.js?v=3.0.0",
+  "vendor/supabase.js", "vendor/preact/preact.module.js", "vendor/preact/hooks.module.js", "vendor/preact/jsxRuntime.module.js",
+  "fonts/newsreader-opsz.woff2", "fonts/plex-sans-400.woff2", "fonts/plex-sans-500.woff2", "fonts/plex-sans-600.woff2",
+  "icons/icon-192.png",
+];
+
+self.addEventListener("install", (e) => {
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(HUELLE)).then(() => self.skipWaiting()));
+});
 self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((n) => n !== VERSION).map((n) => caches.delete(n)))).then(() => self.clients.claim()));
 });
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.origin !== location.origin) return; // Supabase und Schriften nie cachen
-  e.respondWith(fetch(e.request).then((r) => { if (r.ok) { const k = r.clone(); caches.open(VERSION).then((c) => c.put(e.request, k)); } return r; })
-    .catch(() => caches.match(e.request).then((r) => r || caches.match("index.html"))));
+  if (e.request.method !== "GET" || url.origin !== location.origin) return;   // Supabase und Fremdes nie aus dem Speicher
+  if (e.request.mode === "navigate") {
+    e.respondWith(fetch(e.request).then((r) => { caches.open(VERSION).then((c) => c.put("index.html", r.clone())); return r; })
+      .catch(() => caches.match("index.html")));
+    return;
+  }
+  e.respondWith(caches.match(e.request).then((t) => t || fetch(e.request).then((r) => {
+    if (r.ok && /\/(app|styles|fonts|vendor|icons)\//.test(url.pathname)) { const k = r.clone(); caches.open(VERSION).then((c) => c.put(e.request, k)); }
+    return r;
+  })));
 });

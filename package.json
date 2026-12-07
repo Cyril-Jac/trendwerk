@@ -1,0 +1,19 @@
+{
+  "name": "trendwerk",
+  "version": "3.0.0",
+  "private": true,
+  "description": "Trendwerk 3 – Zeitung, Prognose-Protokoll und Depot-Sicht",
+  "type": "module",
+  "scripts": {
+    "bau": "tsc -p tsconfig.json && node werkzeug/vendor.mjs",
+    "typen": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test tests/einheit/*.test.js"
+  },
+  "devDependencies": {
+    "@fontsource-variable/newsreader": "5.2.8",
+    "@fontsource/ibm-plex-sans": "5.2.8",
+    "axe-core": "4.10.3",
+    "preact": "10.27.2",
+    "typescript": "5.9.3"
+  }
+}
