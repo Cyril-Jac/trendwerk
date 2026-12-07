@@ -1,0 +1,18 @@
+{
+  "id": "risiko",
+  "titel": "Risiko",
+  "untertitel": "Risiko- und Portfolio-Labor",
+  "version": "1.0.0",
+  "skript": "app/module/risiko.js",
+  "css": "app/module/risiko.css",
+  "einstieg": "TWModule.risiko.mount",
+  "dateien": ["risiko.json"],
+  "quelle": {"tabelle": "tw_dateien", "name": "risiko.json"},
+  "rechnung": "module/risiko/",
+  "workflow": ".github/workflows/risiko.yml",
+  "lauf": "risiko",
+  "takt": "Mo–Fr 21:23 UTC",
+  "abschnitte": ["Überblick", "Monte-Carlo", "Stress", "Korrelation", "Faktoren", "Hebel-ETF", "CFD-Ausstieg", "Positionsgrössen", "Konzentration"],
+  "vorschau": "app/module/risiko.vorschau.html",
+  "demo": "app/module/risiko.demo.json"
+}
