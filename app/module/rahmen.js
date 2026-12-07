@@ -7,7 +7,7 @@
    Diese Datei enthält keine Daten. Alles Angezeigte kommt nach dem Login aus Supabase (tw_dateien) und wird vor der Ausgabe maskiert. */
 (function (wurzel) {
   "use strict";
-  const VERSION = "1.2.0";
+  const VERSION = "1.3.0";
 
   /* ================================================================ reine Logik (auch in Node getestet) */
   const NAME = /^[a-z][a-z0-9-]{1,30}$/;
@@ -190,7 +190,7 @@
     return el;
   }
   function reiterAnlegen(leiste, v, html, nach) {
-    if (!leiste || $(`.tab[data-v="${v}"]`, leiste)) return;
+    if (!leiste || doc.querySelector(`.tab[data-v="${v}"]`)) return; /* Knopf kann auch in der Kopfleiste stehen */
     const t = doc.createElement("button");
     t.className = "tab twm-tab"; t.setAttribute("role", "tab"); t.dataset.v = v;
     t.innerHTML = html;

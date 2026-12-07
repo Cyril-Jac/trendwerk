@@ -41,10 +41,10 @@ jobs:
           PYTHONUTF8: "1"
         run: |
           shopt -s nullglob
-          node --test app/module/tests/*.test.js app/module/*.test.js module/*/tests/*.test.js
+          node --test app/module/tests/*.test.js app/module/*.test.js module/*/tests/*.test.js ui/*.test.js
       - name: Skripte der Oberfläche sind gültiges JavaScript
         run: |
-          for f in app/module/*.js tw-app.js tw-basis.js sw.js; do node --check "$f"; done
+          for f in app/module/*.js ui/*.js tw-app.js tw-basis.js sw.js; do node --check "$f"; done
 
   probelauf:
     if: github.event_name != 'push'

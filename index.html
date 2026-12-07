@@ -218,11 +218,51 @@ details.brief-klapp[open] > summary .mehr{display:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 <link rel="stylesheet" href="tw.css?v=1.0.0">
-<link rel="stylesheet" href="app/module/rahmen.css?v=1.2.0">
+<link rel="stylesheet" href="app/module/rahmen.css?v=1.3.0">
+<link rel="stylesheet" href="ui/schale.css?v=2.0.0">
 </head>
 <body>
+<svg class="tw-sprite" aria-hidden="true" focusable="false"><defs>
+ <symbol id="i-heute" viewBox="0 0 24 24"><path d="M3 12.5h4.2l2.3-6.5 4.4 12.5 2.4-6h4.7"/></symbol>
+ <symbol id="i-signale" viewBox="0 0 24 24"><path d="M7.5 19.5V5M3.8 8.7 7.5 5l3.7 3.7M16.5 4.5V19M12.8 15.3l3.7 3.7 3.7-3.7"/></symbol>
+ <symbol id="i-radar" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><circle cx="12" cy="12" r="4.6"/><path d="M12 12l6.1-6.1"/><circle cx="15.4" cy="8.2" r="1.25" fill="currentColor" stroke="none"/></symbol>
+ <symbol id="i-depot" viewBox="0 0 24 24"><path d="M11 4.1a8 8 0 1 0 8.9 8.9H11z"/><path d="M14 3.4a8 8 0 0 1 6.6 6.6H14z"/></symbol>
+ <symbol id="i-mehr" viewBox="0 0 24 24"><rect x="4" y="4" width="6.6" height="6.6" rx="1.8"/><rect x="13.4" y="4" width="6.6" height="6.6" rx="1.8"/><rect x="4" y="13.4" width="6.6" height="6.6" rx="1.8"/><rect x="13.4" y="13.4" width="6.6" height="6.6" rx="1.8"/></symbol>
+ <symbol id="i-glocke" viewBox="0 0 24 24"><path d="M6.2 16.5v-5.3a5.8 5.8 0 0 1 11.6 0v5.3l1.7 1.7H4.5z"/><path d="M10 20.3a2.2 2.2 0 0 0 4 0"/></symbol>
+ <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4.5 5.5h15v10.2H10l-5.5 4.1z"/><path d="M8.5 10.6h.01M12 10.6h.01M15.5 10.6h.01"/></symbol>
+ <symbol id="i-these" viewBox="0 0 24 24"><path d="M9.3 17.6h5.4M10.3 20.6h3.4M12 3.4a6 6 0 0 0-3.6 10.8c.6.5 1 1.3 1 2.1h5.2c0-.8.4-1.6 1-2.1A6 6 0 0 0 12 3.4z"/></symbol>
+ <symbol id="i-vorlage" viewBox="0 0 24 24"><rect x="5" y="4.5" width="14" height="16.5" rx="2.2"/><path d="M9.3 4.5V3h5.4v1.5M9 13.2l2.1 2.1 4-4.2"/></symbol>
+ <symbol id="i-ziel" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="12" r="4.4"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/></symbol>
+ <symbol id="i-trichter" viewBox="0 0 24 24"><path d="M4 5h16l-6.2 7.3v6.1L10.2 20v-7.7z"/></symbol>
+ <symbol id="i-muster" viewBox="0 0 24 24"><path d="M4.5 11.5A7.5 7.5 0 0 1 17.8 7l1.7 1.8M19.5 4v4.8h-4.8M19.5 12.5A7.5 7.5 0 0 1 6.2 17l-1.7-1.8M4.5 20v-4.8h4.8"/></symbol>
+ <symbol id="i-sitzung" viewBox="0 0 24 24"><circle cx="9" cy="8.4" r="3"/><circle cx="17" cy="9.2" r="2.4"/><path d="M3.5 19.2c0-3.2 2.5-5 5.5-5s5.5 1.8 5.5 5M15.4 14.6c2.6-.2 5.1 1.1 5.1 4.6"/></symbol>
+ <symbol id="i-schild" viewBox="0 0 24 24"><path d="M12 3.2l7.5 2.8v6c0 4.3-3.1 7.7-7.5 8.8-4.4-1.1-7.5-4.5-7.5-8.8V6z"/><path d="M12 8.3v4.6M12 15.9v.3"/></symbol>
+ <symbol id="i-buch" viewBox="0 0 24 24"><path d="M5.5 4.5h9.8a3 3 0 0 1 3 3v13H8.5a3 3 0 0 1-3-3z"/><path d="M5.5 17.5a3 3 0 0 1 3-3h9.8"/></symbol>
+ <symbol id="i-senden" viewBox="0 0 24 24"><path d="M4 11.8 20 4l-6.3 16-2.9-6.2z"/><path d="M10.8 13.8 20 4"/></symbol>
+ <symbol id="i-schwarm" viewBox="0 0 24 24"><circle cx="12" cy="5.5" r="2.1"/><circle cx="5.5" cy="17.5" r="2.1"/><circle cx="18.5" cy="17.5" r="2.1"/><path d="M11 7.4 6.5 15.6M13 7.4l4.5 8.2M7.6 17.5h8.8"/></symbol>
+ <symbol id="i-zahnrad" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1"/></symbol>
+ <symbol id="i-labor" viewBox="0 0 24 24"><path d="M9 3.2h6M10.2 3.2v6.2l-5 8.7a2 2 0 0 0 1.7 3h10.2a2 2 0 0 0 1.7-3l-5-8.7V3.2"/><path d="M7.6 15h8.8"/></symbol>
+ <symbol id="i-kompass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="m15.4 8.6-2 5-4.8 1.8 2-5z"/></symbol>
+ <symbol id="i-kalender" viewBox="0 0 24 24"><rect x="4" y="5.2" width="16" height="15" rx="2.4"/><path d="M4 10h16M8.8 3.2v3.6M15.2 3.2v3.6"/></symbol>
+ <symbol id="i-regler" viewBox="0 0 24 24"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h15"/><circle cx="9" cy="6.5" r="2" style="fill:var(--flaeche)"/><circle cx="15.5" cy="12" r="2" style="fill:var(--flaeche)"/><circle cx="8" cy="17.5" r="2" style="fill:var(--flaeche)"/></symbol>
+ <symbol id="i-netz" viewBox="0 0 24 24"><circle cx="6" cy="6.5" r="2.1"/><circle cx="18" cy="6.5" r="2.1"/><circle cx="12" cy="17.8" r="2.1"/><path d="M8.1 6.5h7.8M7 8.4l4 7.6M17 8.4l-4 7.6"/></symbol>
+ <symbol id="i-funke" viewBox="0 0 24 24"><path d="M12 3.5 13.9 10l6.6 2-6.6 2L12 20.5 10.1 14l-6.6-2 6.6-2z"/></symbol>
+ <symbol id="i-zeitung" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14.5" rx="2.2"/><path d="M8 9.3h8M8 12.8h8M8 16.3h4.8"/></symbol>
+ <symbol id="i-kurve" viewBox="0 0 24 24"><path d="M4 18l5-6.2 4 3.2 7-9"/><path d="M15.4 6h4.6v4.6"/></symbol>
+ <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M4 13.2 7 5h10l3 8.2v5.8H4z"/><path d="M4 13.2h5.1l1.1 2.2h3.6l1.1-2.2H20"/></symbol>
+ <symbol id="i-pfeil" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+ <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M12 11v5.2M12 7.8v.3"/></symbol>
+ <symbol id="i-punkt" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/></symbol>
+</defs></svg>
+<header class="oben" id="tw-oben">
+  <div class="oben-innen">
+    <h1 class="marke"><svg class="ico" aria-hidden="true"><use href="#i-radar"/></svg><span>Trendwerk</span></h1>
+    <div class="stand" id="stand" role="button" tabindex="0" title="Datenstand, tippen zum Neuladen">Daten werden geladen …</div>
+    <button class="tab oben-knopf" data-v="zentrale" aria-label="Zentrale und Inbox"><svg class="ico" aria-hidden="true"><use href="#i-glocke"/></svg><span class="twm-zahl" id="twm-zahl" hidden></span></button>
+    <button class="tab oben-knopf" data-v="analyst" aria-label="Analyst"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg></button>
+  </div>
+</header>
 <div class="app">
-  <header><h1>Trendwerk</h1><div class="stand" id="stand">Daten werden geladen …</div></header>
   <div id="fehler" class="notiz" hidden></div>
 
   <section id="v-heute"></section>
@@ -261,12 +301,12 @@ details.brief-klapp[open] > summary .mehr{display:none}
     <p class="leise klein" id="chat-status"></p>
   </section>
 </div>
-<nav aria-label="Ansichten"><div role="tablist" class="sechs">
-  <button class="tab" role="tab" data-v="heute">Heute</button>
-  <button class="tab" role="tab" data-v="signale">Signale</button>
-  <button class="tab" role="tab" data-v="depot">Depot</button>
-  <button class="tab" role="tab" data-v="analyst">Analyst</button>
-  <button class="tab" role="tab" data-v="mehr">Mehr</button>
+<nav aria-label="Ansichten" class="unten"><div role="tablist">
+  <button class="tab" role="tab" data-v="heute"><svg class="ico" aria-hidden="true"><use href="#i-heute"/></svg><span>Heute</span></button>
+  <button class="tab" role="tab" data-v="signale"><svg class="ico" aria-hidden="true"><use href="#i-signale"/></svg><span>Signale</span></button>
+  <button class="tab" role="tab" data-v="m-radar-pro"><svg class="ico" aria-hidden="true"><use href="#i-radar"/></svg><span>Radar</span></button>
+  <button class="tab" role="tab" data-v="depot"><svg class="ico" aria-hidden="true"><use href="#i-depot"/></svg><span>Depot</span></button>
+  <button class="tab" role="tab" data-v="mehr"><svg class="ico" aria-hidden="true"><use href="#i-mehr"/></svg><span>Mehr</span></button>
 </div></nav>
 
 <script src="vendor/supabase.js"></script>
@@ -474,7 +514,7 @@ const beruehrt = (kurs, marke, vol, tage) => { if(!(vol>0) || !(tage>0)) return 
 
 /* ================= Version 3: Cockpit, Radar, Coach, Idee der Woche ================= */
 let IDEE = null, RADAR_FILTER = "", SIG_FILTER = "alle", BEWEG_MODUS = "tag", RADAR_GEFEGT = false, ZAHL_GEZEIGT = false, RADAR_RO = null, ANKER = "";
-const TABS = ["heute","signale","depot","analyst","mehr"];
+const TABS = ["heute","signale","m-radar-pro","depot","analyst","zentrale","mehr"];
 const CFD_START = (window.TW && TW.cfdStart) || [];
 const chfS = x => (x>0?"+":x<0?"−":"") + "CHF " + Math.abs(Math.round(x||0)).toLocaleString("de-CH");
 const vzb = x => x >= 0 ? "bplus" : "bminus";
@@ -1719,6 +1759,7 @@ async function fähigkeiten(){
 }
 </script>
 <script src="tw-app.js?v=1.0.0"></script>
-<script src="app/module/rahmen.js?v=1.2.0"></script>
+<script src="app/module/rahmen.js?v=1.3.0"></script>
+<script src="ui/schale.js?v=2.0.0"></script>
 </body>
 </html>
