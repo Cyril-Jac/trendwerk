@@ -1,7 +1,7 @@
 """Werkzeug der Redaktion (Befehlszeile). Läuft in der KI-Sitzung der Redaktion; kennt nur die Rolle «redaktion».
 
     TW_RK=<Schlüssel> python3 -m werk.redaktion start --art ausgabe      Lage holen, Arbeitsordner anlegen, Lauf melden
-    TW_RK=<Schlüssel> python3 -m werk.redaktion kurse MSFT ROG.SW IXJ   Kursbilder holen (Archiv, sonst Yahoo)
+    TW_RK=<Schlüssel> python3 -m werk.redaktion kurse SYMBOL1 SYMBOL2 …   Kursbilder holen (Archiv, sonst Yahoo)
                       python3 -m werk.redaktion pruefen [--endgueltig]   Entwurf prüfen (ohne Schlüssel)
                       python3 -m werk.redaktion tokens autor claude-opus-5-5 123456
     TW_RK=<Schlüssel> python3 -m werk.redaktion einreichen               prüfen und veröffentlichen

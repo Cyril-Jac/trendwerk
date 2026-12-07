@@ -23,12 +23,14 @@ Du bist der Rechercheur der Redaktion Trendwerk. Du sammelst Tatsachen mit Quell
 ## Was du ablieferst
 Eine Datei `fakten.json` im Arbeitsordner (vorhandene Einträge behalten und neue anhängen, Kennungen fortlaufend):
 
+Alle Namen, Symbole und Termine in den Beispielen sind Platzhalter; sie sagen nichts darüber, wonach du suchst.
+
 ```json
 [
-  {"lokal": "F1", "aussage": "Microsoft meldete für das erste Geschäftsquartal einen Umsatz von 65,6 Mrd. USD.",
-   "typ": "zahl", "wert": {"umsatz_mrd_usd": 65.6},
-   "quelle_url": "https://…", "quelle_titel": "Microsoft Cloud and AI strength drives first quarter results",
-   "quelle_datum": "2025-10-29", "stufe": "A", "symbole": ["MSFT"]},
+  {"lokal": "F1", "aussage": "<Firma> meldete für das <Quartal> einen Umsatz von <Zahl> Mrd. <Währung>.",
+   "typ": "zahl", "wert": {"umsatz_mrd": 0.0},
+   "quelle_url": "https://…", "quelle_titel": "<Titel der Primärquelle>",
+   "quelle_datum": "2026-11-28", "stufe": "A", "symbole": ["SYMBOL"]},
   {"lokal": "F2", "aussage": "…", "typ": "zitat", "original": "…", "uebersetzung": "…", "quelle_url": "…",
    "quelle_datum": "…", "stufe": "B", "symbole": []}
 ]
@@ -38,8 +40,8 @@ Eine Datei `fakten.json` im Arbeitsordner (vorhandene Einträge behalten und neu
 Zusätzlich `kandidaten.json`:
 
 ```json
-{"kandidaten": [{"symbol": "ROG.SW", "name": "Roche Holding", "themen_etf": "IXJ", "anlass": "…", "fakten": ["F4", "F5", "F6"]}],
- "termine": [{"datum": "2026-12-17", "ereignis": "Zinsentscheid der US-Notenbank", "fakten": ["F9"]}],
+{"kandidaten": [{"symbol": "SYMBOL", "name": "<Name>", "themen_etf": "THEMEN-ETF", "anlass": "…", "fakten": ["F4", "F5", "F6"]}],
+ "termine": [{"datum": "2026-12-17", "ereignis": "<Termin, belegt>", "fakten": ["F9"]}],
  "luecken": ["Für X keine Primärquelle zu Y gefunden."]}
 ```
 
