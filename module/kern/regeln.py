@@ -36,10 +36,10 @@ def bewegung(kurse, r, zeit):
                                  f"Wochenbewegung über der Schwelle von {g5 * 100:.0f} %.", zeit, sym, 'titel'))
             if k.get('neues_tief'):
                 out.append(alarm('kern', 'tief52', f"{sym}:{_woche(k['tag'])}", 'warn', f"{name}: neues 52-Wochen-Tief",
-                                 f"Schlusskurs {k['kurs']:g} {k.get('cur') or ''} am {_tagCH(k['tag'])}.".replace('  ', ' '), zeit, sym, 'titel'))
+                                 f"Schlusskurs {k['kurs']:g} {k.get('cur') or ''} am {_tagCH(k['tag'])}".replace('  ', ' '), zeit, sym, 'titel'))
             if k.get('neues_hoch'):
                 out.append(alarm('kern', 'hoch52', f"{sym}:{_woche(k['tag'])}", 'info', f"{name}: neues 52-Wochen-Hoch",
-                                 f"Schlusskurs {k['kurs']:g} {k.get('cur') or ''} am {_tagCH(k['tag'])}.".replace('  ', ' '), zeit, sym, 'titel'))
+                                 f"Schlusskurs {k['kurs']:g} {k.get('cur') or ''} am {_tagCH(k['tag'])}".replace('  ', ' '), zeit, sym, 'titel'))
     return out
 
 
@@ -60,12 +60,12 @@ def termine(kalender, kurse, r, heute, zeit):
             if 'position' in (k.get('rollen') or []) and 0 <= tage <= r['zahlen_vorlauf_tage']:
                 wann = 'heute' if tage == 0 else 'morgen' if tage == 1 else f'in {tage} Tagen'
                 out.append(alarm('kern', 'zahlen', f"{t['sym']}:{t['datum'][:10]}", 'info', f"{k.get('name') or t['sym']}: Zahlen {wann}",
-                                 f"Quartalszahlen am {_tagCH(t['datum'])}{' (Termin geschätzt)' if t.get('geschaetzt') else ''}.", zeit, t['sym'], 'titel'))
+                                 f"Quartalszahlen am {_tagCH(t['datum'])}{' (Termin geschätzt)' if t.get('geschaetzt') else ''}", zeit, t['sym'], 'titel'))
         elif t.get('art') == 'Makro' and 0 <= tage <= r['makro_vorlauf_tage']:
             wann = 'heute' if tage == 0 else 'morgen' if tage == 1 else f'in {tage} Tagen'
             kurz = ''.join(c for c in str(t.get('text') or '').lower() if c.isalnum())[:40] or 'termin'
             out.append(alarm('kern', 'makro', f"{t['datum'][:10]}:{kurz}", 'info', f"{t.get('text')}: {wann}",
-                             f"Makrotermin am {_tagCH(t['datum'])}.", zeit, None, 'termine'))
+                             f"Makrotermin am {_tagCH(t['datum'])}", zeit, None, 'termine'))
     return out
 
 
@@ -89,7 +89,7 @@ def insider(ins, kurse, r, zeit):
         if (s.get('kaeufer') or 0) >= r['insider_kaeufer_30t']:
             name = (titel.get(sym) or {}).get('name') or sym
             out.append(alarm('kern', 'insider', f"{sym}:{zeit[:7]}", 'info', f"{name}: {s['kaeufer']} Insider kaufen",
-                             f"{s['kaeufe']} Käufe am offenen Markt für rund USD {s['kauf_usd']:,.0f} seit {_tagCH(s.get('seit') or zeit)} (SEC Form 4).".replace(',', "'"),
+                             f"{s['kaeufe']} Käufe am offenen Markt für rund USD {s['kauf_usd']:,.0f} seit {_tagCH(s.get('seit') or zeit)} (SEC Form 4)".replace(',', "'"),
                              zeit, sym, 'titel'))
     return out
 
@@ -100,7 +100,7 @@ def makro(fred, kurse, r, zeit):
     k = reihen.get('T10Y2Y')
     if k and k.get('vorher') is not None and (k['wert'] < 0) != (k['vorher'] < 0):
         out.append(alarm('kern', 'zinskurve', k['datum'], 'warn', 'US-Zinskurve wechselt das Vorzeichen',
-                         f"10 Jahre minus 2 Jahre: {k['wert']:+.2f} Punkte (vorher {k['vorher']:+.2f}).", zeit, None, 'm-kern-maerkte'))
+                         f"10 Jahre minus 2 Jahre: {k['wert']:+.2f} Punkte (vorher {k['vorher']:+.2f}).".replace('-', '−'), zeit, None, 'm-kern-maerkte'))
     vix = ((kurse or {}).get('titel') or {}).get('^VIX')
     if vix and not vix.get('veraltet') and vix.get('kurs') is not None and vix['kurs'] >= r['vix_ab']:
         out.append(alarm('kern', 'vix', _woche(vix['tag']), 'warn', f"VIX bei {vix['kurs']:.0f}",
