@@ -32,7 +32,7 @@ def schritt(betrieb, name, fn):
 
 
 def rechnen(ein, laeufe=400):
-    """Alles rechnen. ein: {'heute', 'reihen', 'universum', 'signale', 'trades', 'positionen', 'kern', 'werte', 'ich', 'saxo_zu_yahoo'}.
+    """Alles rechnen. ein: {'heute', 'reihen', 'universum', 'signale', 'trades', 'positionen', 'kern', 'werte', 'ich', 'saxo_zu_yahoo', 'alarme_alt'}.
     Rückgabe (labor, doks)."""
     heute, reihen, uni = ein['heute'], ein['reihen'], ein['universum']
     welt = uni['welt']
@@ -57,15 +57,18 @@ def rechnen(ein, laeufe=400):
         verkaeufe = regeln.verkaeufe_aus(coach.positionen(ein['trades'], heute))
         return regeln.pruefen(ein['positionen'], verkaeufe, heute, ein.get('werte'), ein.get('kern') or ())
     out['regeln'] = schritt(betrieb, 'Regel-Wächter', waechter)
-    if out['regeln']:
-        doks += regeln.inbox_doks(out['regeln']['meldungen'], ein.get('ich') or {}, heute)
-        out['inbox'] = out['regeln']['meldungen']
-
     def tagebuch():
         liste, schreiben = journal.abgleichen(list((ein.get('ich') or {}).values()), reihen, welt, heute)
         doks.extend(schreiben)
         return liste
     out['journal'] = schritt(betrieb, 'Journal', tagebuch)
+    # Inbox: Regelverstösse (rot) und frisch abgeglichene Journal-Einträge (Hinweis)
+    neu = list((out['regeln'] or {}).get('meldungen', []))
+    for d in doks:
+        ab = d['daten'].get('abgleich') or {}
+        neu.append({'id': f"labor:journal:{d['id']}"[:120], 'zeit': heute, 'modul': 'labor', 'regel': 'journal', 'stufe': 'info',
+                    'titel': 'Journal: Abgleich da', 'text': f"{ab.get('urteil', '')}. {ab.get('text', '')}"[:400], 'ziel': 'm-labor-journal'})
+    out['alarme'] = regeln.alarme_mischen(neu, ein.get('alarme_alt'), heute)
     out['betrieb'] = betrieb
     return out, doks
 
@@ -93,8 +96,9 @@ def eingaben_lesen(sp):
         kern.append(daten['kern']['sym'])
     karte = {p['saxo']: p['sym'] for p in (depot.get('positionen') or []) + (depot.get('kern') or []) if isinstance(p, dict) and p.get('saxo') and p.get('sym')}
     werte = (ich.get('einstellungen') or {}).get('werte') or {}
+    alt = _json(sp.datei(DATEI), {}) or {}
     return {'signale': signale, 'trades': trades, 'positionen': [p for p in pos if isinstance(p, dict) and p.get('sym')], 'kern': kern,
-            'werte': werte, 'ich': ich, 'saxo_zu_yahoo': karte}
+            'werte': werte, 'ich': ich, 'saxo_zu_yahoo': karte, 'alarme_alt': alt.get('alarme') if isinstance(alt, dict) else None}
 
 
 def symbole(ein, uni):
@@ -158,7 +162,7 @@ def main(argv=None):
     except Exception as e:  # noqa: BLE001
         print(f'ERGEBNIS: Schreiben gescheitert ({type(e).__name__}: {str(e)[:80]})')
         return 3
-    print(f"ERGEBNIS: {DATEI} geschrieben, {len(doks)} Dokumente (Meldungen und Abgleiche), Regelampel {labor['regeln']['ampel'] if labor.get('regeln') else 'unbekannt'}")
+    print(f"ERGEBNIS: {DATEI} geschrieben, {len(doks)} Dokumente (Abgleiche im Journal), {len(labor['alarme'])} Einträge in der Inbox, Regelampel {labor['regeln']['ampel'] if labor.get('regeln') else 'unbekannt'}")
     return 0 if alle_ok else 2
 
 

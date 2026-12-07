@@ -14,9 +14,10 @@ def ein():
 def test_rechnen_alle_schritte(ein):
     labor, doks = lauf.rechnen(ein, laeufe=30)
     assert [s['ok'] for s in labor['betrieb']] == [True] * 6
-    assert {'backtest', 'wertung', 'coach', 'regeln', 'journal', 'inbox', 'betrieb', 'stand', 'version'} <= set(labor)
+    assert {'backtest', 'wertung', 'coach', 'regeln', 'journal', 'alarme', 'betrieb', 'stand', 'version'} <= set(labor)
     assert labor['backtest']['kern']['urteil'] and labor['backtest']['breit']['name'].startswith('Breites')
-    assert all(d['sammlung'] == 'ich' and (d['id'].startswith('m-labor-') or d['id'].startswith('j-')) for d in doks)
+    assert doks and all(d['sammlung'] == 'ich' and d['id'].startswith('j-') and list(d['daten']) == ['abgleich'] for d in doks)
+    assert {a['regel'] for a in labor['alarme']} >= {'journal'} and all(a['modul'] == 'labor' and a['id'].startswith('labor:') for a in labor['alarme'])
     roh = json.dumps(labor, ensure_ascii=False)
     assert 'NaN' not in roh and 'ß' not in roh and len(roh) < 1_500_000
     json.loads(roh)
@@ -64,6 +65,7 @@ def gedaechtnis():
                                                               '2026-02-05;ZZZ:xnas;K;5;100;-500;Welt UCITS ETF\n2026-03-05;C03:xpar;K;1;9;-9;Firma C03\n'}),
         '/doks?sammlung=ich': FalscheAntwort(200, {'doks': [{'id': 'einstellungen', 'daten': {'werte': {'min_position_chf': 1000}}},
                                                             {'id': 'j-1', 'daten': {'typ': 'journal', 'id': 'j-1', 'sym': 'D04', 'datum': '2026-06-01'}}]}),
+        '/datei?name=labor.json': FalscheAntwort(200, {'inhalt': {'alarme': [{'id': 'labor:journal:j-0', 'zeit': '2026-12-01', 'stufe': 'info', 'modul': 'labor', 'titel': 't'}]}}),
         '/schreiben': FalscheAntwort(200, {'ok': True}),
     })
 
@@ -73,7 +75,7 @@ def test_eingaben_lesen_und_symbole():
     ein = lauf.eingaben_lesen(speicher.Speicher('k' * 30, sitzung=s))
     assert len(ein['signale']) == 1 and len(ein['trades']) == 3 and ein['positionen'][0]['sym'] == 'A01'
     assert ein['kern'] == ['KERN.DE', 'KERN.DE'] and ein['werte'] == {'min_position_chf': 1000}
-    assert ein['saxo_zu_yahoo'] == {'A01x:xetr': 'A01', 'KERN:xetr': 'KERN.DE'}
+    assert ein['saxo_zu_yahoo'] == {'A01x:xetr': 'A01', 'KERN:xetr': 'KERN.DE'} and ein['alarme_alt'][0]['id'] == 'labor:journal:j-0'
     uni = {'welt': 'WELT', 'kern': {'K': ['A01', 'X1']}, 'breit': {'S': ['Y1']}}
     assert lauf.symbole(ein, uni) == ['A01', 'B02', 'C03.PA', 'D04', 'WELT', 'X1', 'Y1']        # ETF nicht dabei, Saxo-Symbole übersetzt
     assert all(r[2]['x-cockpit-key'] == 'k' * 30 and r[0] == 'GET' for r in s.rufe)
@@ -83,6 +85,7 @@ def test_speicher_schreiben_und_fehler():
     s = gedaechtnis()
     sp = speicher.Speicher('k' * 30, sitzung=s)
     assert sp.datei('gibt_es_nicht.json') is None
+    s.rufe.clear()
     sp.datei_schreiben('labor.json', {'a': 'ä'}, 'labor', '2026-12-07T00:00:00+00:00')
     sp.doks_schreiben([{'sammlung': 'ich', 'id': f'm-{i}', 'daten': {}} for i in range(250)])
     posts = [r for r in s.rufe if r[0] == 'POST']
@@ -122,7 +125,8 @@ def test_main_echt_mit_falschem_netz(tmp_path, monkeypatch, capsys):
     datei = posts[0]['dateien'][0]
     assert datei['name'] == 'labor.json' and datei['lauf'] == 'labor' and datei['inhalt']['regeln']['ampel'] in ('ok', 'warn', 'verstoss')
     assert datei['inhalt']['journal']['eintraege'][0]['id'] == 'j-1'
-    assert [d['id'] for d in posts[1]['doks']] == ['j-1']                           # der fällige Journal-Eintrag bekommt seinen Abgleich
+    assert [d['id'] for d in posts[1]['doks']] == ['j-1']
+    assert [a['id'] for a in datei['inhalt']['alarme']][:1] == ['labor:journal:j-1']                           # der fällige Journal-Eintrag bekommt seinen Abgleich
     assert 'Firma' not in aus and 'A01' not in aus and 'labor.json geschrieben' in aus
 
 

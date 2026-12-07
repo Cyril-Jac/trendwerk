@@ -33,7 +33,8 @@ def einstellungen(werte=None):
 
 
 def _schluessel(*teile):
-    return 'labor:' + ':'.join(re.sub(r'[^A-Za-z0-9_.-]+', '_', str(t)) for t in teile)
+    """Fester Schlüssel je Anlass im Format der Inbox des Kerns (labor:<regel>:<rest>), damit nichts doppelt erscheint."""
+    return ('labor:' + ':'.join(re.sub(r'[^A-Za-z0-9_.-]+', '_', str(t)) for t in teile))[:120]
 
 
 def _pruefung(id_, titel, regel, faelle, text_ok, text_schlecht, bestand=None):
@@ -114,8 +115,8 @@ def pruefen(positionen, verkaeufe, heute, werte=None, kern=()):
                          'Mindestgrösse nicht prüfbar.' if grenze is None else f"{len(f)} Position(en) unter der Mindestgrösse."))
 
     ampel = max((p['status'] for p in out), key=RANG.get, default=OK)
-    meldungen = [{'schluessel': x['schluessel'], 'stufe': x['stufe'], 'titel': f"Regel verletzt: {p['titel']}", 'text': f"{x['name']}: {x['text']}.",
-                  'regel': p['id'], 'datum': heute}
+    meldungen = [{'id': x['schluessel'], 'zeit': heute, 'modul': 'labor', 'regel': p['id'], 'stufe': 'krit', 'titel': f"Regel verletzt: {p['titel']}"[:120],
+                  'text': f"{x['name']}: {x['text']}."[:400], 'ziel': 'm-labor-regeln'}
                  for p in out for x in p['faelle'] if x['stufe'] == VERSTOSS]
     return {'ampel': ampel, 'stand': heute, 'regeln_seit': seit, 'pruefungen': out, 'meldungen': meldungen,
             'zusammenfassung': {OK: 'Alle Regeln eingehalten.', WARN: 'Keine neue Verletzung, aber Punkte zum Aufräumen.',
@@ -133,16 +134,14 @@ def verkaeufe_aus(positionen_coach):
     return out
 
 
-def inbox_doks(meldungen, vorhandene, heute):
-    """Meldungen als Dokumente für die Inbox der App (Sammlung «ich», typ «meldung»). Schon gemeldetes wird nicht nochmals gesendet,
-    erledigte Verstösse werden geschlossen. vorhandene: {id: daten} der bestehenden Meldungen."""
-    doks, aktiv = [], set()
-    for m in meldungen:
-        id_ = 'm-' + m['schluessel'].replace(':', '-')[:150]
-        aktiv.add(id_)
-        if id_ not in vorhandene:
-            doks.append({'sammlung': 'ich', 'id': id_, 'daten': {'typ': 'meldung', 'id': id_, 'quelle': 'labor', 'status': 'neu', **m}})
-    for id_, d in vorhandene.items():
-        if d.get('typ') == 'meldung' and d.get('quelle') == 'labor' and id_ not in aktiv and not d.get('behoben'):
-            doks.append({'sammlung': 'ich', 'id': id_, 'daten': {'behoben': heute}})
-    return doks
+def alarme_mischen(neu, alt, heute, tage_info=45):
+    """Alarme für die Inbox der App (Format des Kerns: id, zeit, modul, regel, stufe, titel, text).
+    Ein Verstoss, der schon gemeldet war, behält seine erste Zeit; behobene Verstösse fallen weg; Hinweise (info) bleiben 45 Tage stehen."""
+    erste = {a['id']: a.get('zeit') for a in alt or [] if isinstance(a, dict) and a.get('id')}
+    out = {}
+    for a in neu:
+        out[a['id']] = {**a, 'zeit': erste.get(a['id']) or a['zeit']}
+    for a in alt or []:
+        if isinstance(a, dict) and a.get('stufe') == 'info' and a.get('id') not in out and str(a.get('zeit') or '') >= K.plus_tage(heute, -tage_info):
+            out[a['id']] = a
+    return sorted(out.values(), key=lambda a: (a['zeit'], a['id']), reverse=True)[:200]

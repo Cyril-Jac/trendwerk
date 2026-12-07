@@ -28,7 +28,8 @@ def test_haltedauer():
     e = R.pruefen([], vk, HEUTE, WERTE)
     h = e['pruefungen'][0]
     assert h['status'] == 'verstoss' and len(h['faelle']) == 1 and len(h['bestand']) == 1
-    assert e['meldungen'][0]['schluessel'] == 'labor:haltedauer:Firma_X:2026-12-10'
+    m = e['meldungen'][0]
+    assert m['id'] == 'labor:haltedauer:Firma_X:2026-12-10' and m['stufe'] == 'krit' and m['modul'] == 'labor' and m['zeit'] == HEUTE
     spaeter = R.pruefen([], vk, '2027-03-01', WERTE)['pruefungen'][0]
     assert spaeter['status'] == 'warn'                                                       # nicht mehr frisch: keine neue Meldung
 
@@ -49,7 +50,8 @@ def test_trend_cfd_hebel_groesse():
     assert [f['name'] for f in nach['hebel']['faelle']] == ['Amundi Leveraged Tech Daily 2x']        # der Kern zählt nicht
     assert {f['stufe'] for f in nach['trend']['faelle']} == {'verstoss', 'warn'}                       # zu viele Trends und «ohne Trend» nur gelb
     assert e['ampel'] == 'verstoss' and len(e['meldungen']) == 4
-    assert all(m['schluessel'].startswith('labor:') for m in e['meldungen'])
+    import re
+    assert all(re.match(r'^[a-z0-9-]{2,24}:[A-Za-z0-9_.:^=\-]{1,120}$', m['id']) for m in e['meldungen'])      # Format der Inbox des Kerns
 
 
 def test_einstellungen_ueberschreiben():
@@ -71,13 +73,13 @@ def test_verkaeufe_aus_coach():
     assert [x['tage'] for x in v] == [C.K.tage_zwischen(tage[0], tage[50]), C.K.tage_zwischen(tage[0], tage[250])]
 
 
-def test_inbox_doks_nur_neues_und_behobenes():
-    m = [{'schluessel': 'labor:cfd:E:2026-12-10', 'stufe': 'verstoss', 'titel': 't', 'text': 'x', 'regel': 'cfd', 'datum': HEUTE}]
-    d = R.inbox_doks(m, {}, HEUTE)
-    assert d[0]['id'] == 'm-labor-cfd-E-2026-12-10' and d[0]['daten']['typ'] == 'meldung' and d[0]['daten']['status'] == 'neu'
-    vorhanden = {d[0]['id']: d[0]['daten'], 'm-labor-alt': {'typ': 'meldung', 'quelle': 'labor'}, 'j-1': {'typ': 'journal'},
-                 'm-labor-zu': {'typ': 'meldung', 'quelle': 'labor', 'behoben': '2026-12-01'}}
-    assert R.inbox_doks(m, vorhanden, HEUTE) == [{'sammlung': 'ich', 'id': 'm-labor-alt', 'daten': {'behoben': HEUTE}}]
+def test_alarme_mischen():
+    neu = [{'id': 'labor:cfd:E', 'zeit': HEUTE, 'stufe': 'krit'}, {'id': 'labor:trend:A', 'zeit': HEUTE, 'stufe': 'krit'}]
+    alt = [{'id': 'labor:cfd:E', 'zeit': '2026-12-11', 'stufe': 'krit'}, {'id': 'labor:hebel:Z', 'zeit': '2026-12-01', 'stufe': 'krit'},
+           {'id': 'labor:journal:j-1', 'zeit': '2026-12-15', 'stufe': 'info'}, {'id': 'labor:journal:j-0', 'zeit': '2026-09-01', 'stufe': 'info'}, 'kaputt']
+    m = R.alarme_mischen(neu, alt, HEUTE)
+    assert [(a['id'], a['zeit']) for a in m] == [('labor:trend:A', HEUTE), ('labor:journal:j-1', '2026-12-15'), ('labor:cfd:E', '2026-12-11')]
+    assert R.alarme_mischen([], None, HEUTE) == []
 
 
 # ---------------------------------------------------------------- Journal
