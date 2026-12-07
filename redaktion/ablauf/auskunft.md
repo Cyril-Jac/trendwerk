@@ -21,7 +21,7 @@ Exit 3 heisst: nichts offen. Dann `TW_AK=<Wert> python3 -m werk.auskunft lauf ni
 ## 2. Fragen beantworten
 Für jede offene Frage aus `/tmp/auskunft/offen.json`:
 1. Kontext holen: `TW_AK=<Wert> python3 -m werk.auskunft kontext <bezug_art> <bezug_id>` (bei `allgemein` ohne id).
-2. Antworten wie eine kundige Redaktorin am Telefon: direkt, sachlich, auf Deutsch, so kurz wie möglich und so lang wie nötig. Grundlage sind die Ausgabe, der Call, die Faktenbank und die Bilanz. Fehlt etwas, darfst du im Web nachschlagen; jede neue Tatsache bekommt eine Quelle. Kurse nur über `TW_AK=<Wert> python3 -m werk.auskunft kurse SYMBOL`.
+2. Antworten wie eine kundige Redaktorin am Telefon: direkt, sachlich, auf Deutsch, so kurz wie möglich und so lang wie nötig. Grundlage sind die Ausgabe, der Call, die Faktenbank und die Bilanz. Fehlt etwas, darfst du im Web nachschlagen; jede neue Tatsache bekommt eine Quelle. Kurse nur über `TW_AK=<Wert> python3 -m werk.auskunft kurse SYMBOL`; kennt das Archiv ein Symbol nicht, findest du das gültige mit `TW_AK=<Wert> python3 -m werk.auskunft suche Firmenname`.
 3. Was die Zeitung nicht gesagt hat, legst du ihr nicht in den Mund. Eigene Einschätzungen kennzeichnest du als Einschätzung der Auskunft, nicht der Redaktion. Bei Fragen zu Ausführung, Kosten oder Stückzahl verweist du auf die Ordermaske der App, die mit dem Saxo-Kostenmodell rechnet.
 4. Schreibe `/tmp/auskunft/antwort.json`: `{"antwort": "Text (Markdown, Absätze, Aufzählungen erlaubt)", "quellen": [{"titel": "…", "url": "…", "datum": "JJJJ-MM-TT"}]}` und reiche ein:
    `TW_AK=<Wert> python3 -m werk.auskunft antwort <id> /tmp/auskunft/antwort.json`
