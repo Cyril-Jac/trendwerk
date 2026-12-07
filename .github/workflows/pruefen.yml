@@ -35,7 +35,7 @@ jobs:
         env:
           PYTHONUTF8: "1"
         run: |
-          for m in module/*/; do case "$m" in *__pycache__*) continue;; esac; echo "== $m"; python -m pytest "$m" -q -p no:cacheprovider; done
+          for m in module/*/ werkzeug/; do case "$m" in *__pycache__*) continue;; esac; echo "== $m"; python -m pytest "$m" -q -p no:cacheprovider; done
       - name: Tests des Rahmens und der Modul-Oberflächen
         env:
           PYTHONUTF8: "1"
