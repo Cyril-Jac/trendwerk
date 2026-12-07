@@ -62,3 +62,5 @@ jobs:
         with:
           deno-version: v2.x
       - run: deno check supabase/functions/zeitung/index.ts
+        env:
+          DENO_NO_PACKAGE_JSON: "1"

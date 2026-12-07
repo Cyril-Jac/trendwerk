@@ -73,6 +73,8 @@ def test_seiten(adresse, browser, modus, breite):
     for s in SEITEN:
         pg.goto(f"{adresse}/index.html?test#/{s}")
         pg.wait_for_selector("main#inhalt h1, main#inhalt .leer", timeout=10000)
+        pg.evaluate("document.fonts.ready.then(() => true)")
+        pg.wait_for_function("document.fonts.status === 'loaded'")
         pg.wait_for_timeout(400)
         assert not fehler, f"Konsole auf /{s}: {fehler}"
         breit = pg.evaluate("document.documentElement.scrollWidth - window.innerWidth")
