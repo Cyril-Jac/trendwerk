@@ -107,7 +107,7 @@ def daten():
         ampel = 'krit' if signal == 'Verkaufen' else ('warn' if signal == 'These pruefen' or wert < 1000 else 'ok')
         hinweise = []
         if wert < 1000:
-            hinweise.append(['warn', 'Unter CHF 1000: Regel des Topfs (mindestens CHF 1000 pro Position) verletzt'])
+            hinweise.append(['warn', 'Unter 1000 Franken: Regel des Topfs (mindestens 1000 Franken pro Position) verletzt'])
         if cfd:
             hinweise.append(['krit' if signal == 'Verkaufen' else 'warn', f'CFD kostet rund CHF {fin} Zins pro Jahr'])
         pos.append({'sym': sym, 'name': tn, 'stueck': stueck, 'einstand': ein, 'seit': seit, 'cfd': cfd, 'treiber': th, 'pruef': 'Quartalszahlen' if i % 3 == 0 else '',
@@ -184,7 +184,7 @@ def daten():
                                                                              (9, 'Inflation Eurozone', 'Makro'), (15, 'Haltefrist Orbitfunk endet', 'Regel'),
                                                                              (24, 'Quartalszahlen Filmstrom', 'Zahlen')]],
         'cash_chf': 2400.0, 'cfd_zins': 0.065,
-        'regeln': ['Mindesthaltedauer 6 Monate', 'Höchstens 2 Titel pro Trend', 'Keine neuen CFDs', 'Mindestens CHF 1000 pro Position'],
+        'regeln': ['Mindesthaltedauer 6 Monate', 'Höchstens 2 Titel pro Trend', 'Keine neuen CFDs', 'Mindestens 1000 Franken pro Position'],
     }
 
 
@@ -227,7 +227,7 @@ def rest(d):
         'musterdepot.json': {'start': '2026-11-30', 'stand': '2026-12-07', 'depots': {k: {'start': '2026-11-30', 'startkapital': 10000, 'cash': 2000, 'positionen': [], 'trades': [],
                                                                                          'verlauf': [{'d': '2026-11-30', 'wert': 10000, 'welt': 1.0}, {'d': '2026-12-07', 'wert': 10120, 'welt': 1.004}],
                                                                                          'welt_start': 1.0, 'letzte_woche': '2026-12-07', 'wert': 10120, 'rendite': 0.012, 'welt_rendite': 0.004,
-                                                                                         'regeln': ['CHF 2000 je Position', 'Höchstens 5 Positionen'], 'kandidaten_heute': 3} for k in ('schwarm', 'radar')}},
+                                                                                         'regeln': ['2000 Franken je Position', 'Höchstens 5 Positionen'], 'kandidaten_heute': 3} for k in ('schwarm', 'radar')}},
         'coach.json': {'stand': '2026-12-07', 'trades_bis': '2026-12-04',
                        'kennzahlen': {'trades': 31, 'gewinner': 12, 'verlierer': 9, 'trefferquote': 0.57, 'gewinn_mittel': 0.21, 'verlust_mittel': -0.17, 'tage_gewinner': 61,
                                       'tage_verlierer': 118, 'offene_verlierer': 4, 'offene': 9, 'tage_offene_verlierer': 140, 'unter_wasser_tage': 96, 'danach_3m_gewinner': 0.08,
