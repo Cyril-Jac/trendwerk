@@ -1,0 +1,52 @@
+# Radar Pro: Trend-Landkarte, Rangliste je Trend, Kandidaten mit Szenarien und Aussenrisiken, Depot-Plätze.
+# Liest Depot, Trichter, Radar und Steckbriefe zur Laufzeit aus Supabase (Edge Function «trendwerk»), liest Prognosemärkte (Polymarket, nur lesen)
+# und schreibt radar_pro.json zurück. Im Repo liegen keine Daten; das Protokoll nennt nur Anzahlen.
+# Secret: TRENDWERK_KEY (Settings → Secrets and variables → Actions).
+name: Radar Pro
+on:
+  schedule:
+    - cron: "23 21 * * 1-5"   # werktags nach dem Tageslauf (UTC)
+    - cron: "41 6 * * 1"      # Montag früh nach dem Wochenlauf mit dem Trichter (UTC)
+  workflow_dispatch:
+    inputs:
+      trocken:
+        description: "Nur lesen und rechnen, nichts schreiben"
+        type: boolean
+        default: false
+  pull_request:
+    paths: ["module/radar-pro/**", "app/module/radar-pro*", ".github/workflows/radar-pro.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: radar-pro
+  cancel-in-progress: false
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: pip install --quiet -r module/radar-pro/requirements.txt -r module/radar-pro/requirements-test.txt
+      - run: python -m pytest module/radar-pro -q
+      - run: node --test module/radar-pro/tests/ui.test.js
+  rechnen:
+    if: github.event_name != 'pull_request'
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet -r module/radar-pro/requirements.txt
+      - name: Radar Pro rechnen
+        env:
+          TRENDWERK_KEY: ${{ secrets.TRENDWERK_KEY }}
+        run: python module/radar-pro/lauf.py ${{ inputs.trocken && '--trocken' || '' }}

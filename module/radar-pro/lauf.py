@@ -63,7 +63,6 @@ def main(argv=None):
     a.add_argument("--heute", help="JJJJ-MM-TT, nur für Tests")
     o = a.parse_args(argv)
     heute = dt.date.fromisoformat(o.heute) if o.heute else dt.date.today()
-    start = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
     sp = None
     try:
         if o.ordner:
@@ -88,11 +87,8 @@ def main(argv=None):
     if o.trocken:
         print("ERGEBNIS: trocken gerechnet, nichts geschrieben")
         return 0
-    ende = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
-    zeile = {"id": f"{start[:19]}-radar-pro", "lauf": "radar-pro", "start": start, "ende": ende, "ergebnis": "ok",
-             "text": f"{len(erg['trends'])} Trends, {len(erg['kandidaten'])} Kandidaten", "schritte": []}
     try:
-        sp.schreiben(AUSGABE, erg, "radar-pro", erg["stand"], zeile)
+        sp.schreiben(AUSGABE, erg, "radar-pro", erg["stand"])   # nur die eigene Datei, keine andere Tabelle
     except Exception as ex:
         print(f"ERGEBNIS: Schreiben fehlgeschlagen ({str(ex)[:160]})")
         return 3
