@@ -1,0 +1,73 @@
+{
+ "stand": "2026-12-07",
+ "hinweis": "Erster Katalog: Kette und Treiber als Gerüst, Belege nur mit Quelle und Datum. Der Lauf ergänzt und ersetzt die Inhalte über radar_pro_recherche.json im Gedächtnis.",
+ "methodik": [
+  {"regel": "Ein Thema zählt nur mit langfristigem Treiber, Titeln aus mehreren Sektoren entlang der Lieferkette und anhaltendem Anlegerinteresse; die Kette soll alle Stufen abdecken, und der Themenbezug eines Titels misst sich am Umsatzanteil.",
+   "quelle": "FactSet Insight, Capturing Megatrends", "url": "https://insight.factset.com/capturing-megatrends-a-data-driven-approach-to-thematic-investing", "datum": "2026-03-05"}
+ ],
+ "trends": [
+  {"id": "ki-halbleiter", "name": "KI-Halbleiter", "aliase": ["KI Halbleiter", "KI-Chips"], "sektoren": ["Halbleiter"],
+   "treiber": ["Investitionen der Cloud-Konzerne in Rechenzentren", "Exportkontrollen", "Taiwan"],
+   "kette": [
+    {"stufe": "Anlagenbauer", "verdient": "liefern die Maschinen für jede neue Fabrik; verdienen früh im Zyklus und an jedem Technologiesprung"},
+    {"stufe": "Auftragsfertiger", "verdient": "fertigen die Chips; knappe Kapazität an der Spitze gibt Preismacht, dafür hohe Investitionen"},
+    {"stufe": "Chip-Entwickler", "verdient": "höchste Marge der Kette, solange die Nachfrage das Angebot übersteigt"},
+    {"stufe": "Speicher und Verbindungstechnik", "verdient": "Menge wächst mit jedem Server, Preise schwanken stark mit dem Zyklus"},
+    {"stufe": "Server und Rechenzentrumsbau", "verdient": "tiefe Marge, aber direkter Hebel auf das Bestellvolumen"}
+   ],
+   "belege": [
+    {"text": "TrendForce erwartet für die neun grössten Cloud-Anbieter 2026 zusammen 957 Mrd. USD Investitionen (plus 106 %) und 2027 über 1,5 Bio. USD (plus 60 %).",
+     "quelle": "TrendForce über I-Connect007", "url": "https://iconnect007.com/article/151981/csp-capex-to-exceed-us15t-in-2027-as-ai-server-revenue-surges/151978/ein", "datum": "2026-10-14"}
+   ],
+   "aussenrisiken": []},
+  {"id": "strom-und-netze", "name": "Strom und Netze", "aliase": ["Strom & Netze", "Stromnetze"], "sektoren": [],
+   "treiber": ["Strombedarf der Rechenzentren", "Elektrifizierung", "überalterte Netze"],
+   "kette": [
+    {"stufe": "Netzausrüster", "verdient": "Transformatoren, Schaltanlagen, Kabel: volle Auftragsbücher und Preismacht, solange die Lieferzeiten lang sind"},
+    {"stufe": "Kraftwerksbauer und Turbinen", "verdient": "Neubau und Service; das Servicegeschäft bringt die stabile Marge"},
+    {"stufe": "Brennstoff und Uran", "verdient": "profitieren über den Preis, wenn Laufzeiten verlängert und Reaktoren neu gestartet werden"},
+    {"stufe": "Stromerzeuger", "verdient": "langfristige Lieferverträge mit Rechenzentren; reguliert, daher begrenzter Hebel"}
+   ],
+   "belege": [
+    {"text": "McKinsey beziffert den Bedarf an Leistungstransformatoren in Europa und Nordamerika 2025 auf 914 GVA bei 566 GVA Angebot; die Lieferzeiten sind von rund einem auf bis zu fünf Jahre gestiegen.",
+     "quelle": "McKinsey, The transformer supercycle", "url": "https://www.mckinsey.com/industries/electric-power-and-natural-gas/our-insights/the-transformer-supercycle-why-demand-is-outrunning-supply", "datum": "2026-09-18"}
+   ],
+   "aussenrisiken": []},
+  {"id": "ruestung-europa", "name": "Rüstung Europa", "aliase": ["Ruestung Europa", "Verteidigung Europa"], "sektoren": [],
+   "treiber": ["Staatsbudgets", "Geopolitik", "Nachholbedarf bei Munition und Luftverteidigung"],
+   "kette": [
+    {"stufe": "Systemhäuser", "verdient": "Fahrzeuge, Munition, Flugabwehr: lange Aufträge mit Anzahlungen, Marge steigt mit der Auslastung"},
+    {"stufe": "Elektronik und Sensorik", "verdient": "Radar, Funk, Optronik: höherer Technologieanteil, weniger kapitalintensiv"},
+    {"stufe": "Zulieferer", "verdient": "Antriebe, Stahl, Sprengstoff: Engpässe geben Preismacht, die Abhängigkeit von wenigen Kunden ist hoch"}
+   ],
+   "belege": [], "aussenrisiken": []},
+  {"id": "strategische-rohstoffe", "name": "Strategische Rohstoffe", "aliase": ["Kritische Rohstoffe", "Seltene Erden"], "sektoren": [],
+   "treiber": ["Chinas Exportpolitik", "Industriepolitik der USA und der EU", "Preisuntergrenzen und Abnahmegarantien"],
+   "kette": [
+    {"stufe": "Minen", "verdient": "Hebel auf den Rohstoffpreis; lange Bauzeit, hohes Projektrisiko"},
+    {"stufe": "Verarbeitung und Raffination", "verdient": "der eigentliche Engpass ausserhalb Chinas; staatliche Abnahmeverträge sichern die Marge"},
+    {"stufe": "Magnete und Vorprodukte", "verdient": "nah am Abnehmer (Auto, Rüstung, Wind); Marge hängt an gesicherter Rohstoffquelle"}
+   ],
+   "belege": [
+    {"text": "Laut IEA lag der Anteil des jeweils grössten Raffinerie-Landes 2025 im Schnitt bei 72 % (2023: 70 %); bei voller Umsetzung der chinesischen Exportkontrollen für Seltene Erden wären jährlich 6,5 Bio. USD Produktion ausserhalb Chinas gefährdet.",
+     "quelle": "IEA, Global Critical Minerals Outlook 2026 (Zusammenfassung, Tagesdatum nicht angegeben)", "url": "https://www.iea.org/reports/global-critical-minerals-outlook-2026/executive-summary", "datum": "2026"}
+   ],
+   "aussenrisiken": []},
+  {"id": "oel-und-gas", "name": "Öl und Gas", "aliase": ["Oel und Gas", "Energie und Versorger"], "sektoren": ["Energie und Versorger"],
+   "treiber": ["Naher Osten", "Ölpreis", "Förderpolitik"],
+   "kette": [
+    {"stufe": "Förderer", "verdient": "direkter Hebel auf Öl- und Gaspreis; Ausschüttung hängt am Preisniveau"},
+    {"stufe": "Dienstleister und Ausrüster", "verdient": "verdienen an den Investitionen der Förderer, mit Verzögerung"},
+    {"stufe": "Transport und Flüssiggas", "verdient": "langfristige Verträge, weniger Preisrisiko"}
+   ],
+   "belege": [], "aussenrisiken": []},
+  {"id": "abnehmmittel-und-pharma", "name": "Abnehmmittel und Pharma", "aliase": ["Abnehmmittel", "Gesundheit"], "sektoren": ["Gesundheit"],
+   "treiber": ["Studiendaten", "Preisregulierung in den USA", "Produktionskapazität"],
+   "kette": [
+    {"stufe": "Hersteller der Wirkstoffe", "verdient": "Patentschutz und Marge; Risiko liegt bei Preisen und Konkurrenzprodukten"},
+    {"stufe": "Auftragsfertiger und Abfüller", "verdient": "ausgelastete Kapazität mit langfristigen Verträgen"},
+    {"stufe": "Injektionsgeräte und Verpackung", "verdient": "Stückzahl wächst mit jeder Dosis, unabhängig davon, welcher Hersteller gewinnt"}
+   ],
+   "belege": [], "aussenrisiken": []}
+ ]
+}

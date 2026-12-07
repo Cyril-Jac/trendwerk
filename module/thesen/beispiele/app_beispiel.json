@@ -1,0 +1,1077 @@
+{
+ "_hinweis": "Erfundene Daten für Tests und Vorschau der Oberfläche, erzeugt mit erzeugen.py. Firmen, Zahlen und Quellen gibt es nicht.",
+ "thesen.json": {
+  "schema": 1,
+  "teil": "A",
+  "stand": "2026-03-24",
+  "thesen": {
+   "BSP.X": {
+    "aktuell": {
+     "sym": "BSP.X",
+     "name": "Beispiel Antriebe AG",
+     "teil": "A",
+     "ergebnis": "these",
+     "stand": "2026-03-24",
+     "these": "Der Markt rechnet für 2026 mit 8 % Umsatzwachstum, der Auftragsbestand von 1,9 Jahresumsätzen trägt aber 14 %, was der Kurs beim 16-fachen Gewinn noch nicht enthält.",
+     "treiber": [
+      {
+       "text": "Auftragsbestand deckt 1,9 Jahresumsätze, ein Jahr zuvor 1,4",
+       "belege": [
+        "b1"
+       ]
+      },
+      {
+       "text": "Neues Werk nimmt im zweiten Quartal den Betrieb auf und hebt die Kapazität um 20 %",
+       "belege": [
+        "b2"
+       ]
+      },
+      {
+       "text": "Gewinnschätzungen der Analysten steigen seit 90 Tagen um 6 %",
+       "belege": [
+        "b3"
+       ]
+      }
+     ],
+     "belege": [
+      {
+       "id": "b1",
+       "aussage": "Auftragsbestand Ende 2025 bei 1,9 Jahresumsätzen (Vorjahr 1,4)",
+       "zahl": 1.9,
+       "quelle": {
+        "titel": "Beispiel Antriebe: Jahresbericht 2025",
+        "url": "https://example.com/beispiel/jahresbericht-2025"
+       },
+       "datum": "2026-02-18"
+      },
+      {
+       "id": "b2",
+       "aussage": "Werk Musterstadt startet im zweiten Quartal 2026, Kapazität plus 20 %",
+       "zahl": 20,
+       "quelle": {
+        "titel": "Beispiel Antriebe: Medienmitteilung zum Werk",
+        "url": "https://example.com/beispiel/werk"
+       },
+       "datum": "2026-02-18"
+      },
+      {
+       "id": "b3",
+       "aussage": "Konsens Gewinn je Aktie 2026 in 90 Tagen von 5.90 auf 6.25 gestiegen",
+       "zahl": 6.25,
+       "quelle": {
+        "titel": "Beispiel-Finanzportal: Schätzungen",
+        "url": "https://example.com/portal/bsp/schaetzungen"
+       },
+       "datum": "2026-02-27"
+      },
+      {
+       "id": "b5",
+       "aussage": "Konsens Umsatzwachstum 2026 bei 8 %; die geplante Abarbeitung des Auftragsbestands entspricht 14 %",
+       "zahl": 14,
+       "quelle": {
+        "titel": "Beispiel Antriebe: Präsentation zum Jahresergebnis",
+        "url": "https://example.com/beispiel/praesentation-2025"
+       },
+       "datum": "2026-02-18"
+      },
+      {
+       "id": "b4",
+       "aussage": "Zwei Grosskunden haben 2025 Abrufe um ein Quartal verschoben",
+       "zahl": 2,
+       "quelle": {
+        "titel": "Beispiel-Wirtschaftsblatt: Kunden strecken Abrufe",
+        "url": "https://example.com/blatt/abrufe"
+       },
+       "datum": "2026-02-20"
+      }
+     ],
+     "gegenthese": {
+      "text": "Ein Auftragsbestand ist kein Umsatz: Strecken die Grosskunden ihre Abrufe weiter, bleibt das Wachstum bei 8 % und das neue Werk drückt mit seinen Fixkosten die Marge.",
+      "belege": [
+       "b4"
+      ],
+      "staerke_pct": 35
+     },
+     "kurs": 100,
+     "waehrung": "CHF",
+     "szenarien": {
+      "gut": {
+       "p": 35,
+       "wert": 126,
+       "text": "Wachstum 14 %, Werk läuft pünktlich an, Vielfaches steigt auf 18",
+       "herleitung": {
+        "kennzahl": "Gewinn je Aktie, nächste 12 Monate",
+        "wert": 7.0,
+        "einheit": "CHF",
+        "vielfaches": 18,
+        "faktor": 1
+       }
+      },
+      "mittel": {
+       "p": 40,
+       "wert": 104,
+       "text": "Wachstum 10 %, Vielfaches bleibt bei 16",
+       "herleitung": {
+        "kennzahl": "Gewinn je Aktie, nächste 12 Monate",
+        "wert": 6.5,
+        "einheit": "CHF",
+        "vielfaches": 16,
+        "faktor": 1
+       }
+      },
+      "schlecht": {
+       "p": 25,
+       "wert": 78,
+       "text": "Abrufe verschoben, Marge unter Druck, Vielfaches fällt auf 13",
+       "herleitung": {
+        "kennzahl": "Gewinn je Aktie, nächste 12 Monate",
+        "wert": 6.0,
+        "einheit": "CHF",
+        "vielfaches": 13,
+        "faktor": 1
+       }
+      }
+     },
+     "sicherheit_pct": 65,
+     "kriterien": [
+      {
+       "id": "kurs",
+       "rolle": "bruch",
+       "typ": "kurs",
+       "kennzahl": "Schlusskurs",
+       "vergleich": "<",
+       "schwelle": 78,
+       "quelle": "yahoo:BSP.X",
+       "text": "Kurs schliesst unter dem Wert des schlechten Szenarios (78 CHF)"
+      },
+      {
+       "id": "revision",
+       "rolle": "bruch",
+       "typ": "kennzahl",
+       "kennzahl": "Gewinnrevisionen 90 Tage",
+       "vergleich": "<",
+       "schwelle": -0.03,
+       "quelle": "kennzahlen:rev90",
+       "text": "Gewinnschätzungen fallen in 90 Tagen um mehr als 3 %"
+      },
+      {
+       "id": "zahlen",
+       "rolle": "bruch",
+       "typ": "frist",
+       "datum": "2026-04-23",
+       "quelle": "zahlentermin",
+       "text": "Nach den Quartalszahlen prüfen: Auftragseingang unter Umsatz (Verhältnis unter 1,0)"
+      },
+      {
+       "id": "zoll",
+       "rolle": "bruch",
+       "typ": "markt",
+       "kennzahl": "Ja-Wahrscheinlichkeit",
+       "vergleich": ">",
+       "schwelle": 0.6,
+       "quelle": "polymarket:beispiel-zoll-auf-antriebe-2026",
+       "text": "Prognosemarkt sieht den Zoll auf Antriebe bei über 60 %"
+      },
+      {
+       "id": "werk",
+       "rolle": "ziel",
+       "typ": "manuell",
+       "erfuellt": false,
+       "geprueft": "2026-03-02",
+       "beleg": "Werk laut Medienmitteilung noch im Aufbau",
+       "quelle": "research",
+       "text": "Neues Werk läuft und der Markt hat das Wachstum eingepreist (Vielfaches 18)"
+      }
+     ],
+     "ereignisse": [
+      {
+       "datum": "2026-04-23",
+       "art": "zahlen",
+       "text": "Zahlen zum ersten Quartal"
+      },
+      {
+       "datum": "2026-06",
+       "art": "firma",
+       "text": "Betriebsstart Werk Musterstadt"
+      }
+     ],
+     "maerkte": [
+      {
+       "slug": "beispiel-zoll-auf-antriebe-2026",
+       "frage": "Zoll auf Antriebe bis Ende 2026?",
+       "basis": 0.25,
+       "richtung": 1,
+       "wirkung_pct": -15,
+       "szenario": "schlecht",
+       "verknuepft": "2026-03-02"
+      }
+     ],
+     "aenderung": {
+      "was": [
+       "Betriebsstart des Werks auf Mai vorgezogen",
+       "Erwartung +4.1 % → +5.2 %",
+       "Szenario gut: Wahrscheinlichkeit 30 % → 35 %",
+       "Szenario mittel: Wahrscheinlichkeit 45 % → 40 %"
+      ],
+      "warum": "Medienmitteilung vom 23.03.2026: Werk startet einen Monat früher, das gute Szenario wird wahrscheinlicher",
+      "gegen_fassung": 1
+     },
+     "schema": 1,
+     "fassung": 2,
+     "horizont_monate": 6,
+     "verfall": "2026-04-30",
+     "erwartung_pct": 5.2
+    },
+    "fassungen": [
+     {
+      "fassung": 1,
+      "stand": "2026-03-02",
+      "ergebnis": "these",
+      "these": "Der Markt rechnet für 2026 mit 8 % Umsatzwachstum, der Auftragsbestand von 1,9 Jahresumsätzen trägt aber 14 %, was der Kurs beim 16-fachen Gewinn noch nicht enthält.",
+      "erwartung_pct": 4.1,
+      "sicherheit_pct": 65,
+      "kurs": 100,
+      "waehrung": "CHF",
+      "aenderung": {
+       "was": [
+        "Erste Fassung"
+       ],
+       "warum": "Erste Fassung",
+       "gegen_fassung": null
+      },
+      "abgeloest": "2026-03-24",
+      "status_am_ende": "intakt"
+     }
+    ]
+   },
+   "MUS.X": {
+    "aktuell": {
+     "sym": "MUS.X",
+     "name": "Muster Logistik AG",
+     "teil": "A",
+     "ergebnis": "these",
+     "stand": "2026-03-02",
+     "these": "Der Markt rechnet für 2026 mit 8 % Umsatzwachstum, der Auftragsbestand von 1,9 Jahresumsätzen trägt aber 14 %, was der Kurs beim 16-fachen Gewinn noch nicht enthält.",
+     "treiber": [
+      {
+       "text": "Auftragsbestand deckt 1,9 Jahresumsätze, ein Jahr zuvor 1,4",
+       "belege": [
+        "b1"
+       ]
+      },
+      {
+       "text": "Neues Werk nimmt im zweiten Quartal den Betrieb auf und hebt die Kapazität um 20 %",
+       "belege": [
+        "b2"
+       ]
+      },
+      {
+       "text": "Gewinnschätzungen der Analysten steigen seit 90 Tagen um 6 %",
+       "belege": [
+        "b3"
+       ]
+      }
+     ],
+     "belege": [
+      {
+       "id": "b1",
+       "aussage": "Auftragsbestand Ende 2025 bei 1,9 Jahresumsätzen (Vorjahr 1,4)",
+       "zahl": 1.9,
+       "quelle": {
+        "titel": "Beispiel Antriebe: Jahresbericht 2025",
+        "url": "https://example.com/beispiel/jahresbericht-2025"
+       },
+       "datum": "2026-02-18"
+      },
+      {
+       "id": "b2",
+       "aussage": "Werk Musterstadt startet im zweiten Quartal 2026, Kapazität plus 20 %",
+       "zahl": 20,
+       "quelle": {
+        "titel": "Beispiel Antriebe: Medienmitteilung zum Werk",
+        "url": "https://example.com/beispiel/werk"
+       },
+       "datum": "2026-02-18"
+      },
+      {
+       "id": "b3",
+       "aussage": "Konsens Gewinn je Aktie 2026 in 90 Tagen von 5.90 auf 6.25 gestiegen",
+       "zahl": 6.25,
+       "quelle": {
+        "titel": "Beispiel-Finanzportal: Schätzungen",
+        "url": "https://example.com/portal/bsp/schaetzungen"
+       },
+       "datum": "2026-02-27"
+      },
+      {
+       "id": "b5",
+       "aussage": "Konsens Umsatzwachstum 2026 bei 8 %; die geplante Abarbeitung des Auftragsbestands entspricht 14 %",
+       "zahl": 14,
+       "quelle": {
+        "titel": "Beispiel Antriebe: Präsentation zum Jahresergebnis",
+        "url": "https://example.com/beispiel/praesentation-2025"
+       },
+       "datum": "2026-02-18"
+      },
+      {
+       "id": "b4",
+       "aussage": "Zwei Grosskunden haben 2025 Abrufe um ein Quartal verschoben",
+       "zahl": 2,
+       "quelle": {
+        "titel": "Beispiel-Wirtschaftsblatt: Kunden strecken Abrufe",
+        "url": "https://example.com/blatt/abrufe"
+       },
+       "datum": "2026-02-20"
+      }
+     ],
+     "gegenthese": {
+      "text": "Ein Auftragsbestand ist kein Umsatz: Strecken die Grosskunden ihre Abrufe weiter, bleibt das Wachstum bei 8 % und das neue Werk drückt mit seinen Fixkosten die Marge.",
+      "belege": [
+       "b4"
+      ],
+      "staerke_pct": 35
+     },
+     "kurs": 100,
+     "waehrung": "CHF",
+     "szenarien": {
+      "gut": {
+       "p": 30,
+       "wert": 126,
+       "text": "Wachstum 14 %, Werk läuft pünktlich an, Vielfaches steigt auf 18",
+       "herleitung": {
+        "kennzahl": "Gewinn je Aktie, nächste 12 Monate",
+        "wert": 7.0,
+        "einheit": "CHF",
+        "vielfaches": 18,
+        "faktor": 1
+       }
+      },
+      "mittel": {
+       "p": 45,
+       "wert": 104,
+       "text": "Wachstum 10 %, Vielfaches bleibt bei 16",
+       "herleitung": {
+        "kennzahl": "Gewinn je Aktie, nächste 12 Monate",
+        "wert": 6.5,
+        "einheit": "CHF",
+        "vielfaches": 16,
+        "faktor": 1
+       }
+      },
+      "schlecht": {
+       "p": 25,
+       "wert": 78,
+       "text": "Abrufe verschoben, Marge unter Druck, Vielfaches fällt auf 13",
+       "herleitung": {
+        "kennzahl": "Gewinn je Aktie, nächste 12 Monate",
+        "wert": 6.0,
+        "einheit": "CHF",
+        "vielfaches": 13,
+        "faktor": 1
+       }
+      }
+     },
+     "sicherheit_pct": 65,
+     "kriterien": [
+      {
+       "id": "kurs",
+       "rolle": "bruch",
+       "typ": "kurs",
+       "kennzahl": "Schlusskurs",
+       "vergleich": "<",
+       "schwelle": 78,
+       "quelle": "yahoo:MUS.X",
+       "text": "Kurs schliesst unter dem Wert des schlechten Szenarios (78 CHF)"
+      },
+      {
+       "id": "revision",
+       "rolle": "bruch",
+       "typ": "kennzahl",
+       "kennzahl": "Gewinnrevisionen 90 Tage",
+       "vergleich": "<",
+       "schwelle": -0.011,
+       "quelle": "kennzahlen:rev90",
+       "text": "Gewinnschätzungen fallen in 90 Tagen um mehr als 3 %"
+      },
+      {
+       "id": "zahlen",
+       "rolle": "bruch",
+       "typ": "frist",
+       "datum": "2026-04-23",
+       "quelle": "zahlentermin",
+       "text": "Nach den Quartalszahlen prüfen: Auftragseingang unter Umsatz (Verhältnis unter 1,0)"
+      },
+      {
+       "id": "werk",
+       "rolle": "ziel",
+       "typ": "manuell",
+       "erfuellt": false,
+       "geprueft": "2026-03-02",
+       "beleg": "Werk laut Medienmitteilung noch im Aufbau",
+       "quelle": "research",
+       "text": "Neues Werk läuft und der Markt hat das Wachstum eingepreist (Vielfaches 18)"
+      }
+     ],
+     "ereignisse": [
+      {
+       "datum": "2026-04-23",
+       "art": "zahlen",
+       "text": "Zahlen zum ersten Quartal"
+      },
+      {
+       "datum": "2026-06",
+       "art": "firma",
+       "text": "Betriebsstart Werk Musterstadt"
+      }
+     ],
+     "maerkte": [],
+     "aenderung": {
+      "was": [
+       "Erste Fassung"
+      ],
+      "warum": "Erste Fassung",
+      "gegen_fassung": null
+     },
+     "schema": 1,
+     "fassung": 1,
+     "horizont_monate": 6,
+     "verfall": "2026-04-16",
+     "erwartung_pct": 4.1
+    },
+    "fassungen": []
+   },
+   "OHNE.X": {
+    "aktuell": {
+     "sym": "OHNE.X",
+     "name": "Ohne These Holding",
+     "teil": "A",
+     "ergebnis": "keine_these",
+     "stand": "2026-03-02",
+     "these": "Fair bewertet beim 20-fachen Gewinn, kein Auslöser in den nächsten sechs Monaten.",
+     "belege": [
+      {
+       "id": "b1",
+       "aussage": "KGV 20, Fünfjahresmittel 19",
+       "quelle": {
+        "titel": "Beispiel-Finanzportal",
+        "url": "https://example.com/portal/ohne"
+       },
+       "datum": "2026-03-01"
+      },
+      {
+       "id": "b2",
+       "aussage": "Ausblick für 2026 unverändert bestätigt",
+       "quelle": {
+        "titel": "Ohne These Holding: Medienmitteilung",
+        "url": "https://example.com/ohne/ausblick"
+       },
+       "datum": "2026-02-20"
+      }
+     ],
+     "gegenthese": {
+      "text": "Ein Verkauf der Sparte Messtechnik würde stille Reserven heben; dafür gibt es bisher keinen Hinweis in den Quellen."
+     },
+     "schema": 1,
+     "fassung": 1,
+     "horizont_monate": 6,
+     "verfall": "2026-04-16",
+     "aenderung": {
+      "gegen_fassung": null,
+      "was": [
+       "Erste Fassung"
+      ],
+      "warum": "Erste Fassung"
+     }
+    },
+    "fassungen": []
+   }
+  }
+ },
+ "thesen_b.json": {
+  "schema": 1,
+  "teil": "B",
+  "stand": "2026-03-02",
+  "thesen": {
+   "KAN.X": {
+    "aktuell": {
+     "sym": "KAN.X",
+     "name": "Kandidat Sensorik AG",
+     "teil": "B",
+     "ergebnis": "these",
+     "stand": "2026-03-02",
+     "these": "Der Markt rechnet für 2026 mit 8 % Umsatzwachstum, der Auftragsbestand von 1,9 Jahresumsätzen trägt aber 14 %, was der Kurs beim 16-fachen Gewinn noch nicht enthält.",
+     "treiber": [
+      {
+       "text": "Auftragsbestand deckt 1,9 Jahresumsätze, ein Jahr zuvor 1,4",
+       "belege": [
+        "b1"
+       ]
+      },
+      {
+       "text": "Neues Werk nimmt im zweiten Quartal den Betrieb auf und hebt die Kapazität um 20 %",
+       "belege": [
+        "b2"
+       ]
+      },
+      {
+       "text": "Gewinnschätzungen der Analysten steigen seit 90 Tagen um 6 %",
+       "belege": [
+        "b3"
+       ]
+      }
+     ],
+     "belege": [
+      {
+       "id": "b1",
+       "aussage": "Auftragsbestand Ende 2025 bei 1,9 Jahresumsätzen (Vorjahr 1,4)",
+       "zahl": 1.9,
+       "quelle": {
+        "titel": "Beispiel Antriebe: Jahresbericht 2025",
+        "url": "https://example.com/beispiel/jahresbericht-2025"
+       },
+       "datum": "2026-02-18"
+      },
+      {
+       "id": "b2",
+       "aussage": "Werk Musterstadt startet im zweiten Quartal 2026, Kapazität plus 20 %",
+       "zahl": 20,
+       "quelle": {
+        "titel": "Beispiel Antriebe: Medienmitteilung zum Werk",
+        "url": "https://example.com/beispiel/werk"
+       },
+       "datum": "2026-02-18"
+      },
+      {
+       "id": "b3",
+       "aussage": "Konsens Gewinn je Aktie 2026 in 90 Tagen von 5.90 auf 6.25 gestiegen",
+       "zahl": 6.25,
+       "quelle": {
+        "titel": "Beispiel-Finanzportal: Schätzungen",
+        "url": "https://example.com/portal/bsp/schaetzungen"
+       },
+       "datum": "2026-02-27"
+      },
+      {
+       "id": "b5",
+       "aussage": "Konsens Umsatzwachstum 2026 bei 8 %; die geplante Abarbeitung des Auftragsbestands entspricht 14 %",
+       "zahl": 14,
+       "quelle": {
+        "titel": "Beispiel Antriebe: Präsentation zum Jahresergebnis",
+        "url": "https://example.com/beispiel/praesentation-2025"
+       },
+       "datum": "2026-02-18"
+      },
+      {
+       "id": "b4",
+       "aussage": "Zwei Grosskunden haben 2025 Abrufe um ein Quartal verschoben",
+       "zahl": 2,
+       "quelle": {
+        "titel": "Beispiel-Wirtschaftsblatt: Kunden strecken Abrufe",
+        "url": "https://example.com/blatt/abrufe"
+       },
+       "datum": "2026-02-20"
+      }
+     ],
+     "gegenthese": {
+      "text": "Ein Auftragsbestand ist kein Umsatz: Strecken die Grosskunden ihre Abrufe weiter, bleibt das Wachstum bei 8 % und das neue Werk drückt mit seinen Fixkosten die Marge.",
+      "belege": [
+       "b4"
+      ],
+      "staerke_pct": 35
+     },
+     "kurs": 100,
+     "waehrung": "CHF",
+     "szenarien": {
+      "gut": {
+       "p": 55,
+       "wert": 126,
+       "text": "Wachstum 14 %, Werk läuft pünktlich an, Vielfaches steigt auf 18",
+       "herleitung": {
+        "kennzahl": "Gewinn je Aktie, nächste 12 Monate",
+        "wert": 7.0,
+        "einheit": "CHF",
+        "vielfaches": 18,
+        "faktor": 1
+       }
+      },
+      "mittel": {
+       "p": 35,
+       "wert": 104,
+       "text": "Wachstum 10 %, Vielfaches bleibt bei 16",
+       "herleitung": {
+        "kennzahl": "Gewinn je Aktie, nächste 12 Monate",
+        "wert": 6.5,
+        "einheit": "CHF",
+        "vielfaches": 16,
+        "faktor": 1
+       }
+      },
+      "schlecht": {
+       "p": 10,
+       "wert": 78,
+       "text": "Abrufe verschoben, Marge unter Druck, Vielfaches fällt auf 13",
+       "herleitung": {
+        "kennzahl": "Gewinn je Aktie, nächste 12 Monate",
+        "wert": 6.0,
+        "einheit": "CHF",
+        "vielfaches": 13,
+        "faktor": 1
+       }
+      }
+     },
+     "sicherheit_pct": 65,
+     "kriterien": [
+      {
+       "id": "kurs",
+       "rolle": "bruch",
+       "typ": "kurs",
+       "kennzahl": "Schlusskurs",
+       "vergleich": "<",
+       "schwelle": 78,
+       "quelle": "yahoo:KAN.X",
+       "text": "Kurs schliesst unter dem Wert des schlechten Szenarios (78 CHF)"
+      },
+      {
+       "id": "revision",
+       "rolle": "bruch",
+       "typ": "kennzahl",
+       "kennzahl": "Gewinnrevisionen 90 Tage",
+       "vergleich": "<",
+       "schwelle": -0.03,
+       "quelle": "kennzahlen:rev90",
+       "text": "Gewinnschätzungen fallen in 90 Tagen um mehr als 3 %"
+      },
+      {
+       "id": "zahlen",
+       "rolle": "bruch",
+       "typ": "frist",
+       "datum": "2026-04-23",
+       "quelle": "zahlentermin",
+       "text": "Nach den Quartalszahlen prüfen: Auftragseingang unter Umsatz (Verhältnis unter 1,0)"
+      },
+      {
+       "id": "werk",
+       "rolle": "ziel",
+       "typ": "manuell",
+       "erfuellt": false,
+       "geprueft": "2026-03-02",
+       "beleg": "Werk laut Medienmitteilung noch im Aufbau",
+       "quelle": "research",
+       "text": "Neues Werk läuft und der Markt hat das Wachstum eingepreist (Vielfaches 18)"
+      }
+     ],
+     "ereignisse": [
+      {
+       "datum": "2026-04-23",
+       "art": "zahlen",
+       "text": "Zahlen zum ersten Quartal"
+      },
+      {
+       "datum": "2026-06",
+       "art": "firma",
+       "text": "Betriebsstart Werk Musterstadt"
+      }
+     ],
+     "maerkte": [],
+     "aenderung": {
+      "was": [
+       "Erste Fassung"
+      ],
+      "warum": "Erste Fassung",
+      "gegen_fassung": null
+     },
+     "schema": 1,
+     "fassung": 1,
+     "horizont_monate": 6,
+     "verfall": "2026-04-16",
+     "erwartung_pct": 13.5
+    },
+    "fassungen": []
+   }
+  }
+ },
+ "thesen_stand.json": {
+  "schema": 1,
+  "stand": "2026-03-27",
+  "geprueft": "2026-03-27T20:37:00+00:00",
+  "zaehler": {
+   "intakt": 1,
+   "beobachten": 2,
+   "verletzt": 0,
+   "erfuellt": 0,
+   "keine_these": 1
+  },
+  "titel": {
+   "BSP.X": {
+    "sym": "BSP.X",
+    "name": "Beispiel Antriebe AG",
+    "teil": "A",
+    "fassung": 2,
+    "status": "beobachten",
+    "seit": "2026-03-27",
+    "geprueft": "2026-03-27",
+    "gruende": [
+     "Nah: Kurs schliesst unter dem Wert des schlechten Szenarios (78 CHF) (nah an der Schwelle)",
+     "Prognosemarkt «Zoll auf Antriebe bis Ende 2026?» steht bei 41 % statt 25 %"
+    ],
+    "kriterien": [
+     {
+      "id": "kurs",
+      "rolle": "bruch",
+      "typ": "kurs",
+      "status": "beobachten",
+      "text": "Kurs schliesst unter dem Wert des schlechten Szenarios (78 CHF)",
+      "quelle": "yahoo:BSP.X",
+      "grund": "nah an der Schwelle",
+      "ist": 80.5,
+      "schwelle": 78.0,
+      "vergleich": "<",
+      "abstand": 0.0321,
+      "seit": "2026-03-27"
+     },
+     {
+      "id": "revision",
+      "rolle": "bruch",
+      "typ": "kennzahl",
+      "status": "intakt",
+      "text": "Gewinnschätzungen fallen in 90 Tagen um mehr als 3 %",
+      "quelle": "kennzahlen:rev90",
+      "grund": "",
+      "ist": 0.06,
+      "schwelle": -0.03,
+      "vergleich": "<",
+      "abstand": 3.0,
+      "seit": "2026-03-20"
+     },
+     {
+      "id": "zahlen",
+      "rolle": "bruch",
+      "typ": "frist",
+      "status": "intakt",
+      "text": "Nach den Quartalszahlen prüfen: Auftragseingang unter Umsatz (Verhältnis unter 1,0)",
+      "quelle": "zahlentermin",
+      "grund": "fällig in 27 Tagen",
+      "datum": "2026-04-23",
+      "seit": "2026-03-20"
+     },
+     {
+      "id": "zoll",
+      "rolle": "bruch",
+      "typ": "markt",
+      "status": "intakt",
+      "text": "Prognosemarkt sieht den Zoll auf Antriebe bei über 60 %",
+      "quelle": "polymarket:beispiel-zoll-auf-antriebe-2026",
+      "grund": "",
+      "ist": 0.41,
+      "schwelle": 0.6,
+      "vergleich": ">",
+      "abstand": 0.19,
+      "seit": "2026-03-20"
+     },
+     {
+      "id": "werk",
+      "rolle": "ziel",
+      "typ": "manuell",
+      "status": "intakt",
+      "text": "Neues Werk läuft und der Markt hat das Wachstum eingepreist (Vielfaches 18)",
+      "quelle": "research",
+      "grund": "Werk laut Medienmitteilung noch im Aufbau",
+      "seit": "2026-03-20"
+     }
+    ],
+    "verfallen": false,
+    "verfall": "2026-04-30",
+    "check": null,
+    "maerkte": [
+     {
+      "slug": "beispiel-zoll-auf-antriebe-2026",
+      "frage": "Zoll auf Antriebe bis Ende 2026?",
+      "basis": 0.25,
+      "ja": 0.41,
+      "wirkung_pct": -15.0,
+      "bewegung": 0.16,
+      "delta": -2.4
+     }
+    ],
+    "markt_delta": -2.4,
+    "erwartung_pct": 5.2,
+    "erwartung_mit_markt": 2.8,
+    "staerke": 1.4
+   },
+   "MUS.X": {
+    "sym": "MUS.X",
+    "name": "Muster Logistik AG",
+    "teil": "A",
+    "fassung": 1,
+    "status": "beobachten",
+    "seit": "2026-03-20",
+    "geprueft": "2026-03-27",
+    "gruende": [
+     "Nah: Gewinnschätzungen fallen in 90 Tagen um mehr als 3 % (nah an der Schwelle)"
+    ],
+    "kriterien": [
+     {
+      "id": "kurs",
+      "rolle": "bruch",
+      "typ": "kurs",
+      "status": "intakt",
+      "text": "Kurs schliesst unter dem Wert des schlechten Szenarios (78 CHF)",
+      "quelle": "yahoo:MUS.X",
+      "grund": "",
+      "ist": 104.0,
+      "schwelle": 78.0,
+      "vergleich": "<",
+      "abstand": 0.3333,
+      "seit": "2026-03-20"
+     },
+     {
+      "id": "revision",
+      "rolle": "bruch",
+      "typ": "kennzahl",
+      "status": "beobachten",
+      "text": "Gewinnschätzungen fallen in 90 Tagen um mehr als 3 %",
+      "quelle": "kennzahlen:rev90",
+      "grund": "nah an der Schwelle",
+      "ist": -0.01,
+      "schwelle": -0.011,
+      "vergleich": "<",
+      "abstand": 0.0909,
+      "seit": "2026-03-20"
+     },
+     {
+      "id": "zahlen",
+      "rolle": "bruch",
+      "typ": "frist",
+      "status": "intakt",
+      "text": "Nach den Quartalszahlen prüfen: Auftragseingang unter Umsatz (Verhältnis unter 1,0)",
+      "quelle": "zahlentermin",
+      "grund": "fällig in 27 Tagen",
+      "datum": "2026-04-23",
+      "seit": "2026-03-20"
+     },
+     {
+      "id": "werk",
+      "rolle": "ziel",
+      "typ": "manuell",
+      "status": "intakt",
+      "text": "Neues Werk läuft und der Markt hat das Wachstum eingepreist (Vielfaches 18)",
+      "quelle": "research",
+      "grund": "Werk laut Medienmitteilung noch im Aufbau",
+      "seit": "2026-03-20"
+     }
+    ],
+    "verfallen": false,
+    "verfall": "2026-04-16",
+    "check": null,
+    "maerkte": [],
+    "markt_delta": 0.0,
+    "erwartung_pct": 4.1,
+    "erwartung_mit_markt": 4.1,
+    "staerke": 0.7
+   },
+   "OHNE.X": {
+    "sym": "OHNE.X",
+    "name": "Ohne These Holding",
+    "teil": "A",
+    "fassung": 1,
+    "status": "keine_these",
+    "seit": "2026-03-20",
+    "geprueft": "2026-03-27",
+    "gruende": [],
+    "kriterien": [],
+    "verfallen": false,
+    "verfall": "2026-04-16",
+    "check": null,
+    "maerkte": [],
+    "markt_delta": 0.0,
+    "erwartung_pct": null,
+    "erwartung_mit_markt": null,
+    "staerke": 0.0
+   },
+   "KAN.X": {
+    "sym": "KAN.X",
+    "name": "Kandidat Sensorik AG",
+    "teil": "B",
+    "fassung": 1,
+    "status": "intakt",
+    "seit": "2026-03-20",
+    "geprueft": "2026-03-27",
+    "gruende": [],
+    "kriterien": [
+     {
+      "id": "kurs",
+      "rolle": "bruch",
+      "typ": "kurs",
+      "status": "intakt",
+      "text": "Kurs schliesst unter dem Wert des schlechten Szenarios (78 CHF)",
+      "quelle": "yahoo:KAN.X",
+      "grund": "",
+      "ist": 104.0,
+      "schwelle": 78.0,
+      "vergleich": "<",
+      "abstand": 0.3333,
+      "seit": "2026-03-20"
+     },
+     {
+      "id": "revision",
+      "rolle": "bruch",
+      "typ": "kennzahl",
+      "status": "intakt",
+      "text": "Gewinnschätzungen fallen in 90 Tagen um mehr als 3 %",
+      "quelle": "kennzahlen:rev90",
+      "grund": "",
+      "ist": 0.09,
+      "schwelle": -0.03,
+      "vergleich": "<",
+      "abstand": 4.0,
+      "seit": "2026-03-20"
+     },
+     {
+      "id": "zahlen",
+      "rolle": "bruch",
+      "typ": "frist",
+      "status": "intakt",
+      "text": "Nach den Quartalszahlen prüfen: Auftragseingang unter Umsatz (Verhältnis unter 1,0)",
+      "quelle": "zahlentermin",
+      "grund": "fällig in 27 Tagen",
+      "datum": "2026-04-23",
+      "seit": "2026-03-20"
+     },
+     {
+      "id": "werk",
+      "rolle": "ziel",
+      "typ": "manuell",
+      "status": "intakt",
+      "text": "Neues Werk läuft und der Markt hat das Wachstum eingepreist (Vielfaches 18)",
+      "quelle": "research",
+      "grund": "Werk laut Medienmitteilung noch im Aufbau",
+      "seit": "2026-03-20"
+     }
+    ],
+    "verfallen": false,
+    "verfall": "2026-04-16",
+    "check": null,
+    "maerkte": [],
+    "markt_delta": 0.0,
+    "erwartung_pct": 13.5,
+    "erwartung_mit_markt": 13.5,
+    "staerke": 8.8
+   }
+  },
+  "auftraege": [],
+  "vergleich": {
+   "stand": "2026-03-27",
+   "schwaechste": {
+    "sym": "OHNE.X",
+    "name": "Ohne These Holding",
+    "ergebnis": "keine_these",
+    "status": "keine_these",
+    "staerke": 0.0,
+    "erwartung_pct": null,
+    "sicherheit_pct": null
+   },
+   "rangliste_depot": [
+    {
+     "sym": "OHNE.X",
+     "name": "Ohne These Holding",
+     "ergebnis": "keine_these",
+     "status": "keine_these",
+     "staerke": 0.0,
+     "erwartung_pct": null,
+     "sicherheit_pct": null
+    },
+    {
+     "sym": "MUS.X",
+     "name": "Muster Logistik AG",
+     "ergebnis": "these",
+     "status": "beobachten",
+     "staerke": 0.7,
+     "erwartung_pct": 4.1,
+     "sicherheit_pct": 65
+    },
+    {
+     "sym": "BSP.X",
+     "name": "Beispiel Antriebe AG",
+     "ergebnis": "these",
+     "status": "beobachten",
+     "staerke": 1.4,
+     "erwartung_pct": 5.2,
+     "sicherheit_pct": 65
+    }
+   ],
+   "vergleiche": [
+    {
+     "kandidat": {
+      "sym": "KAN.X",
+      "name": "Kandidat Sensorik AG",
+      "these": "Der Markt rechnet für 2026 mit 8 % Umsatzwachstum, der Auftragsbestand von 1,9 Jahresumsätzen trägt aber 14 %, was der Kurs beim 16-fachen Gewinn noch nicht enthält.",
+      "ergebnis": "these",
+      "status": "intakt",
+      "erwartung_pct": 13.5,
+      "sicherheit_pct": 65,
+      "schlecht_pct": -22.0,
+      "gegenthese": "Ein Auftragsbestand ist kein Umsatz: Strecken die Grosskunden ihre Abrufe weiter, bleibt das Wachstum bei 8 % und das neue Werk drückt mit seinen Fixkosten die Marge.",
+      "fassung": 1,
+      "stand": "2026-03-02"
+     },
+     "depot": {
+      "sym": "OHNE.X",
+      "name": "Ohne These Holding",
+      "these": "Fair bewertet beim 20-fachen Gewinn, kein Auslöser in den nächsten sechs Monaten.",
+      "ergebnis": "keine_these",
+      "status": "keine_these",
+      "erwartung_pct": null,
+      "sicherheit_pct": null,
+      "schlecht_pct": null,
+      "gegenthese": "Ein Verkauf der Sparte Messtechnik würde stille Reserven heben; dafür gibt es bisher keinen Hinweis in den Quellen.",
+      "fassung": 1,
+      "stand": "2026-03-02"
+     },
+     "staerke_kandidat": 8.8,
+     "staerke_depot": 0.0,
+     "vorsprung": 8.8,
+     "urteil": "klar_staerker",
+     "haltedauer_offen": true,
+     "frei_ab": "2026-08-01",
+     "gruende": [
+      "Im Depot steht ein Titel ohne eigene These",
+      "Mindesthaltedauer im Depot läuft bis 2026-08-01: Der Vergleich ist bis dahin nur Information"
+     ],
+     "stand": "2026-03-27"
+    }
+   ]
+  },
+  "zahlen": {
+   "BSP.X": "2026-04-23"
+  },
+  "hinweise": []
+ },
+ "thesen_inbox.json": {
+  "stand": "2026-03-27T20:37:00+00:00",
+  "modul": "thesen",
+  "alarme": [
+   {
+    "id": "thesen:beobachten:BSP.X:2026-03-27",
+    "zeit": "2026-03-27T20:37:00+00:00",
+    "modul": "thesen",
+    "regel": "beobachten",
+    "stufe": "warn",
+    "titel": "Beispiel Antriebe AG: These beobachten",
+    "text": "Nah: Kurs schliesst unter dem Wert des schlechten Szenarios (78 CHF) (nah an der Schwelle); Prognosemarkt «Zoll auf Antriebe bis Ende 2026?» steht bei 41 % statt 25 %",
+    "sym": "BSP.X",
+    "ziel": "#thesen/BSP.X"
+   },
+   {
+    "id": "thesen:vergleich:KAN.X:OHNE.X:f1",
+    "zeit": "2026-03-20T20:37:00+00:00",
+    "modul": "thesen",
+    "regel": "vergleich",
+    "stufe": "info",
+    "sym": "KAN.X",
+    "titel": "Kandidat Sensorik AG: These klar stärker als Ohne These Holding",
+    "text": "Stärke +8.8 gegen +0.0 Punkte. Haltedauer im Depot läuft bis 2026-08-01.",
+    "ziel": "#thesen/KAN.X"
+   }
+  ]
+ }
+}

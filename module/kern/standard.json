@@ -1,0 +1,70 @@
+{
+  "hinweis": "Öffentliche Standardwerte ohne Bezug zu einem Depot. Persönliche Abweichungen stehen nur in Supabase (tw_doks, Sammlung «ich», Dokument «kern-einstellungen») und werden zur Laufzeit gelesen.",
+  "benchmarks": [
+    {"sym": "URTH", "name": "MSCI World (ETF)"},
+    {"sym": "^GSPC", "name": "S&P 500"},
+    {"sym": "^NDX", "name": "Nasdaq 100"},
+    {"sym": "^STOXX50E", "name": "Euro Stoxx 50"},
+    {"sym": "^SSMI", "name": "SMI"},
+    {"sym": "^GDAXI", "name": "DAX"},
+    {"sym": "^VIX", "name": "VIX"},
+    {"sym": "GC=F", "name": "Gold"},
+    {"sym": "BZ=F", "name": "Brent"},
+    {"sym": "BTC-USD", "name": "Bitcoin"}
+  ],
+  "waehrungen": [
+    {"sym": "USDCHF=X", "name": "USD/CHF"},
+    {"sym": "EURCHF=X", "name": "EUR/CHF"},
+    {"sym": "EURUSD=X", "name": "EUR/USD"},
+    {"sym": "GBPCHF=X", "name": "GBP/CHF"},
+    {"sym": "CADCHF=X", "name": "CAD/CHF"},
+    {"sym": "DKKCHF=X", "name": "DKK/CHF"},
+    {"sym": "JPYCHF=X", "name": "JPY/CHF"}
+  ],
+  "fred": [
+    {"id": "DGS10", "name": "US-Rendite 10 Jahre", "einheit": "%"},
+    {"id": "DGS2", "name": "US-Rendite 2 Jahre", "einheit": "%"},
+    {"id": "T10Y2Y", "name": "Zinskurve 10J minus 2J", "einheit": "Punkte"},
+    {"id": "DFF", "name": "Fed-Leitzins (effektiv)", "einheit": "%"},
+    {"id": "VIXCLS", "name": "VIX (Tagesschluss)", "einheit": "Punkte"},
+    {"id": "BAMLH0A0HYM2", "name": "Risikoaufschlag Hochzins USA", "einheit": "Punkte"},
+    {"id": "DTWEXBGS", "name": "US-Dollar handelsgewichtet", "einheit": "Index"},
+    {"id": "CPIAUCSL", "name": "US-Konsumentenpreise", "einheit": "Index"},
+    {"id": "UNRATE", "name": "US-Arbeitslosenquote", "einheit": "%"},
+    {"id": "ICSA", "name": "US-Erstanträge Arbeitslosenhilfe", "einheit": "Anzahl"}
+  ],
+  "fred_kalender": [
+    {"release": 10, "text": "US-Konsumentenpreise (CPI)"},
+    {"release": 50, "text": "US-Arbeitsmarktbericht"},
+    {"release": 53, "text": "US-Bruttoinlandprodukt"},
+    {"release": 54, "text": "US-Konsumausgaben und PCE-Preise"},
+    {"release": 101, "text": "Fed-Zinsentscheid (FOMC)"}
+  ],
+  "feeds": [
+    {"name": "Federal Reserve", "url": "https://www.federalreserve.gov/feeds/press_all.xml"},
+    {"name": "EZB", "url": "https://www.ecb.europa.eu/rss/press.html"},
+    {"name": "SNB", "url": "https://www.snb.ch/public/de/rss/pressrel"}
+  ],
+  "pm_suchen": [
+    {"thema": "Zinsen", "suche": "Fed decision"},
+    {"thema": "Konjunktur", "suche": "US recession"},
+    {"thema": "Zinsen", "suche": "ECB rate"}
+  ],
+  "pm_min_liquiditaet_usd": 5000,
+  "pm_pro_suche": 3,
+  "news_pro_titel": 8,
+  "news_tage": 7,
+  "reihen_jahre": 2,
+  "max_titel": 250,
+  "regeln": {
+    "tagesbewegung_position_pct": 5.0,
+    "tagesbewegung_watchlist_pct": 8.0,
+    "wochenbewegung_position_pct": 10.0,
+    "zahlen_vorlauf_tage": 3,
+    "makro_vorlauf_tage": 2,
+    "pm_bewegung_punkte_7t": 10.0,
+    "insider_kaeufer_30t": 3,
+    "vix_ab": 30.0,
+    "quelle_fehler_in_folge": 3
+  }
+}

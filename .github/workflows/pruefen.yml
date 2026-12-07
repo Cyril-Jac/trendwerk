@@ -1,0 +1,61 @@
+# Prüfungen für jeden Pull Request und jeden Stand auf main: Tests aller Module (erfundene Daten), Rahmen, Sperrliste.
+# Der Probelauf holt echte Marktdaten für öffentliche Titel, schreibt aber nichts (kein Secret nötig).
+name: Prüfen
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Abhängigkeiten
+        run: |
+          for f in module/*/requirements.txt; do [ -f "$f" ] && pip install --quiet -r "$f"; done
+          pip install --quiet pytest
+      - name: Sperrliste (nichts Persönliches, keine Schlüssel)
+        env:
+          SPERRLISTE: ${{ secrets.SPERRLISTE }}
+        run: python werkzeug/sperrliste.py
+      - name: Python-Tests aller Module
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          for m in module/*/ werkzeug/; do case "$m" in *__pycache__*) continue;; esac; echo "== $m"; python -m pytest "$m" -q -p no:cacheprovider; done
+      - name: Tests des Rahmens und der Modul-Oberflächen
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          shopt -s nullglob
+          node --test app/module/tests/*.test.js app/module/*.test.js module/*/tests/*.test.js
+      - name: Skripte der Oberfläche sind gültiges JavaScript
+        run: |
+          for f in app/module/*.js tw-app.js tw-basis.js sw.js; do node --check "$f"; done
+
+  probelauf:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true      # eine gestörte Quelle soll den Pull Request nicht blockieren
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet -r module/kern/requirements.txt
+      - name: Pipeline trocken mit öffentlichen Titeln
+        run: python -m module.kern.lauf alle --trocken --titel AAPL,MSFT,NESN.SW,SAP.DE

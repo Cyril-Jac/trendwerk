@@ -1,0 +1,48 @@
+{
+ "name": "labor",
+ "titel": "Labor",
+ "kurz": "Rückrechnung der Radar-Regel, Trefferquote der Signale, Coach, Regel-Wächter und Journal",
+ "version": "1.0.0",
+ "reihenfolge": 30,
+ "stil": true,
+ "dateien": [
+  "labor.json"
+ ],
+ "alarme": "labor.json",
+ "unteransichten": [
+  {
+   "id": "rueckrechnung",
+   "titel": "Rückrechnung",
+   "kurz": "Hätte die Radar-Regel den Weltindex und Zufallsdepots geschlagen?"
+  },
+  {
+   "id": "wertung",
+   "titel": "Trefferquote der Signale",
+   "kurz": "Wie oft lagen Radar und Schwarm nach 1, 3 und 6 Monaten richtig"
+  },
+  {
+   "id": "coach",
+   "titel": "Coach",
+   "kurz": "Muster aus deinen echten Trades, mit Kosten und Regel"
+  },
+  {
+   "id": "regeln",
+   "titel": "Regel-Wächter",
+   "kurz": "Haltedauer, Titel pro Trend, CFDs, Positionsgrösse"
+  },
+  {
+   "id": "journal",
+   "titel": "Journal-Abgleich",
+   "kurz": "Was du erwartet hast und was gekommen ist"
+  }
+ ],
+ "rechnung": "module/labor",
+ "workflow": ".github/workflows/labor.yml",
+ "schreibt": [
+  "labor.json"
+ ],
+ "tests": [
+  "python -m pytest module/labor -q",
+  "node --test app/module/tests/labor.test.js"
+ ]
+}

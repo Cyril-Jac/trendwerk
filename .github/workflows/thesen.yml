@@ -1,0 +1,52 @@
+# Thesen-Prüfer: prüft die Thesen (Depot und Radar) gegen neue Kurse, Kennzahlen und Prognosemärkte.
+# Liest die Thesen zur Laufzeit aus Supabase (Edge Function «trendwerk») und schreibt thesen_stand.json und thesen_inbox.json zurück.
+# Im Repo liegen keine Daten. Secret: TRENDWERK_KEY (Settings → Secrets and variables → Actions).
+name: Thesen-Prüfer
+on:
+  schedule:
+    - cron: "37 20 * * 1-5"   # werktags nach US-Börsenschluss (UTC), nach dem Tageslauf
+    - cron: "11 6 * * 1"      # Montag früh nach dem Wochenlauf
+  workflow_dispatch:
+    inputs:
+      trocken:
+        description: "Nur rechnen, nichts schreiben"
+        type: boolean
+        default: false
+  pull_request:
+    paths: ["module/thesen/**", "app/module/thesen*", ".github/workflows/thesen.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: thesen-pruefer
+  cancel-in-progress: false
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet pytest
+      - run: python -m pytest module/thesen -q
+      - run: node --test app/module/thesen.test.js
+  pruefen:
+    permissions:
+      contents: read
+      id-token: write
+    if: github.event_name != 'pull_request'
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Laufschlüssel fürs Gedächtnis
+        uses: ./.github/actions/laufschluessel
+        with:
+          vorhanden: ${{ secrets.TRENDWERK_KEY }}
+      - name: Thesen prüfen
+        run: python -m module.thesen.lauf pruefen ${{ inputs.trocken && '--trocken' || '' }}

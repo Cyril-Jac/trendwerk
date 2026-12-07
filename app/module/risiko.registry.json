@@ -1,0 +1,32 @@
+{
+ "name": "risiko",
+ "titel": "Risiko-Labor",
+ "kurz": "Monte-Carlo, Stresstests, Korrelation, Faktoren, Hebel-ETF, CFD-Ausstieg, Positionsgrössen",
+ "version": "1.1.0",
+ "reihenfolge": 40,
+ "stil": true,
+ "dateien": [
+  "risiko.json"
+ ],
+ "untertitel": "Risiko- und Portfolio-Labor",
+ "quelle": {
+  "tabelle": "tw_dateien",
+  "name": "risiko.json"
+ },
+ "rechnung": "module/risiko/",
+ "workflow": ".github/workflows/risiko.yml",
+ "lauf": "risiko",
+ "takt": "Mo–Fr 21:23 UTC",
+ "abschnitte": [
+  "Überblick",
+  "Monte-Carlo",
+  "Stress",
+  "Korrelation",
+  "Faktoren",
+  "Hebel-ETF",
+  "CFD-Ausstieg",
+  "Positionsgrössen",
+  "Konzentration"
+ ],
+ "demo": "app/module/risiko.demo.json"
+}

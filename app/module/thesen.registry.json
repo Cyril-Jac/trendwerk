@@ -1,0 +1,53 @@
+{
+ "name": "thesen",
+ "titel": "Thesen",
+ "kurz": "Eigene Thesen der KI je Titel: Thesenblatt, Gegenthese, Ampel der Bruchkriterien",
+ "version": "1.1.0",
+ "reihenfolge": 20,
+ "ansicht": "thesen",
+ "stil": true,
+ "dateien": [
+  "thesen.json",
+  "thesen_b.json",
+  "thesen_stand.json"
+ ],
+ "alarme": "thesen_inbox.json",
+ "beschreibung": "Eigene Thesen der KI je Titel (Depot und Radar): Thesenblatt, Zeitstrahl der Fassungen, Ampel der Bruchkriterien, These gegen Gegenthese, Vergleich Kandidat gegen die schwächste Depot-These.",
+ "route": "#thesen",
+ "route_titel": "#thesen/<sym>",
+ "global": "TW_THESEN",
+ "schnittstelle": {
+  "render": "TW_THESEN.render(element)",
+  "oeffne": "TW_THESEN.oeffne(sym)",
+  "teaser": "TW_THESEN.teaser(TW_THESEN.ordnen(dateien))"
+ },
+ "ort": "mehr",
+ "inbox": {
+  "datei": "thesen_inbox.json",
+  "format": "{stand, modul, alarme: [{id, zeit, modul, regel, stufe, titel, text, sym, ziel}]} wie kern_inbox.json"
+ },
+ "rechnung": "module/thesen",
+ "tests": [
+  "python -m pytest module/thesen -q",
+  "node --test app/module/thesen.test.js"
+ ],
+ "workflow": ".github/workflows/thesen.yml",
+ "secret": "TRENDWERK_KEY",
+ "auftragsvorlage": "module/thesen/thesen_brief.md",
+ "dateien_lauf": {
+  "liest": [
+   "thesen.json",
+   "thesen_b.json",
+   "thesen_stand.json",
+   "thesen_inbox.json"
+  ],
+  "schreibt_pruefer": [
+   "thesen_stand.json",
+   "thesen_inbox.json"
+  ],
+  "schreibt_wochenlauf": [
+   "thesen.json",
+   "thesen_b.json"
+  ]
+ }
+}
