@@ -9,7 +9,7 @@ const path = require("node:path");
 const hier = __dirname;
 const modul = require(path.join(hier, "..", "..", "..", "app", "module", "radar-pro.js"));
 const ordner = fs.mkdtempSync(path.join(os.tmpdir(), "rp-"));
-fs.cpSync(path.join(hier, "testdaten"), ordner, { recursive: true });
+for (const f of fs.readdirSync(path.join(hier, "erfunden")).filter((n) => n.startsWith("erfunden_") && n.endsWith(".json"))) fs.copyFileSync(path.join(hier, "erfunden", f), path.join(ordner, f.slice("erfunden_".length)));
 execFileSync("python3", [path.join(hier, "..", "lauf.py"), "--ordner", ordner, "--heute", "2026-12-07"]);
 const daten = JSON.parse(fs.readFileSync(path.join(ordner, "radar_pro.json"), "utf8"));
 

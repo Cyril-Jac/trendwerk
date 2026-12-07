@@ -13,8 +13,16 @@ HIER = Path(__file__).resolve().parent
 LAUF = HIER.parent / "lauf.py"
 
 
+def kopie(ziel):
+    """Erfundene Testdaten in einen Laufordner kopieren, ohne die Vorsilbe «erfunden_» (so heissen die Dateien im Lauf)."""
+    ziel.mkdir(parents=True, exist_ok=True)
+    for f in (HIER / "erfunden").glob("erfunden_*.json"):
+        shutil.copy(f, ziel / f.name[len("erfunden_"):])
+    return ziel
+
+
 def test_probelauf_schreibt_ergebnis(tmp_path):
-    shutil.copytree(HIER / "testdaten", tmp_path / "d")
+    kopie(tmp_path / "d")
     r = subprocess.run([sys.executable, str(LAUF), "--ordner", str(tmp_path / "d"), "--heute", "2026-12-07"], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     erg = json.loads((tmp_path / "d" / "radar_pro.json").read_text(encoding="utf-8"))
