@@ -1,0 +1,44 @@
+{
+ "stand": "2026-12-05",
+ "trends": [
+  {
+   "id": "strom-und-netze",
+   "name": "Strom und Netze",
+   "belege": [
+    {
+     "text": "Erfundener Beleg: Auftragsbestand auf Rekord.",
+     "quelle": "Erfundene Meldung",
+     "url": "https://example.org/b",
+     "datum": "2026-12-03"
+    },
+    {
+     "text": "Beleg ohne Datum zählt nicht.",
+     "quelle": "Erfunden"
+    }
+   ],
+   "aussenrisiken": [
+    {
+     "ereignis": "Baustopp für Rechenzentren",
+     "p_pct": 12,
+     "wirkung_pct": -18,
+     "slug": "erfundener-markt-baustopp",
+     "modus": "direkt",
+     "richtung": 1
+    }
+   ]
+  }
+ ],
+ "titel": [
+  {
+   "sym": "NETZA.X",
+   "stand": "2026-12-05",
+   "kurz": "Erfundene Kurzrecherche.",
+   "quellen": [
+    {
+     "titel": "x",
+     "url": "https://example.org/c"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,51 @@
+/* Trendwerk – Modul «radar-pro». Nutzt die Farben und Schriften des Hauptstils (Petrol, Grün/Rot nur für Geld). */
+.rp h3{margin:14px 0 6px}
+.rp ul{margin:0 0 8px;padding-left:18px}
+.rp li{margin:0 0 4px}
+.rp-abstand{margin:10px 0 0}
+.rp-plaetze{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:10px}
+.rp-platz{display:flex;flex-direction:column;gap:3px;border:1px solid var(--linie);border-radius:10px;padding:10px;background:var(--bg);min-width:0}
+.rp-platz b{overflow-wrap:anywhere}
+.rp-platz .pill{white-space:normal;margin-top:3px}
+.rp-platz.rp-frei{border-style:dashed;border-color:var(--akzent);background:var(--akzent-hell);color:var(--akzent)}
+.rp-platz.rp-tausch{border-color:var(--warn)}
+.rp-karte{padding:6px 14px}
+.rp-legende,.rp-trend{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(60px,1fr) 30px minmax(96px,.9fr);gap:10px;align-items:center}
+.rp-legende{padding:6px 0;border-bottom:1px solid var(--linie)}
+.rp-legende span:nth-child(2){grid-column:2/4}
+.rp-trendblock{border-top:1px solid var(--linie)}
+.rp-trendblock:first-of-type{border-top:0}
+.rp-trend{width:100%;background:none;border:0;padding:10px 0;font:inherit;color:inherit;text-align:left;cursor:pointer;min-height:48px}
+.rp-trend:focus-visible{outline:2px solid var(--akzent);outline-offset:2px;border-radius:6px}
+.rp-name{display:flex;flex-direction:column;min-width:0}
+.rp-name b{overflow-wrap:anywhere}
+.rp-balken{height:8px;border-radius:99px;background:var(--akzent-hell);overflow:hidden}
+.rp-balken span{display:block;height:100%;background:var(--akzent);border-radius:99px}
+.rp-wert{font:700 16px/1 var(--display);text-align:right}
+.rp-reife{display:flex;flex-direction:column;gap:4px}
+.rp-spur{display:grid;grid-template-columns:repeat(5,1fr);gap:3px}
+.rp-spur i{height:6px;border-radius:99px;background:var(--linie)}
+.rp-spur i.an{background:var(--akzent)}
+.rp-spur i.an.warn{background:var(--warn)}
+.rp-spur i.an.krit{background:var(--krit)}
+.rp-detail{padding:0 0 12px}
+.rp-filter{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:8px}
+.rp-filter select,.rp-filter input[type=search]{font:inherit;color:var(--tinte);background:var(--flaeche);border:1px solid var(--linie);border-radius:8px;padding:8px 10px;min-height:40px;max-width:100%}
+.rp-filter input[type=search]{flex:1 1 160px}
+.rp-filter label{display:inline-flex;align-items:center;gap:6px;min-height:40px}
+.rp-netto{font:700 18px/1 var(--display)}
+.rp-grund{color:var(--warn)}
+.rp-kand header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px}
+.rp-begr{margin-top:10px}
+.rp-szenarien{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.rp-sz{display:flex;flex-direction:column;gap:2px;border:1px solid var(--linie);border-radius:10px;padding:8px 10px;min-width:0}
+.rp-sz b{font:700 20px/1.1 var(--display)}
+.rp-sz.rp-mittel{background:var(--akzent-hell);border-color:transparent}
+.rp-methodik summary{cursor:pointer;font-weight:600;min-height:32px}
+@media (max-width:520px){
+  .rp-legende{display:none}
+  .rp-trend{grid-template-columns:minmax(0,1fr) 30px;row-gap:6px}
+  .rp-trend .rp-name{grid-column:1/-1}
+  .rp-trend .rp-reife{grid-column:1/-1;flex-direction:row;align-items:center;gap:8px}
+  .rp-trend .rp-spur{flex:1}
+}

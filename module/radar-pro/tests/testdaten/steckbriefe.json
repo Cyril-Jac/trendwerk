@@ -1,0 +1,30 @@
+[
+ {
+  "sym": "ALTA.X",
+  "name": "Altlast Aktie",
+  "thema": "KI-Halbleiter",
+  "im_depot": true,
+  "stand": "2026-12-01",
+  "aussenrisiken": [
+   {
+    "ereignis": "Rezession beginnt",
+    "p_pct": 18,
+    "wirkung_pct": -15,
+    "erklaerung": "erfunden",
+    "pm": {
+     "slug": "erfundener-markt-rezession",
+     "basis": 0.38,
+     "richtung": 1,
+     "modus": "skaliert",
+     "verknuepft": "2026-12-01"
+    }
+   },
+   {
+    "ereignis": "Chef tritt zurück",
+    "p_pct": 10,
+    "wirkung_pct": -20,
+    "erklaerung": "Eigene Schätzung"
+   }
+  ]
+ }
+]

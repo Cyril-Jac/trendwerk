@@ -1,0 +1,18 @@
+{
+ "erfundener-markt-rezession": {
+  "frage": "Rezession bis Ende 2027?",
+  "ja": 0.45,
+  "ende": "2027-12-31",
+  "geschlossen": false,
+  "liquiditaet_usd": 50000,
+  "stand": "2026-12-06"
+ },
+ "erfundener-markt-baustopp": {
+  "frage": "Baustopp bis 30.06.2027?",
+  "ja": 0.2,
+  "ende": "2027-06-30",
+  "geschlossen": false,
+  "liquiditaet_usd": 20000,
+  "stand": "2026-12-06"
+ }
+}
