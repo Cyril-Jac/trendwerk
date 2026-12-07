@@ -13,7 +13,7 @@ def ein():
 
 def test_rechnen_alle_schritte(ein):
     labor, doks = lauf.rechnen(ein, laeufe=30)
-    assert [s['ok'] for s in labor['betrieb']] == [True] * 6
+    assert [s['ok'] for s in labor['betrieb']] == [True] * 8
     assert {'backtest', 'wertung', 'coach', 'regeln', 'journal', 'alarme', 'betrieb', 'stand', 'version'} <= set(labor)
     assert labor['backtest']['kern']['urteil'] and labor['backtest']['breit']['name'].startswith('Breites')
     assert doks and all(d['sammlung'] == 'ich' and d['id'].startswith('j-') and list(d['daten']) == ['abgleich'] for d in doks)
@@ -66,6 +66,11 @@ def gedaechtnis():
         '/doks?sammlung=ich': FalscheAntwort(200, {'doks': [{'id': 'einstellungen', 'daten': {'werte': {'min_position_chf': 1000}}},
                                                             {'id': 'j-1', 'daten': {'typ': 'journal', 'id': 'j-1', 'sym': 'D04', 'datum': '2026-06-01'}}]}),
         '/datei?name=labor.json': FalscheAntwort(200, {'inhalt': {'alarme': [{'id': 'labor:journal:j-0', 'zeit': '2026-12-01', 'stufe': 'info', 'modul': 'labor', 'titel': 't'}]}}),
+        '/datei?name=vorlage.json': FalscheAntwort(200, {'inhalt': {'stand': '2026-12-02T11:00:00+00:00', 'vorschlaege': [
+            {'art': 'schliessen', 'sym': 'A01', 'name': 'Firma A01', 'kosten_chf': 3}, {'art': 'kaufen', 'sym': 'E05', 'name': 'Firma E05', 'betrag_chf': 900}]}}),
+        '/datei?name=entscheide.json': FalscheAntwort(200, {'inhalt': {'raete': [
+            {'id': '2026-09-01:F06:schliessen', 'datum': '2026-09-01', 'zuletzt': '2026-09-03', 'offen': False, 'sym': 'F06', 'name': 'Firma F06',
+             'art': 'schliessen', 'richtung': -1, 'cfd': False, 'vergleich': 'welt', 'cur': 'EUR', 'wert_chf': 1000, 'fin_chf_jahr': 0, 'kosten_chf': 3, 'befolgt_am': None}]}}),
         '/schreiben': FalscheAntwort(200, {'ok': True}),
     })
 
@@ -77,7 +82,8 @@ def test_eingaben_lesen_und_symbole():
     assert ein['kern'] == ['KERN.DE', 'KERN.DE'] and ein['werte'] == {'min_position_chf': 1000}
     assert ein['saxo_zu_yahoo'] == {'A01x:xetr': 'A01', 'KERN:xetr': 'KERN.DE'} and ein['alarme_alt'][0]['id'] == 'labor:journal:j-0'
     uni = {'welt': 'WELT', 'kern': {'K': ['A01', 'X1']}, 'breit': {'S': ['Y1']}}
-    assert lauf.symbole(ein, uni) == ['A01', 'B02', 'C03.PA', 'D04', 'WELT', 'X1', 'Y1']        # ETF nicht dabei, Saxo-Symbole übersetzt
+    assert lauf.symbole(ein, uni) == ['A01', 'B02', 'C03.PA', 'D04', 'E05', 'EURCHF=X', 'F06', 'USDCHF=X', 'WELT', 'X1', 'Y1']  # ETF nicht dabei, Saxo übersetzt, Devisen dazu
+    assert [r['id'] for r in ein['raete_alt']] == ['2026-09-01:F06:schliessen'] and len(ein['vorlage']['vorschlaege']) == 2
     assert all(r[2]['x-cockpit-key'] == 'k' * 30 and r[0] == 'GET' for r in s.rufe)
 
 
@@ -108,7 +114,7 @@ def test_main_demo_und_ohne_schluessel(tmp_path, monkeypatch, capsys):
 
 
 def test_main_echt_mit_falschem_netz(tmp_path, monkeypatch, capsys):
-    """Ganzer Lauf mit erfundenem Gedächtnis und erfundenen Kursen: geschrieben werden genau labor.json und die Dokumente, die Konsole nennt keine Titel."""
+    """Ganzer Lauf mit erfundenem Gedächtnis und erfundenen Kursen: geschrieben werden genau labor.json, entscheide.json und die Dokumente, die Konsole nennt keine Titel."""
     alles = demo.alles(saat=11, n=900)
     s = gedaechtnis()
     (tmp_path / 'universum.json').write_text(json.dumps(alles['universum']), encoding='utf-8')
@@ -121,13 +127,16 @@ def test_main_echt_mit_falschem_netz(tmp_path, monkeypatch, capsys):
     assert lauf.main(['--laeufe', '10']) == 0
     aus = capsys.readouterr().out
     posts = [r[3] for r in s.rufe if r[0] == 'POST']
-    assert [list(p) for p in posts] == [['dateien'], ['doks']]
+    assert [list(p) for p in posts] == [['dateien'], ['dateien'], ['doks']]
     datei = posts[0]['dateien'][0]
+    ent = posts[1]['dateien'][0]
+    assert ent['name'] == 'entscheide.json' and [r['id'] for r in ent['inhalt']['raete']] == ['2026-09-01:F06:schliessen', '2026-12-02:A01:schliessen', '2026-12-02:E05:kaufen']
+    assert len(datei['inhalt']['bilanz']['raete']) == 3 and '_raete' not in datei['inhalt']
     assert datei['name'] == 'labor.json' and datei['lauf'] == 'labor' and datei['inhalt']['regeln']['ampel'] in ('ok', 'warn', 'verstoss')
     assert datei['inhalt']['journal']['eintraege'][0]['id'] == 'j-1'
-    assert [d['id'] for d in posts[1]['doks']] == ['j-1']
+    assert [d['id'] for d in posts[2]['doks']] == ['j-1']
     assert [a['id'] for a in datei['inhalt']['alarme']][:1] == ['labor:journal:j-1']                           # der fällige Journal-Eintrag bekommt seinen Abgleich
-    assert 'Firma' not in aus and 'A01' not in aus and 'labor.json geschrieben' in aus
+    assert 'Firma' not in aus and 'A01' not in aus and 'CHF' not in aus and 'labor.json geschrieben' in aus and '3 Ratschläge in entscheide.json' in aus
 
 
 def test_main_zu_wenige_kurse_schreibt_nichts(monkeypatch, capsys):

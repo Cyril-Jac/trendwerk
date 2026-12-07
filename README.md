@@ -10,7 +10,8 @@ Trendwerk – App-Hülle (statisch). Die Daten liegen geschützt in Supabase; oh
   - `kern`: Datenpipeline (Kurse, Fundamentaldaten, Kalender, Polymarket, FRED, SEC EDGAR, Schlagzeilen) mit Regel-Alarmen.
   - `radar-pro`: Reiter «Radar» mit Trend-Landkarte, Rangliste je Trend, Kandidaten, Depot-Plätzen. Der klassische Kursfilter bleibt unter «Mehr».
   - `thesen`: eigene Thesen der KI je Titel mit Gegenthese, Ampel der Bruchkriterien und Vergleich mit dem Radar.
-  - `labor`: Rückrechnung der Radar-Regel, Trefferquote der Signale, Coach, Regel-Wächter, Journal-Abgleich.
+  - `labor`: Entscheid-Bilanz (jeder Vorschlag der Entscheidvorlage, befolgt gegen gehalten, in Franken; Verlauf in `entscheide.json`),
+    Rückrechnung der Radar-Regel, Trefferquote der Signale, Coach, Regel-Wächter, Journal-Abgleich.
   - `risiko`: Monte-Carlo, Stresstests, Korrelation, Faktoren, Hebel-ETF, CFD-Ausstieg, Positionsgrössen.
 - Schlüssel fürs Gedächtnis: `.github/actions/laufschluessel` nimmt das Actions-Secret `TRENDWERK_KEY`, falls gesetzt,
   sonst einen Laufschlüssel über den OIDC-Ausweis von GitHub (nur main, Zeitplan oder Start von Hand).
