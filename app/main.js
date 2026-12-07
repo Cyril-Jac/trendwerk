@@ -4,7 +4,7 @@ import { render } from "preact";
 import { useCallback, useEffect, useState } from "preact/hooks";
 import { client, gespeichert, laden, TEST } from "./daten.js";
 import { AppKontext } from "./kontext.js";
-import { wann } from "./format.js";
+import { jetzt, setzeJetzt, wann } from "./format.js";
 import { Laden, Zeichen } from "./ui.js";
 import { AusgabeSeite, Zeitung } from "./seiten/zeitung.js";
 import { CallSeite, Calls } from "./seiten/calls.js";
@@ -13,6 +13,8 @@ import { Zeugnis } from "./seiten/zeugnis.js";
 import { Betrieb } from "./seiten/betrieb.js";
 import { Chat } from "./seiten/chat.js";
 import { Anmeldung } from "./seiten/anmeldung.js";
+if (TEST)
+    setzeJetzt(new Date("2026-12-09T06:40:00Z"));
 function weg() {
     const t = location.hash.replace(/^#\/?/, "").split("/");
     const s = t[0] || "zeitung";
@@ -93,7 +95,7 @@ function Huelle() {
     return (_jsxs(AppKontext.Provider, { value: app, children: [_jsx("a", { class: "sprung", href: "#inhalt", children: "Zum Inhalt" }), _jsx(Kopf, { laedt: laedt, offline: offline, geladen: daten.geladen }), _jsx(Navigation, { seite: w.seite }), _jsxs("main", { id: "inhalt", tabIndex: -1, children: [fehler && _jsxs("div", { class: "fehlerband", role: "alert", children: [_jsx("span", { children: fehler }), _jsx("button", { class: "knopf leise", style: "min-height:36px", onClick: neuLaden, children: "Nochmals" })] }), w.seite === "zeitung" && _jsx(Zeitung, {}), w.seite === "ausgabe" && _jsx(AusgabeSeite, { id: w.id }), w.seite === "calls" && _jsx(Calls, {}), w.seite === "call" && _jsx(CallSeite, { id: w.id }), w.seite === "depot" && _jsx(Depot, {}), w.seite === "zeugnis" && _jsx(Zeugnis, {}), w.seite === "betrieb" && _jsx(Betrieb, {})] }), chat && _jsx(Chat, { b: chat, zu: () => setChat(null) }), order && _jsx(OrderBlatt, { v: order, zu: () => setOrder(null) })] }));
 }
 function Kopf({ laedt, offline, geladen }) {
-    const alt = geladen ? Date.now() - Date.parse(geladen) > 6 * 3600000 : false;
+    const alt = geladen ? jetzt().getTime() - Date.parse(geladen) > 6 * 3600000 : false;
     return (_jsxs("header", { class: "kopfleiste", children: [_jsx("a", { class: "wortmarke", href: "#/", children: "Trendwerk" }), _jsxs("span", { class: "stand", role: "status", children: [_jsx("span", { class: `stand-punkt${offline ? " aus" : alt ? " alt" : ""}`, "aria-hidden": "true" }), offline ? `offline, Stand ${wann(geladen)}` : laedt ? "lädt" : geladen ? `Stand ${wann(geladen)}` : ""] }), _jsx("a", { class: "knopf-symbol", href: "#/betrieb", "aria-label": "Betrieb und Einstellungen", children: _jsx(Zeichen, { n: "zahnrad" }) })] }));
 }
 function Navigation({ seite }) {

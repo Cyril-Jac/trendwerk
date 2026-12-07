@@ -43,6 +43,10 @@ export function richtung(x) {
 export function ganz(x) {
     return x == null ? "–" : Z0.format(x);
 }
+// «Jetzt» ist im Testmodus fest (erfundene Daten haben ein festes Datum), sonst die Uhr.
+let uhr = () => new Date();
+export function setzeJetzt(d) { uhr = d ? () => new Date(d.getTime()) : () => new Date(); }
+export function jetzt() { return uhr(); }
 const MONATE = ["Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sept.", "Okt.", "Nov.", "Dez."];
 const TAGE = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
 function zh(iso) { return new Date(iso.length === 10 ? iso + "T12:00:00Z" : iso); }
@@ -71,9 +75,9 @@ export function zeit(iso) {
 export function wann(iso) {
     if (!iso)
         return "–";
-    const d = zh(iso), jetzt = new Date();
-    const heute = teile(jetzt), t = teile(d);
-    const gestern = teile(new Date(jetzt.getTime() - 86400000));
+    const d = zh(iso), j = uhr();
+    const heute = teile(j), t = teile(d);
+    const gestern = teile(new Date(j.getTime() - 86400000));
     if (t.j === heute.j && t.m === heute.m && t.t === heute.t)
         return `heute, ${t.h}:${t.min}`;
     if (t.j === gestern.j && t.m === gestern.m && t.t === gestern.t)
@@ -81,7 +85,7 @@ export function wann(iso) {
     return `${datum(iso, t.j !== heute.j)}, ${t.h}:${t.min}`;
 }
 export function heuteIso() {
-    return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Zurich" }).format(new Date());
+    return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Zurich" }).format(uhr());
 }
 export function wochentag(iso) { return TAGE[zh(iso).getUTCDay()]; }
 export const ZUSTAND = {

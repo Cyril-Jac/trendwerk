@@ -3,7 +3,7 @@ import { render } from "preact";
 import { useCallback, useEffect, useState } from "preact/hooks";
 import { client, gespeichert, laden, TEST } from "./daten.js";
 import { AppKontext, type App, type Bezug, type Ordervorschlag } from "./kontext.js";
-import { wann } from "./format.js";
+import { jetzt, setzeJetzt, wann } from "./format.js";
 import { Laden, Zeichen } from "./ui.js";
 import type { Daten } from "./typen.js";
 import { AusgabeSeite, Zeitung } from "./seiten/zeitung.js";
@@ -13,6 +13,8 @@ import { Zeugnis } from "./seiten/zeugnis.js";
 import { Betrieb } from "./seiten/betrieb.js";
 import { Chat } from "./seiten/chat.js";
 import { Anmeldung } from "./seiten/anmeldung.js";
+
+if (TEST) setzeJetzt(new Date("2026-12-09T06:40:00Z"));
 
 type Weg = { seite: "zeitung" | "ausgabe" | "calls" | "call" | "depot" | "zeugnis" | "betrieb"; id?: string };
 function weg(): Weg {
@@ -97,7 +99,7 @@ function Huelle() {
 }
 
 function Kopf({ laedt, offline, geladen }: { laedt: boolean; offline: boolean; geladen: string | null }) {
-  const alt = geladen ? Date.now() - Date.parse(geladen) > 6 * 3600_000 : false;
+  const alt = geladen ? jetzt().getTime() - Date.parse(geladen) > 6 * 3600_000 : false;
   return (
     <header class="kopfleiste">
       <a class="wortmarke" href="#/">Trendwerk</a>

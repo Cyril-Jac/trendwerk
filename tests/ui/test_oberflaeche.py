@@ -40,7 +40,7 @@ def browser():
         b.close()
 
 
-def vergleichen(name: str, png: bytes):
+def vergleichen(name: str, png: bytes) -> str | None:
     from io import BytesIO
     from PIL import Image, ImageChops
     BILDER.mkdir(exist_ok=True)
@@ -50,12 +50,12 @@ def vergleichen(name: str, png: bytes):
     ziel = BILDER / f"{name}.png"
     if os.environ.get("BILDER_NEU") or not ziel.exists():
         ziel.write_bytes(png)
-        return
+        return None
     a, b = Image.open(ziel).convert("RGB"), Image.open(BytesIO(png)).convert("RGB")
     if a.size != b.size:
         ERGEBNIS.mkdir(exist_ok=True)
         (ERGEBNIS / f"{name}.png").write_bytes(png)
-        pytest.fail(f"{name}: Grösse {b.size} statt {a.size}")
+        return f"{name}: Grösse {b.size} statt {a.size}"
     # verkleinert vergleichen: Unterschiede im Kantenglätten der Schrift zählen nicht, verschobene Blöcke schon
     klein = (max(1, a.size[0] // 3), max(1, a.size[1] // 3))
     a, b = a.resize(klein, Image.BOX), b.resize(klein, Image.BOX)
@@ -64,7 +64,8 @@ def vergleichen(name: str, png: bytes):
     if anteil > TOLERANZ:
         ERGEBNIS.mkdir(exist_ok=True)
         (ERGEBNIS / f"{name}.png").write_bytes(png)
-        pytest.fail(f"{name}: {anteil:.1%} der Bildpunkte weichen ab (erlaubt {TOLERANZ:.0%})")
+        return f"{name}: {anteil:.1%} der Bildpunkte weichen ab (erlaubt {TOLERANZ:.0%})"
+    return None
 
 
 @pytest.mark.parametrize("modus", ["light", "dark"])
@@ -73,7 +74,7 @@ def test_seiten(adresse, browser, modus, breite):
     ctx = browser.new_context(viewport={"width": breite, "height": 900}, color_scheme=modus, device_scale_factor=1,
                               locale="de-CH", timezone_id="Europe/Zurich", reduced_motion="reduce")
     pg = ctx.new_page()
-    fehler = []
+    fehler, bilder = [], []
     pg.on("console", lambda m: fehler.append(m.text) if m.type == "error" else None)
     pg.on("pageerror", lambda e: fehler.append(str(e)))
     for s in SEITEN:
@@ -90,8 +91,11 @@ def test_seiten(adresse, browser, modus, breite):
             .filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id + ': ' + v.nodes.slice(0,3).map(n => n.target.join(' ')).join(' | '))""")
         assert not res, f"Barrierefreiheit auf /{s} ({modus}, {breite}px): {res}"
         name = f"{(s or 'zeitung').replace('/', '_')}_{modus}_{breite}"
-        vergleichen(name, pg.screenshot(full_page=False, animations="disabled"))
+        abw = vergleichen(name, pg.screenshot(full_page=False, animations="disabled"))
+        if abw:
+            bilder.append(abw)
     ctx.close()
+    assert not bilder, "Bildvergleich: " + "; ".join(bilder)
 
 
 def test_blaetter_und_tastatur(adresse, browser):

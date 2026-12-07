@@ -4,11 +4,11 @@ import { jsx as _jsx, jsxs as _jsxs } from "preact/jsx-runtime";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useApp } from "../kontext.js";
 import { frageStellen } from "../daten.js";
-import { wann } from "../format.js";
+import { jetzt, wann } from "../format.js";
 import { Blatt, Zeichen } from "../ui.js";
 const RUNDEN = [[7, 41], [12, 41], [18, 41], [21, 41]];
-export function naechsteRunde(jetzt = new Date()) {
-    const zh = new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", hour: "2-digit", minute: "2-digit", hour12: false }).format(jetzt).split(":").map(Number);
+export function naechsteRunde(zeitpunkt = jetzt()) {
+    const zh = new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", hour: "2-digit", minute: "2-digit", hour12: false }).format(zeitpunkt).split(":").map(Number);
     const min = zh[0] * 60 + zh[1];
     const r = RUNDEN.find(([h, m]) => h * 60 + m > min);
     return r ? `heute um ${r[0]}:${String(r[1]).padStart(2, "0")}` : "morgen um 7:41";
