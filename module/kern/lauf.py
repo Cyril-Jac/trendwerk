@@ -325,6 +325,10 @@ def main(argv=None):
     k = Kontext(g, Netz(), extra_titel=extra)
     if auto:
         teile = faellig(k.alt('kern_status.json', {}), k.jetzt)
+    if 'insider' in teile and not (k.umgebung.get('SEC_USER_AGENT') or '').strip():
+        teile = [t for t in teile if t != 'insider']   # die SEC verlangt eine Kennung mit Kontakt (Actions-Variable SEC_USER_AGENT); ohne sie gar nicht erst fragen
+        print('  insider: nicht eingerichtet (Actions-Variable SEC_USER_AGENT fehlt), übersprungen')
+    if auto:
         if not teile:
             print('ERGEBNIS: nichts fällig, alle Quellen sind frisch.')
             return 0

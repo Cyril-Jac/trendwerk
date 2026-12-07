@@ -3,7 +3,8 @@
 import os
 import time
 
-AGENT = os.environ.get('TW_AGENT') or 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36'
+# Gleiche Kennung wie Labor und Risiko-Labor, die von GitHub Actions aus Kurse bekommen; mit der Linux-Kennung lehnte Yahoo ab (07.12.2026).
+AGENT = os.environ.get('TW_AGENT') or 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36'
 MAX_BYTES = 8_000_000
 
 
