@@ -76,6 +76,7 @@ def test_zahlen_check_offen_dann_geprueft(beispiel, kurse):
     b = copy.deepcopy(beispiel)
     b['verfall'] = '2026-04-30'
     b['kriterien'][2].update(erfuellt=False, geprueft='2026-04-25', beleg='Auftragseingang 1,2-mal Umsatz')
+    b['kriterien'][4]['geprueft'] = '2026-04-25'           # manuelles Kriterium frisch geprüft, sonst «beobachten»
     r = pruefer.pruefe_these(b, daten(kurse, checks=check), '2026-04-25')
     assert r['status'] == 'intakt' and r['check']['status'] == 'stuetzt'
 

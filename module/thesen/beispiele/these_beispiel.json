@@ -15,6 +15,7 @@
     {"id": "b1", "aussage": "Auftragsbestand Ende 2025 bei 1,9 Jahresumsätzen (Vorjahr 1,4)", "zahl": 1.9, "quelle": {"titel": "Beispiel Antriebe: Jahresbericht 2025", "url": "https://example.com/beispiel/jahresbericht-2025"}, "datum": "2026-02-18"},
     {"id": "b2", "aussage": "Werk Musterstadt startet im zweiten Quartal 2026, Kapazität plus 20 %", "zahl": 20, "quelle": {"titel": "Beispiel Antriebe: Medienmitteilung zum Werk", "url": "https://example.com/beispiel/werk"}, "datum": "2026-02-18"},
     {"id": "b3", "aussage": "Konsens Gewinn je Aktie 2026 in 90 Tagen von 5.90 auf 6.25 gestiegen", "zahl": 6.25, "quelle": {"titel": "Beispiel-Finanzportal: Schätzungen", "url": "https://example.com/portal/bsp/schaetzungen"}, "datum": "2026-02-27"},
+    {"id": "b5", "aussage": "Konsens Umsatzwachstum 2026 bei 8 %; die geplante Abarbeitung des Auftragsbestands entspricht 14 %", "zahl": 14, "quelle": {"titel": "Beispiel Antriebe: Präsentation zum Jahresergebnis", "url": "https://example.com/beispiel/praesentation-2025"}, "datum": "2026-02-18"},
     {"id": "b4", "aussage": "Zwei Grosskunden haben 2025 Abrufe um ein Quartal verschoben", "zahl": 2, "quelle": {"titel": "Beispiel-Wirtschaftsblatt: Kunden strecken Abrufe", "url": "https://example.com/blatt/abrufe"}, "datum": "2026-02-20"}
   ],
   "gegenthese": {
