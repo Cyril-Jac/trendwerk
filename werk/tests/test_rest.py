@@ -2,7 +2,7 @@
 import datetime as dt
 
 from werk import kursbild, quellen
-from werk.kurse import aus_stooq, aus_yahoo, gegenpruefen, leer, stooq_symbol, umsatz_median, zusammenfuehren
+from werk.kurse import aus_ezb, aus_stooq, aus_yahoo, ezb_chf, gegenpruefen, leer, stooq, stooq_symbol, umsatz_median, zusammenfuehren
 from werk.lauf import anlaesse_fuer, festhalten
 from werk.pruefen import pruefen, zahlen_in
 from werk.tests import attrappen as A
@@ -102,3 +102,21 @@ def test_anlass_stopp_nah():
             r[k].append(v)
     a = anlaesse_fuer({"id": "C-0001", "ausfuehrung": {}}, {"zustand": "laufend", "stopp": 98.0, "fahrplan": []}, r, [], "2026-11-30")
     assert a and a[0]["art"] == "stopp_nah" and a[0]["eilig"]
+
+
+def test_ezb_kreuzkurse_und_stooq_ohne_schluessel():
+    text = ("KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE\n"
+            "EXR.D.CHF.EUR.SP00.A,D,CHF,EUR,SP00,A,2026-12-04,0.9200,\n"
+            "EXR.D.USD.EUR.SP00.A,D,USD,EUR,SP00,A,2026-12-04,1.1500,\n"
+            "EXR.D.CHF.EUR.SP00.A,D,CHF,EUR,SP00,A,2026-12-07,0.9300,\n")
+    k = aus_ezb(text)
+    assert k == {"CHF": {"2026-12-04": 0.92, "2026-12-07": 0.93}, "USD": {"2026-12-04": 1.15}}
+    usd = ezb_chf(k, "USD")
+    assert usd["d"] == ["2026-12-04"] and abs(usd["c"][0] - 0.8) < 1e-12 and usd["symbol"] == "USDCHF=X"
+    eur = ezb_chf(k, "EUR")
+    assert eur["d"] == ["2026-12-04", "2026-12-07"] and eur["c"] == [0.92, 0.93]
+    e = leer("USDCHF=X"); e["d"], e["c"] = ["2026-12-04"], [0.804]
+    assert gegenpruefen(e, usd) == {"2026-12-04": 0.5}
+    assert aus_ezb("<html>Fehler</html>") == {}
+    assert stooq("MSFT", schluessel=None) == (None, "schluessel_fehlt")
+    assert stooq("ROG.SW", schluessel="x") == (None, "nicht_gefuehrt")

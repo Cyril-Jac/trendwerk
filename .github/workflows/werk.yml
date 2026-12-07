@@ -39,4 +39,5 @@ jobs:
         env:
           PYTHONUTF8: "1"
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
+          STOOQ_APIKEY: ${{ secrets.STOOQ_APIKEY }}
         run: python -m werk.lauf "${{ github.event.inputs.teil || 'alles' }}"

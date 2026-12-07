@@ -10,12 +10,24 @@ const LAUF: Record<string, string> = { ausgabe: "Redaktion: Ausgabe", eilmeldung
   auskunft: "Auskunft", "werk-alles": "Werk: Kurse, Bewertung, Depot", "werk-markt": "Werk: Kurse und Bewertung", "werk-depot": "Werk: Depot", "werk-daten": "Werk: Datenfakten" };
 const STATUS: Record<string, string> = { ok: "erledigt", teilweise: "teilweise", fehler: "Fehler", nichts: "nichts zu tun", laeuft: "läuft" };
 
+const QUELLE: Record<string, string> = {
+  ok: "läuft", nicht_gebraucht: "heute nicht gebraucht", schluessel_fehlt: "ohne Schlüssel, Stooq verlangt seit 2026 einen",
+  schluessel_abgelehnt: "Schlüssel abgelehnt", tageslimit: "Tageslimit erreicht", keine_antwort: "keine Antwort", leer: "ohne Daten",
+};
+
+function quelleText(q?: { geprueft?: number; status?: string }): string {
+  if (!q) return "kein Stand";
+  const s = QUELLE[q.status || ""] || q.status || "kein Stand";
+  return q.status === "ok" ? `${q.geprueft ?? 0} Reihen geprüft` : s;
+}
+
 export function Betrieb() {
   const { daten, neuLaden } = useApp();
   const [statut, setStatut] = useState<Statut | null>(null);
   const inKraft = daten.statut.find((s) => s.status === "in_kraft");
   const vorschlaege = daten.statut.filter((s) => s.status === "vorgeschlagen");
-  const dq = daten.stand.datenqualitaet as { stand?: string; reihen?: number; ohne_yahoo?: number; gegengeprueft?: number; abweichung_ueber_2_prozent?: number } | undefined;
+  const dq = daten.stand.datenqualitaet as { stand?: string; reihen?: number; ohne_yahoo?: number; gegengeprueft?: number; abweichung_ueber_2_prozent?: number;
+    quellen?: Record<string, { geprueft?: number; status?: string }> } | undefined;
   const einsatz = (daten.einstellungen.einsatz_chf as Record<string, number>) || {};
   const [e, setE] = useState({ klein: String(einsatz.klein ?? ""), normal: String(einsatz.normal ?? ""), gross: String(einsatz.gross ?? "") });
   const [meldung, setMeldung] = useState("");
@@ -62,6 +74,7 @@ export function Betrieb() {
       <section aria-labelledby="dq">
         <h2 id="dq" style="font-size:var(--t-h3)">Datenqualität</h2>
         {dq ? <p>Stand {datum(dq.stand)}: {dq.reihen} Kursreihen, {dq.gegengeprueft} mit Zweitquelle geprüft, {dq.abweichung_ueber_2_prozent} mit Abweichung über 2 %, {dq.ohne_yahoo} ohne Antwort von Yahoo.</p> : <p class="meta">Noch kein Werk-Lauf.</p>}
+        {dq?.quellen ? <p class="meta">Zweitquellen: Devisen gegen die Referenzkurse der EZB ({quelleText(dq.quellen.ezb_devisen)}), Aktien und ETF gegen Stooq ({quelleText(dq.quellen.stooq_aktien)}).</p> : null}
       </section>
 
       <hr class="trenner" />
