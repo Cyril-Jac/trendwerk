@@ -53,6 +53,9 @@ def vergleichen(name: str, png: bytes):
         ERGEBNIS.mkdir(exist_ok=True)
         (ERGEBNIS / f"{name}.png").write_bytes(png)
         pytest.fail(f"{name}: Grösse {b.size} statt {a.size}")
+    # verkleinert vergleichen: Unterschiede im Kantenglätten der Schrift zählen nicht, verschobene Blöcke schon
+    klein = (max(1, a.size[0] // 3), max(1, a.size[1] // 3))
+    a, b = a.resize(klein, Image.BOX), b.resize(klein, Image.BOX)
     diff = ImageChops.difference(a, b).convert("L").point(lambda v: 255 if v > 40 else 0)
     anteil = sum(diff.histogram()[255:]) / (a.size[0] * a.size[1])
     if anteil > TOLERANZ:
