@@ -133,13 +133,17 @@ def auswahl(trends, zeilen, depot, data, p, heute):
             if z["sym"] in gesehen or trends_je_sym[z["sym"]][0] != t["id"]:
                 continue   # ein Titel zählt nur in seinem stärksten Trend
             hat_schon = len(belegt[t["id"]]) + genommen
+            nur_gegen = [b["sym"] for b in belegt[t["id"]]] if frei_im_trend <= 0 else None
             if hat_schon >= 1 and z["netto_pct"] < p["zweiter_titel_vorsprung"]:
-                abgelehnt.append({"sym": z["sym"], "trend": t["name"], "grund": f"zweiter Titel im Trend bräuchte {p['zweiter_titel_vorsprung']:.1f} "
-                                  f"Punkte Mehrertrag nach Kosten, hat {z['netto_pct']:+.1f}"})
-                break
+                # als zweiter Titel zu schwach: er kommt nur als Ersatz für einen Depot-Titel desselben Trends in Frage
+                if genommen or not belegt[t["id"]]:
+                    abgelehnt.append({"sym": z["sym"], "trend": t["name"], "grund": f"zweiter Titel im Trend bräuchte "
+                                      f"{p['zweiter_titel_vorsprung']:.1f} Punkte Mehrertrag nach Kosten, hat {z['netto_pct']:+.1f}"})
+                    break
+                nur_gegen = [b["sym"] for b in belegt[t["id"]]]
             if genommen >= max(frei_im_trend, 1):
                 break
-            vor.append({**z, "nur_gegen": [b["sym"] for b in belegt[t["id"]]] if frei_im_trend <= 0 else None})
+            vor.append({**z, "nur_gegen": nur_gegen})
             gesehen.add(z["sym"])
             genommen += 1
     vor.sort(key=lambda z: -z["netto_pct"])
@@ -153,7 +157,7 @@ def auswahl(trends, zeilen, depot, data, p, heute):
             wahl = [b for b in depot["belegung"] if b["sym"] not in verdraengt and b["erwartung_pct"] is not None
                     and (not z["nur_gegen"] or b["sym"] in z["nur_gegen"])]
             offen = sorted((b for b in wahl if not b["gesperrt"]), key=lambda b: (b["signal"] not in SPERR_SIGNALE, b["erwartung_pct"]))
-            warum_voll = (f"Trend schon mit {len(z['nur_gegen'])} Titeln im Depot" if z["nur_gegen"] else "kein Platz frei")
+            warum_voll = (f"nur als Ersatz im selben Trend ({len(z['nur_gegen'])} Titel im Depot)" if z["nur_gegen"] else "kein Platz frei")
             if offen:
                 b = offen[0]
                 tk = ko.tausch_pct(depot["positionsgroesse_chf"] or 1.0, b.get("cur"), z.get("cur"), kost, fx)
