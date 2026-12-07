@@ -1,0 +1,47 @@
+# Trendwerk-Modul «risiko»: holt Kurse, rechnet das Risiko-Labor und schreibt risiko.json über die Edge Function «trendwerk» nach Supabase.
+# Das Depot liest der Lauf zur Laufzeit aus Supabase; im Repo und im Protokoll stehen keine Positionen oder Beträge.
+name: Risiko-Labor
+on:
+  schedule:
+    - cron: "23 21 * * 1-5"        # Mo–Fr 21:23 UTC, nach US-Börsenschluss und nach dem Tageslauf
+  workflow_dispatch:
+  push:
+    branches: [modul-risiko]
+    paths: ["module/risiko/**", ".github/workflows/risiko.yml"]
+  pull_request:
+    paths: ["module/risiko/**", ".github/workflows/risiko.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: risiko-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: module/risiko/requirements.txt
+      - run: pip install -r module/risiko/requirements.txt
+      - run: python -m pytest module/risiko/tests -q
+  rechnen:
+    needs: tests
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: module/risiko/requirements.txt
+      - run: pip install -r module/risiko/requirements.txt
+      - name: Rechnen und nach Supabase schreiben
+        env:
+          TRENDWERK_KEY: ${{ secrets.TRENDWERK_KEY }}
+        run: python -m module.risiko.lauf
