@@ -1,0 +1,326 @@
+{
+ "stand": "2026-12-04T19:30:00+00:00",
+ "markt_mom": 0.1,
+ "fx": {
+  "CHF": 1,
+  "EUR": 0.92,
+  "USD": 0.85,
+  "GBP": 1.1,
+  "GBp": 0.011,
+  "SEK": 0.082
+ },
+ "kosten": {
+  "fx": 0.0025,
+  "min": {
+   "CHF": 3,
+   "EUR": 3,
+   "USD": 1
+  },
+  "kommission": 0.0008,
+  "min_sonst_chf": 5,
+  "stempel_inland": 0.00075,
+  "stempel_ausland": 0.0015
+ },
+ "basis_meta": {
+  "a": 3.4,
+  "drift": 3.5,
+  "puffer": 2,
+  "lotterie": {
+   "vol": 0.8,
+   "abzug": 1.5
+  }
+ },
+ "themen": [
+  {
+   "name": "KI-Halbleiter",
+   "treiber": "KI-Investitionen, Exportkontrollen",
+   "hype": null,
+   "rueckenwind": true,
+   "titel": [
+    {
+     "sym": "CHIPA.X",
+     "name": "Chipwerk Alpha",
+     "cur": "USD",
+     "kurs": 200.0,
+     "mom": 0.8,
+     "r6m": 0.3,
+     "r1m": 0.04,
+     "rwoche": 0.01,
+     "vol": 0.42,
+     "vom_hoch": -0.03,
+     "im_depot": false
+    },
+    {
+     "sym": "CHIPB.X",
+     "name": "Belichter Beta",
+     "cur": "EUR",
+     "kurs": 640.0,
+     "mom": 0.55,
+     "r6m": 0.22,
+     "r1m": 0.02,
+     "rwoche": 0.01,
+     "vol": 0.35,
+     "vom_hoch": -0.06,
+     "im_depot": false
+    },
+    {
+     "sym": "CHIPC.X",
+     "name": "Speicher Gamma",
+     "cur": "USD",
+     "kurs": 90.0,
+     "mom": 0.35,
+     "r6m": 0.1,
+     "r1m": -0.02,
+     "rwoche": 0.01,
+     "vol": 0.5,
+     "vom_hoch": -0.12,
+     "im_depot": false
+    },
+    {
+     "sym": "CHIPZ.X",
+     "name": "Zockerchip",
+     "cur": "USD",
+     "kurs": 12.0,
+     "mom": 2.4,
+     "r6m": 1.1,
+     "r1m": 0.3,
+     "rwoche": 0.01,
+     "vol": 0.95,
+     "vom_hoch": -0.05,
+     "im_depot": false
+    }
+   ]
+  },
+  {
+   "name": "Strom und Netze",
+   "treiber": "Elektrifizierung",
+   "hype": "mittel",
+   "rueckenwind": true,
+   "titel": [
+    {
+     "sym": "NETZA.X",
+     "name": "Trafo Nord",
+     "cur": "EUR",
+     "kurs": 55.0,
+     "mom": 0.45,
+     "r6m": 0.28,
+     "r1m": 0.05,
+     "rwoche": 0.01,
+     "vol": 0.3,
+     "vom_hoch": -0.02,
+     "im_depot": false
+    },
+    {
+     "sym": "NETZB.X",
+     "name": "Kabel Süd",
+     "cur": "CHF",
+     "kurs": 120.0,
+     "mom": 0.3,
+     "r6m": 0.2,
+     "r1m": 0.03,
+     "rwoche": 0.01,
+     "vol": 0.26,
+     "vom_hoch": -0.04,
+     "im_depot": false
+    },
+    {
+     "sym": "NETZC.X",
+     "name": "Turbine West",
+     "cur": "SEK",
+     "kurs": 310.0,
+     "mom": 0.25,
+     "r6m": 0.15,
+     "r1m": 0.01,
+     "rwoche": 0.01,
+     "vol": 0.33,
+     "vom_hoch": -0.08,
+     "im_depot": false
+    }
+   ]
+  },
+  {
+   "name": "Ruestung Europa",
+   "treiber": "Geopolitik, Staatsbudgets",
+   "hype": null,
+   "rueckenwind": false,
+   "titel": [
+    {
+     "sym": "WEHRA.X",
+     "name": "Panzerbau Eins",
+     "cur": "EUR",
+     "kurs": 900.0,
+     "mom": 0.4,
+     "r6m": -0.12,
+     "r1m": -0.06,
+     "rwoche": 0.01,
+     "vol": 0.45,
+     "vom_hoch": -0.28,
+     "im_depot": false
+    },
+    {
+     "sym": "WEHRB.X",
+     "name": "Radar Zwei",
+     "cur": "EUR",
+     "kurs": 70.0,
+     "mom": 0.3,
+     "r6m": -0.08,
+     "r1m": -0.04,
+     "rwoche": 0.01,
+     "vol": 0.4,
+     "vom_hoch": -0.24,
+     "im_depot": false
+    }
+   ]
+  }
+ ],
+ "kennzahlen": {
+  "CHIPA.X": {
+   "rev90": 0.12,
+   "ueberraschung": [
+    0.05,
+    0.08,
+    0.1,
+    0.07
+   ],
+   "umsatz_wachstum": 0.4,
+   "kgv_erwartet": 28
+  },
+  "CHIPB.X": {
+   "rev90": 0.06,
+   "ueberraschung": [
+    0.02,
+    0.03
+   ],
+   "umsatz_wachstum": 0.18,
+   "kgv_erwartet": 30
+  },
+  "NETZA.X": {
+   "rev90": 0.1,
+   "ueberraschung": [
+    0.06,
+    0.09
+   ],
+   "umsatz_wachstum": 0.22,
+   "kgv_erwartet": 19
+  },
+  "NETZB.X": {
+   "rev90": 0.03,
+   "ueberraschung": [
+    0.01,
+    0.02
+   ],
+   "umsatz_wachstum": 0.1,
+   "kgv_erwartet": 17
+  },
+  "ALTA.X": {
+   "rev90": -0.05,
+   "ueberraschung": [
+    -0.02,
+    -0.04
+   ],
+   "umsatz_wachstum": 0.02,
+   "kgv_erwartet": 24
+  }
+ },
+ "basis": {
+  "CHIPA.X": {
+   "e": 6.4,
+   "alpha": 2.9,
+   "note": 0.85,
+   "teile": {
+    "trend": 1.0,
+    "revision": 0.8,
+    "ueberraschung": 0.5,
+    "wachstum": 1.0,
+    "bewertung": -0.67
+   }
+  },
+  "ALTB.X": {
+   "e": 4.1,
+   "alpha": 0.6,
+   "note": 0.18,
+   "teile": {
+    "trend": 0.3
+   }
+  }
+ },
+ "zustand": {
+  "ALTA.X": {
+   "signal": "Halten",
+   "erw": 1.2,
+   "x": -2.3
+  }
+ },
+ "pm_wirkung": {
+  "ALTA.X": {
+   "delta": 0.1,
+   "teile": [
+    {
+     "slug": "erfundener-markt-rezession",
+     "frage": "Rezession bis Ende 2027?",
+     "ende": "2027-12-31",
+     "markt_jetzt": 0.3
+    }
+   ]
+  }
+ },
+ "depot": {
+  "kasse_chf": 1500.0,
+  "positionen": [
+   {
+    "sym": "ALTA.X",
+    "name": "Altlast Aktie",
+    "cur": "EUR",
+    "kurs": 40.0,
+    "mom": -0.05,
+    "r1m": -0.03,
+    "vol": 0.3,
+    "vom_hoch": -0.18,
+    "wert_chf": 1400.0,
+    "seit": "2026-03-02",
+    "frei_ab": "2026-09-02",
+    "cfd": false
+   },
+   {
+    "sym": "ALTB.X",
+    "name": "Solide Aktie",
+    "cur": "CHF",
+    "kurs": 88.0,
+    "mom": 0.2,
+    "r1m": 0.01,
+    "vol": 0.22,
+    "vom_hoch": -0.05,
+    "wert_chf": 1600.0,
+    "seit": "2026-10-12",
+    "frei_ab": "2027-04-12",
+    "cfd": false
+   },
+   {
+    "sym": "NETZB.X",
+    "name": "Kabel Süd",
+    "cur": "CHF",
+    "kurs": 120.0,
+    "mom": 0.3,
+    "r1m": 0.03,
+    "vol": 0.26,
+    "vom_hoch": -0.04,
+    "wert_chf": 1500.0,
+    "seit": "2026-02-10",
+    "frei_ab": "2026-08-10",
+    "cfd": false
+   },
+   {
+    "sym": "HEBEL.X",
+    "name": "Hebelrest",
+    "cur": "USD",
+    "kurs": 10.0,
+    "mom": 0.1,
+    "vol": 0.5,
+    "vom_hoch": -0.1,
+    "wert_chf": 900.0,
+    "seit": "2026-05-01",
+    "cfd": true
+   }
+  ]
+ }
+}
