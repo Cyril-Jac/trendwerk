@@ -43,6 +43,8 @@ jobs:
           vorhanden: ${{ secrets.TRENDWERK_KEY }}
       - name: Pipeline
         env:
+          PYTHONUNBUFFERED: "1"                            # Fortschritt sofort im Protokoll, auch wenn der Lauf abbricht
+          KERN_BUDGET_MIN: "22"                            # Zeitbudget; der Job bricht nach 30 Minuten ab
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}       # optional: Makrokalender aus FRED
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}      # optional: Kennung für SEC EDGAR
           TEILE: ${{ github.event.inputs.teile || 'auto' }}

@@ -12,6 +12,9 @@ on:
     paths: ["module/risiko/**", ".github/workflows/risiko.yml"]
 permissions:
   contents: read
+
+env:
+  PYTHONUNBUFFERED: "1"
 concurrency:
   group: risiko-${{ github.ref }}
   cancel-in-progress: true

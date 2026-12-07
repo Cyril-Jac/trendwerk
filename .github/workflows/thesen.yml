@@ -16,6 +16,9 @@ on:
     paths: ["module/thesen/**", "app/module/thesen*", ".github/workflows/thesen.yml"]
 permissions:
   contents: read
+
+env:
+  PYTHONUNBUFFERED: "1"
 concurrency:
   group: thesen-pruefer
   cancel-in-progress: false
