@@ -1,0 +1,61 @@
+/* Trendwerk-Modul «risiko». Nutzt die Farb- und Schriftvariablen der App (--tinte, --leise, --linie, --akzent, --gut, --warn, --krit …). */
+.rk{display:flex;flex-direction:column;gap:10px}
+.rk h2{margin:18px 0 2px}
+.rk h3{margin:0 0 6px}
+.rk .rk-leise{color:var(--leise);font-size:12.5px}
+.rk .rk-num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.rk-karte{background:var(--flaeche);border:1px solid var(--linie);border-radius:10px;padding:12px 14px}
+.rk-kacheln{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:8px}
+.rk-kachel{background:var(--flaeche);border:1px solid var(--linie);border-radius:10px;padding:10px 12px}
+.rk-kachel b{display:block;font:700 21px/1.15 var(--display);font-stretch:85%;font-variant-numeric:tabular-nums}
+.rk-kachel span{font-size:12.5px;color:var(--leise)}
+.rk-ampel{display:inline-flex;align-items:center;gap:6px;padding:2px 10px 2px 8px;border-radius:99px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.rk-ampel::before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor}
+.rk-ampel.gruen{background:var(--gut-bg);color:var(--gut)} .rk-ampel.gelb{background:var(--warn-bg);color:var(--warn)} .rk-ampel.rot{background:var(--krit-bg);color:var(--krit)}
+.rk-plus{color:var(--gut)} .rk-minus{color:var(--krit)}
+.rk-kopf{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.rk-wahl{display:inline-flex;border:1px solid var(--linie);border-radius:8px;overflow:hidden}
+.rk-wahl button{border:0;background:transparent;color:var(--leise);font:500 12.5px var(--text);padding:5px 10px;cursor:pointer}
+.rk-wahl button[aria-pressed="true"]{background:var(--akzent);color:var(--flaeche)}
+.rk svg{display:block;width:100%;height:auto;overflow:visible}
+.rk svg text{font:11px var(--text);fill:var(--leise);font-variant-numeric:tabular-nums}
+.rk .rk-band1{fill:var(--akzent);opacity:.14} .rk .rk-band2{fill:var(--akzent);opacity:.26}
+.rk .rk-linie{fill:none;stroke:var(--akzent);stroke-width:2} .rk .rk-linie2{fill:none;stroke:var(--leise);stroke-width:1.5;stroke-dasharray:4 3}
+.rk .rk-gitter{stroke:var(--linie);stroke-width:1} .rk .rk-null{stroke:var(--leise);stroke-width:1;stroke-dasharray:2 3}
+.rk-legende{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--leise);margin-top:6px}
+.rk-legende i{display:inline-block;width:14px;height:8px;border-radius:2px;margin-right:5px;vertical-align:baseline;background:var(--akzent)}
+.rk-tab{width:100%;border-collapse:collapse;font-size:13px}
+.rk-tab th{font-weight:500;color:var(--leise);font-size:12px;text-align:right;padding:4px 6px;vertical-align:bottom}
+.rk-tab td{padding:6px;border-top:1px solid var(--linie);text-align:right;font-variant-numeric:tabular-nums}
+.rk-tab th:first-child,.rk-tab td:first-child{text-align:left;padding-left:0}
+.rk-rollen{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -4px;padding:0 4px}
+.rk-heat{border-collapse:separate;border-spacing:2px;font-size:12px;width:100%}
+.rk-heat th{font-weight:500;color:var(--leise);font-size:11px;padding:2px 3px;text-align:center;line-height:1.15;vertical-align:bottom}
+.rk-heat th.z{text-align:left;white-space:nowrap;max-width:118px;overflow:hidden;text-overflow:ellipsis;font-size:12px;color:var(--tinte)}
+.rk-heat td{text-align:center;padding:5px 3px;border-radius:4px;font-variant-numeric:tabular-nums;min-width:44px;cursor:default;color:var(--tinte)}
+.rk-heat td.s{font-weight:600;outline:1px solid var(--linie)}
+.rk-heat td[data-q="geschätzt"]::after,.rk-heat td[data-q="nachgebaut"]::after{content:"°";opacity:.7}
+.rk-korr td{min-width:26px;padding:4px 1px;font-size:10.5px}
+.rk-balken{display:grid;grid-template-columns:minmax(84px,auto) 1fr auto;gap:5px 8px;align-items:center;font-size:13px}
+.rk-balken .spur{position:relative;height:14px;background:linear-gradient(var(--linie),var(--linie)) center/100% 1px no-repeat}
+.rk-balken .spur i{position:absolute;top:1px;bottom:1px;border-radius:2px;background:var(--akzent)}
+.rk-balken .spur i.neg{background:var(--warn)}
+.rk-balken .spur::after{content:"";position:absolute;left:var(--null,50%);top:-2px;bottom:-2px;width:1px;background:var(--leise)}
+.rk-cfd{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
+.rk-cfd .rk-karte{border-left:4px solid var(--linie)}
+.rk-cfd .rk-karte.gruen{border-left-color:var(--gut)} .rk-cfd .rk-karte.gelb{border-left-color:var(--warn)} .rk-cfd .rk-karte.rot{border-left-color:var(--krit)}
+.rk-paare{display:grid;grid-template-columns:1fr auto;gap:3px 10px;font-size:13px;margin:8px 0}
+.rk-paare dt{color:var(--leise)} .rk-paare dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.rk-liste{list-style:none;margin:6px 0 0;padding:0;font-size:12.5px;display:flex;flex-direction:column;gap:3px}
+.rk-liste li{display:grid;grid-template-columns:16px 1fr;gap:4px}
+.rk-liste li::before{content:"○";color:var(--leise)} .rk-liste li.ja::before{content:"●";color:var(--gut)} .rk-liste li.alarm.ja::before{color:var(--krit)}
+.rk-niveau{position:relative;height:34px;margin:10px 4px 2px}
+.rk-niveau::before{content:"";position:absolute;left:0;right:0;top:9px;height:4px;border-radius:2px;background:var(--linie)}
+.rk-niveau span{position:absolute;top:0;transform:translateX(-50%);font-size:10.5px;color:var(--leise);text-align:center;white-space:nowrap;padding-top:18px}
+.rk-niveau span::before{content:"";position:absolute;left:50%;top:5px;width:2px;height:12px;margin-left:-1px;background:var(--leise)}
+.rk-niveau span.kurs{color:var(--tinte);font-weight:600} .rk-niveau span.kurs::before{width:10px;height:10px;border-radius:50%;margin-left:-5px;top:6px;background:var(--akzent)}
+.rk-niveau span.stopp::before{background:var(--krit)} .rk-niveau span.ziel::before{background:var(--gut)}
+.rk details{font-size:12.5px;color:var(--leise)} .rk details summary{cursor:pointer;color:var(--akzent);font-weight:500;padding:4px 0}
+.rk-leer{padding:28px 14px;text-align:center;color:var(--leise)}
+.rk-demo{background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:6px 10px;font-size:12.5px;font-weight:600}
+@media (max-width:480px){.rk-heat td{min-width:38px;font-size:11px}.rk-kachel b{font-size:19px}}
