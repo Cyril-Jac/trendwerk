@@ -1,0 +1,104 @@
+"""Kurse, Quellen, Entwurfsprüfung und Lauf-Helfer mit erfundenen Daten."""
+import datetime as dt
+
+from werk import kursbild, quellen
+from werk.kurse import aus_stooq, aus_yahoo, gegenpruefen, leer, stooq_symbol, umsatz_median, zusammenfuehren
+from werk.lauf import anlaesse_fuer, festhalten
+from werk.pruefen import pruefen, zahlen_in
+from werk.tests import attrappen as A
+
+
+def test_yahoo_lokales_datum_pence_und_dividende():
+    ts = int(dt.datetime(2026, 12, 7, 8, 0, tzinfo=dt.timezone.utc).timestamp())
+    res = {"meta": {"symbol": "ABC.L", "currency": "GBp", "gmtoffset": 0, "longName": "Erfunden plc"},
+           "timestamp": [ts, ts + 86400], "events": {"dividends": {str(ts + 86400): {"date": ts + 86400, "amount": 12.0}}},
+           "indicators": {"quote": [{"open": [1000, 1010], "high": [1020, 1030], "low": [990, 1000], "close": [1005, None], "volume": [5, 6]}]}}
+    r = aus_yahoo(res)
+    assert r["waehrung"] == "GBP" and r["d"] == ["2026-12-07"] and r["c"] == [10.05] and r["o"] == [10.0]
+    # Sydney: Kerze um 23:00 UTC gehört zum nächsten Kalendertag
+    ts2 = int(dt.datetime(2026, 12, 6, 23, 0, tzinfo=dt.timezone.utc).timestamp())
+    r2 = aus_yahoo({"meta": {"symbol": "X.AX", "currency": "AUD", "gmtoffset": 39600}, "timestamp": [ts2],
+                    "indicators": {"quote": [{"open": [1], "high": [1], "low": [1], "close": [1], "volume": [1]}]}})
+    assert r2["d"] == ["2026-12-07"]
+
+
+def test_stooq_und_gegenpruefung():
+    z = aus_stooq("Date,Open,High,Low,Close,Volume\n2026-12-07,1,2,0.5,10.1,100\n", "ABC")
+    e = leer("ABC")
+    e["d"], e["c"] = ["2026-12-07"], [10.0]
+    assert gegenpruefen(e, z) == {"2026-12-07": round((10.0 / 10.1 - 1) * 100, 3)}
+    assert aus_stooq("Exceeded the daily hits limit", "ABC")["d"] == []
+    assert stooq_symbol("BRK-B") == "brk.b.us" and stooq_symbol("SAP.DE") == "sap.de" and stooq_symbol("ROG.SW") is None
+
+
+def test_zusammenfuehren_behaelt_archivtage():
+    alt, neu = leer("A"), leer("A")
+    for r, tage in ((alt, ["2026-12-01", "2026-12-02"]), (neu, ["2026-12-02", "2026-12-03"])):
+        for d in tage:
+            for k, v in (("d", d), ("o", 1), ("h", 1), ("l", 1), ("c", 2 if r is neu else 1), ("v", 1), ("div", 0)):
+                r[k].append(v)
+    m = zusammenfuehren(alt, neu)
+    assert m["d"] == ["2026-12-01", "2026-12-02", "2026-12-03"] and m["c"] == [1, 2, 2]
+
+
+def test_umsatz_und_kursbild():
+    r = leer("MSFT")
+    for i in range(30):
+        for k, v in (("d", f"2026-11-{i + 1:02d}"), ("o", 10), ("h", 10), ("l", 10), ("c", 10.0), ("v", 200000), ("div", 0)):
+            r[k].append(v)
+    assert umsatz_median(r, 0.8) == 1_600_000
+    b = kursbild.bild(r, umsatz_median(r, 0.8))
+    assert b["handelbar"] and b["beleg"] == "D:KURS:MSFT:2026-11-30"
+
+
+def test_quellen_parser():
+    assert quellen.csv_lesen(A.FRED_CSV)[-1] == ("2026-03-10", -0.03)
+    g = quellen.form4_lesen(A.FORM4)
+    assert g and quellen.zusammenfassung(g)["kaeufe"] >= 0
+    assert quellen.form4_lesen('<!DOCTYPE x [<!ENTITY a "b">]><ownershipDocument/>') == []
+    assert quellen.suche_lesen(A.PM_SUCHE, "Zinsen", "x")[0]["ja"] == 0.3
+
+
+def test_zahlen_im_text():
+    assert zahlen_in("Umsatz 57,0 Mrd. und 12.5 % sowie 1'250") == [57.0, 12.5, 1250.0]
+
+
+def lage_mit_call(zustand="laufend"):
+    return {"offene_calls": [{"id": "C-0001", "name": "X", "ausfuehrung": {"typ": "markt"}, "stand": {"zustand": zustand}}],
+            "geschlossene_calls": [], "fakten": [], "markt": {}, "daten": []}
+
+
+def test_pflicht_zur_haltung_und_faellig():
+    e = {"art": "ausgabe", "titel": "T", "abschnitte": [{"text": "x"}], "haltungen": [],
+         "bester_kandidat": {"symbol": "X", "name": "X", "kaufen": False, "begruendung": "Nein, weil die Bewertung zu hoch ist und die Zahlen schwächer werden als erwartet."}}
+    r = pruefen(e, lage_mit_call(), {}, [], "2026-12-09")
+    assert any("Pflicht zur Haltung" in f for f in r["fehler"])
+    e["haltungen"] = [{"call": "C-0001", "haltung": "bleibt", "begruendung": "kurz"}]
+    r = pruefen(e, lage_mit_call("faellig"), {}, [], "2026-12-09")
+    assert any("fällig" in f for f in r["fehler"]) and r["kennzahlen"]["haltungen_fehlend"] == 1
+
+
+def test_vielleicht_gilt_nicht():
+    e = {"art": "ausgabe", "titel": "T", "abschnitte": [{"text": "x"}], "haltungen": [],
+         "bester_kandidat": {"symbol": "X", "name": "X", "kaufen": None, "begruendung": "…"}}
+    r = pruefen(e, {"offene_calls": []}, {}, [], "2026-12-09")
+    assert any("vielleicht" in f for f in r["fehler"])
+
+
+def test_festhalten_erst_nach_abgeschlossenem_tag():
+    c = {"id": "C-0001", "ereignisse": [], "ausfuehrung": {"typ": "markt"}}
+    ausf = {"zustand": "laufend", "einstieg": {"datum": "2000-01-03", "kurs": 10.0, "art": "eroeffnung"}, "ausstieg": None}
+    _, neu = festhalten(c, dict(ausf))
+    assert neu[0]["art"] == "ausgefuehrt"
+    c["ereignisse"] = [{"art": "ausgefuehrt", "datum": "2000-01-03", "kurs": 9.5, "daten": {"art": "eroeffnung"}}]
+    a2, neu2 = festhalten(c, dict(ausf))
+    assert a2["einstieg"]["kurs"] == 9.5 and neu2 == []
+
+
+def test_anlass_stopp_nah():
+    r = leer("X")
+    for i in range(30):
+        for k, v in (("d", f"2026-11-{i + 1:02d}"), ("o", 100), ("h", 100), ("l", 100), ("c", 100.0), ("v", 1), ("div", 0)):
+            r[k].append(v)
+    a = anlaesse_fuer({"id": "C-0001", "ausfuehrung": {}}, {"zustand": "laufend", "stopp": 98.0, "fahrplan": []}, r, [], "2026-11-30")
+    assert a and a[0]["art"] == "stopp_nah" and a[0]["eilig"]

@@ -1,16 +1,29 @@
 {
   "name": "Trendwerk",
   "short_name": "Trendwerk",
-  "description": "Aktien-Research mit KI-Schwarm",
+  "description": "Zeitung über Märkte, Prognose-Protokoll und Depot-Sicht",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#eef1f0",
-  "theme_color": "#0b4851",
+  "background_color": "#f3f5f7",
+  "theme_color": "#0b5c6b",
   "lang": "de-CH",
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }

@@ -1,0 +1,31 @@
+# Laufschlüssel für die Edge Function «zeitung» (Rolle werk) per OIDC-Ausweis von GitHub holen und als TW_WK ablegen.
+# Kein gespeichertes Secret: GitHub signiert den Ausweis (Audience «zeitung»), die Edge Function prüft Repo, Zweig main
+# und Auslöser (Zeitplan oder Start von Hand) und gibt einen Schlüssel für zwei Stunden. Der Job braucht id-token: write.
+name: Zeitung-Schlüssel
+description: Laufschlüssel der Rolle werk per OIDC
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        URL: https://nnfrnhyitpbrbpjnmgfp.supabase.co/functions/v1/zeitung/oidc
+      run: |
+        set -euo pipefail
+        if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+          echo "::error::Kein OIDC-Ausweis (im Job fehlt permissions: id-token: write)"; exit 1
+        fi
+        ausweis=$(curl -sSf -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=zeitung" \
+          | python3 -c 'import sys, json; print(json.load(sys.stdin)["value"])')
+        echo "::add-mask::${ausweis}"
+        antwort=$(curl -sS -X POST -H "Authorization: Bearer ${ausweis}" "${URL}" || true)
+        schluessel=$(printf '%s' "${antwort}" | python3 -c 'import sys, json
+        try:
+            print(json.load(sys.stdin).get("schluessel", ""))
+        except Exception:
+            print("")')
+        if [ -z "${schluessel}" ]; then
+          echo "::error::Kein Laufschlüssel erhalten: $(printf '%s' "${antwort}" | head -c 200)"; exit 1
+        fi
+        echo "::add-mask::${schluessel}"
+        echo "TW_WK=${schluessel}" >> "$GITHUB_ENV"
+        echo "Laufschlüssel per OIDC geholt (gilt zwei Stunden)"

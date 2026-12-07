@@ -4,7 +4,7 @@ Aufruf im Stamm des Repos:  python werkzeug/sperrliste.py [ordner]
 Geprüft wird:
   1. Dateinamen: keine Laufdateien, keine Depot- oder Handelsdaten, keine Testdaten, keine .env.
   2. Schlüssel: kein Supabase-Schlüssel ausser dem öffentlichen anon-Schlüssel, kein fest eingetragener trendwerk_key, kein privater Schlüssel.
-  3. In neuen Bereichen (module/, app/module/, .github/, werkzeug/, *.md): keine Mailadressen, keine Frankenbeträge.
+  3. In den Code-Bereichen (werk/, redaktion/, src/, app/, styles/, supabase/, .github/, werkzeug/, *.md): keine Mailadressen, keine Frankenbeträge.
   4. Eigene Begriffe: Umgebungsvariable SPERRLISTE (Actions-Secret, durch Komma getrennt). So stehen die gesperrten Wörter
      (Namen, Positionen, Konten) selbst nicht im öffentlichen Repo."""
 import base64
@@ -26,7 +26,7 @@ GEHEIM = [(re.compile(r'sb_secret_[A-Za-z0-9_-]{8,}'), 'Supabase-Geheimschlüsse
 MAIL = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}')
 MAIL_OK = {'noreply@anthropic.com'}
 BETRAG = re.compile(r"(CHF|Fr\.|EUR|USD)\s?\d[\d'’.,]{2,}")
-NEU = re.compile(r'^(module/|app/module/|\.github/|werkzeug/)|\.md$')
+NEU = re.compile(r'^(werk/|redaktion/|src/|styles/|supabase/|app/|\.github/|werkzeug/)|\.md$')
 TEXT = re.compile(r'\.(js|mjs|css|html|json|md|py|yml|yaml|txt|webmanifest|toml|cfg)$')
 
 
@@ -70,7 +70,7 @@ def pruefe_text(pfad, text, begriffe=()):
 def pruefe(ordner, begriffe=()):
     fehler = []
     for f in dateien(ordner):
-        if any(re.search(n, f) for n in NAMEN) and not f.endswith('.registry.json') and f not in ('app/module/registry.json', 'module/kern/standard.json'):
+        if any(re.search(n, f) for n in NAMEN) and f not in ('package.json', 'package-lock.json'):
             fehler.append((f, 'Dateiname steht auf der Sperrliste'))
             continue
         if not TEXT.search(f):

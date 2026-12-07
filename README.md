@@ -1,21 +1,37 @@
-Trendwerk – App-Hülle (statisch). Die Daten liegen geschützt in Supabase; ohne Login ist hier nichts sichtbar.
+# Trendwerk 3
 
-## Aufbau (Version 2.0, 07.12.2026)
-- `index.html`, `tw-app.js`, `tw-basis.js`: die App. Unten fünf Reiter (Heute, Signale, Radar, Depot, Mehr), oben Glocke (Zentrale) und Analyst.
-- `ui/schale.css`, `ui/schale.js`: Bedienoberfläche fürs Handy. Lange Ansichten bekommen Reiter (Wischen wechselt), lange Karten klappen auf,
-  Erklärtexte sind auf zwei Zeilen gekürzt, «Mehr» ist eine Liste mit Symbolen. Die Render-Funktionen bleiben unverändert.
-- `app/module/rahmen.js`: Modul-Rahmen mit «Zentrale» (Kommandozentrale, Inbox mit Regel-Alarmen aller Module, Märkte, Schlagzeilen).
-  Er lädt die Module aus `app/module/registry.json`; je Modul beschreibt `<name>.registry.json` Titel, Dateien, Alarme, eigene Ansicht oder Reiter.
-- Module (Rechnung in `module/<name>`, Oberfläche in `app/module/<name>.js`, Workflow in `.github/workflows/<name>.yml`):
-  - `kern`: Datenpipeline (Kurse, Fundamentaldaten, Kalender, Polymarket, FRED, SEC EDGAR, Schlagzeilen) mit Regel-Alarmen.
-  - `radar-pro`: Reiter «Radar» mit Trend-Landkarte, Rangliste je Trend, Kandidaten, Depot-Plätzen. Der klassische Kursfilter bleibt unter «Mehr».
-  - `thesen`: eigene Thesen der KI je Titel mit Gegenthese, Ampel der Bruchkriterien und Vergleich mit dem Radar.
-  - `labor`: Entscheid-Bilanz (jeder Vorschlag der Entscheidvorlage, befolgt gegen gehalten, in Franken; Verlauf in `entscheide.json`),
-    Rückrechnung der Radar-Regel, Trefferquote der Signale, Coach, Regel-Wächter, Journal-Abgleich.
-  - `risiko`: Monte-Carlo, Stresstests, Korrelation, Faktoren, Hebel-ETF, CFD-Ausstieg, Positionsgrössen.
-- Schlüssel fürs Gedächtnis: `.github/actions/laufschluessel` nimmt das Actions-Secret `TRENDWERK_KEY`, falls gesetzt,
-  sonst einen Laufschlüssel über den OIDC-Ausweis von GitHub (nur main, Zeitplan oder Start von Hand).
-- Prüfungen: `.github/workflows/pruefen.yml` (Sperrliste, alle Python- und Oberflächentests).
-  Lokal: `for m in module/*/; do python -m pytest "$m" -q; done` und `node --test app/module/tests/*.test.js app/module/*.test.js module/*/tests/*.test.js ui/*.test.js`.
-- Vorschau mit erfundenen Daten: `python werkzeug/beispieldaten.py <ordner>/testdaten`, App-Ordner daneben als `<ordner>/app`, dann `index.html?test` über einen lokalen Server öffnen.
-- Im Repo stehen nur Code und erfundene Testdaten. Alles Persönliche liest die App nach dem Login und lesen die Workflows zur Laufzeit aus Supabase.
+Eine Zeitung über Märkte für einen einzigen Leser, geschrieben von einer unabhängigen KI-Redaktion, die nichts über ihren Leser weiss – dazu ein Prognose-Protokoll, das jeden Kauf, Ausstieg und jede Warnung ehrlich ausführt und ohne Gnade misst, und eine Depot-Sicht ohne KI.
+
+## Aufbau
+
+| Teil | Wo | Was |
+|---|---|---|
+| Redaktion | `redaktion/` | Statut (`statut/0.9.md`), Rollen (Rechercheur, Autor, Gegenleser, Faktenprüfer, Ombudsmann), Abläufe für Ausgabe, Eilmeldung, Quartal, Auskunft und Anfrage. Anbieterunabhängig: jeder KI-Agent mit Shell, Websuche und Unteragenten kann die Abläufe ausführen. |
+| Rechenwerk | `werk/` | Kurse (Yahoo mit Gegenprüfung über Stooq, eigenes Archiv), Börsen und Handelbarkeit, Saxo-Kosten, ehrliche Ausführung, Bewertung gegen Welt und Thema, Zeugnis, Depot-Sicht, Datenfakten (FRED, SEC EDGAR, Polymarket), Werkzeuge der Redaktion und der Auskunft. Tests in `werk/tests`. |
+| Schnittstelle | `supabase/functions/zeitung` | Edge Function mit drei Rollen und getrennten Wegen: `redaktion` (nie Leserdaten), `auskunft` (Anfragen nur mit Symbol), `werk` (GitHub Actions per OIDC). |
+| Datenbank | `supabase/migrations` | Tabellen `zt_*`. Veröffentlichtes ist unveränderlich (Trigger), der Zeitstempel kommt vom Server, Lesen nur mit Login (RLS). |
+| Oberfläche | `src/` → `app/` | TypeScript mit Preact, ohne Bauschritt auf GitHub Pages (übersetztes JavaScript liegt im Repo). Zeitung, Calls, Depot, Zeugnis, Betrieb; Chat und Ordermaske als Blätter. |
+
+## Ablauf
+
+- **Redaktion** (geplante Aufgabe, Mo/Mi/Fr ab 4:47): Lage holen, Recherche, Schreiben, Gegenlesen, Faktenprüfung, Veröffentlichung bis 7:00.
+- **Eilmeldung** (Börsentage 23:53): nur wenn das Werk einen Anlass zu einem offenen Call meldet.
+- **Auskunft** (7:41, 12:41, 18:41, 21:41): beantwortet Fragen aus der App und erstellt Anfrage-Analysen im Reinraum.
+- **Werk** (GitHub Actions, nach US-Börsenschluss und vor der Redaktion): Kurse, Ausführung, Bewertung, Zeugnis, Anlässe, Depot-Sicht.
+- **Quartalsrückblick** (5. Jan/Apr/Jul/Okt): Bilanz des Ombudsmanns, Vorschläge zum Statut; in Kraft nur mit Ja in der App.
+
+## Ehrliche Ausführung (Kurzfassung)
+
+Ein Call gilt ab dem Server-Zeitstempel der Veröffentlichung, zur ersten Börseneröffnung danach; Lücken zählen. Limits nur bei Erreichen, sonst «nicht ausgeführt» (mit dem, was ein Marktkauf gebracht hätte). Stopp und Ziel gegen Tageshoch und -tief, bei beidem am selben Tag der schlechtere Fall. Gemessen wird in Franken mit Dividenden, nach demselben Saxo-Kostenmodell wie die Ordermaske. Einzelheiten: `werk/ausfuehrung.py` und Statut Abschnitt 7.
+
+## Entwickeln
+
+```bash
+npm ci && npm run bau          # TypeScript übersetzen, Preact und Schriften nach vendor/ und fonts/
+npm test                       # Einheitstests der Oberfläche
+python -m pytest werk/tests    # Rechenwerk
+python -m pytest tests/ui      # Oberfläche im Testmodus: Barrierefreiheit, Überlauf, Bildvergleich, Budget
+python -m http.server          # dann http://localhost:8000/?test (erfundene Daten)
+```
+
+Im öffentlichen Repo stehen nur Code und erfundene Beispieldaten. Echte Daten liegen in Supabase. `werkzeug/sperrliste.py` bricht ab, wenn etwas Persönliches oder ein Schlüssel im Baum liegt. Schlüssel stehen nie im Code: Actions holen ihn per OIDC, die KI-Läufe lesen ihn mit genau einer Abfrage und setzen ihn nur auf die Befehlszeile.

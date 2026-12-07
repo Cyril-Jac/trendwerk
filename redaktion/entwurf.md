@@ -1,0 +1,60 @@
+# Format des Entwurfs (`entwurf.json`)
+
+Die Vorlage legt `python3 -m werk.redaktion start` an. Felder, die es bei einer Art nicht braucht, bleiben leer oder fehlen.
+
+```json
+{
+  "art": "ausgabe",
+  "dachzeile": "Halbleiter",
+  "titel": "Der Engpass wandert vom Chip zur Steckdose",
+  "lead": "Zwei bis vier Sätze, die das Wichtigste der Ausgabe sagen.",
+  "abschnitte": [
+    {"titel": "Was sich seit Freitag geändert hat", "text": "Fliesstext mit Belegen [F1] und Kursen [D:KURS:ROG.SW:2026-12-07]. Absätze mit Leerzeile."},
+    {"titel": "Unsere offenen Calls", "text": "…"},
+    {"titel": "Der beste Kandidat", "text": "…"}
+  ],
+  "diesmal_nichts": false,
+  "bester_kandidat": {"symbol": "ROG.SW", "name": "Roche Holding", "kaufen": true,
+                      "begruendung": "Mindestens zwei Sätze, warum ja oder nein, mit Belegen [F4]."},
+  "haltungen": [
+    {"call": "C-0001", "haltung": "bleibt", "begruendung": "Mindestens zwei Sätze mit Belegen.", "aenderung": {}},
+    {"call": "C-0002", "haltung": "aendert", "begruendung": "…", "aenderung": {"stopp": 92.0, "horizont_bis": "2027-09-30", "plan": "…"}},
+    {"call": "C-0003", "haltung": "raus", "begruendung": "…"}
+  ],
+  "calls": [
+    {
+      "lokal": "N1", "art": "kauf", "symbol": "ROG.SW", "name": "Roche Holding", "waehrung": "CHF",
+      "ausfuehrung": {"typ": "limit", "limit": 255.0, "gueltig_bis": "2026-12-19"},
+      "these": "Ganze Sätze: warum dieser Titel, warum jetzt [F4] [F5].",
+      "fahrplan": [
+        {"ereignis": "Zulassung des Wirkstoffs in der EU", "erwartet_bis": "2027-01-28", "pruefung": "Medienmitteilung der Europäischen Arzneimittel-Agentur"}
+      ],
+      "outperformance_ab": "2027-03-31",
+      "horizont_bis": "2027-09-30",
+      "ausstieg": {"plan": "Raus, wenn …", "kursziel": 310.0, "stopp": 225.0, "signale": ["Studie verfehlt den primären Endpunkt"]},
+      "scheitern": "Angenommen, der Call ist in einem Jahr gescheitert: am wahrscheinlichsten, weil …",
+      "einsatz": "normal", "ueberzeugung": "mittel", "faktenlage": "belegt",
+      "benchmark_thema": "IXJ",
+      "fakten": ["F4", "F5"]
+    }
+  ],
+  "fahrplan_pruefung": [],
+  "gegenlesung": [
+    {"einwand": "…", "antwort": "…", "geaendert": true}
+  ]
+}
+```
+
+## Ausführungsarten
+- `{"typ": "markt"}` – zur nächsten Eröffnung nach der Veröffentlichung.
+- `{"typ": "limit", "limit": 255.0, "gueltig_bis": "JJJJ-MM-TT"}` – nur, wenn der Kurs das Limit erreicht.
+- `{"typ": "kurs_bedingung", "richtung": "ueber", "kurs": 700.0, "gueltig_bis": "…"}` – kaufen, wenn der Kurs über (oder unter) die Schwelle geht.
+- `{"typ": "ereignis_bedingung", "ereignis": "Zulassung durch die FDA", "gueltig_bis": "…"}` – kaufen, wenn eine spätere Ausgabe das Ereignis bestätigt (Haltung `bedingung_erfuellt`).
+
+## Haltungen
+`bleibt`, `aendert` (mit `aenderung`: `stopp`, `kursziel`, `horizont_bis`, `plan`), `raus`, und bei Ereignisbedingung `bedingung_erfuellt` oder `bedingung_faellt`.
+
+## Belegmarken
+`[F3]` Fakt dieses Laufs (aus `fakten.json`) · `[F-A-2026-12-09-3]` Fakt aus der Faktenbank · `[D:KURS:SYMBOL:DATUM]` Kurs aus dem Archiv · `[D:FRED:DGS10:DATUM]` Datenreihe · `[N1]` neuer Call dieses Entwurfs · `[C-0003]` bestehender Call.
+
+Markdown im Text: Absätze mit Leerzeile, `**fett**`, `*kursiv*`, Aufzählungen mit `- `. Keine Überschriften im Text (dafür gibt es Abschnitte), keine Tabellen, keine Bilder.

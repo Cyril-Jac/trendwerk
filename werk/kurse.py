@@ -1,0 +1,235 @@
+"""Kursreihen: Yahoo (Erstquelle), Stooq (Zweitquelle zum Gegenprüfen) und das eigene Archiv (zt_kurse).
+
+Eine Reihe ist ein dict mit aufsteigenden Handelstagen:
+    {"symbol", "waehrung", "name", "art", "boerse", "d": [JJJJ-MM-TT], "o", "h", "l", "c", "v", "div": [...]}
+o/h/l/c sind um Splits bereinigt (wie Yahoo sie liefert), nicht um Dividenden; Dividenden stehen je Ex-Tag in «div».
+Kurse in Pence (GBp) werden in Pfund umgerechnet, damit Währung und Kurs immer zusammenpassen."""
+from __future__ import annotations
+
+import bisect
+import csv
+import datetime as dt
+import io
+import statistics
+import time
+
+KOPF = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"}
+FELDER = ("o", "h", "l", "c", "v", "div")
+
+# Vergleichsgrössen, die jede Bewertung braucht
+WELT = "IUSQ.DE"          # iShares MSCI ACWI UCITS ETF (thesaurierend, Xetra, EUR) – Welt in CHF mit Dividenden
+KERN = "CL2.PA"           # Amundi MSCI USA Daily 2x Leveraged UCITS ETF (Paris, EUR) – Vergleich «Kern»
+KONTEXT = ["^GSPC", "^NDX", "^STOXX50E", "^SSMI", "^VIX", "^TNX", "GC=F", "CL=F", "EURCHF=X", "USDCHF=X"]
+
+
+def leer(symbol: str) -> dict:
+    return {"symbol": symbol, "waehrung": None, "name": None, "art": None, "boerse": None,
+            "d": [], "o": [], "h": [], "l": [], "c": [], "v": [], "div": []}
+
+
+def _zahl(x):
+    try:
+        f = float(x)
+        return f if f == f and f not in (float("inf"), float("-inf")) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def aus_yahoo(res: dict, symbol: str | None = None) -> dict:
+    """Antwort von Yahoo chart (chart.result[0]) → Reihe. Lokales Datum über den Börsen-Offset (gmtoffset)."""
+    meta = res.get("meta") or {}
+    sym = symbol or meta.get("symbol")
+    r = leer(sym)
+    off = int(meta.get("gmtoffset") or 0)
+    cur = meta.get("currency")
+    teiler = 100.0 if cur in ("GBp", "GBX", "ZAc", "ILA") else 1.0
+    r["waehrung"] = {"GBp": "GBP", "GBX": "GBP", "ZAc": "ZAR", "ILA": "ILS"}.get(cur, cur)
+    r["name"] = meta.get("longName") or meta.get("shortName") or sym
+    r["art"] = meta.get("instrumentType")
+    r["boerse"] = meta.get("fullExchangeName") or meta.get("exchangeName")
+    q = ((res.get("indicators") or {}).get("quote") or [{}])[0]
+    divs = {}
+    for ts, ev in ((res.get("events") or {}).get("dividends") or {}).items():
+        t = int(ev.get("date") or ts)
+        tag = dt.datetime.fromtimestamp(t + off, dt.timezone.utc).date().isoformat()
+        divs[tag] = divs.get(tag, 0.0) + (_zahl(ev.get("amount")) or 0.0) / teiler
+    tage = {}
+    for i, t in enumerate(res.get("timestamp") or []):
+        c = _zahl((q.get("close") or [None])[i] if i < len(q.get("close") or []) else None)
+        if c is None or c <= 0:
+            continue
+        tag = dt.datetime.fromtimestamp(int(t) + off, dt.timezone.utc).date().isoformat()
+
+        def wert(k):
+            arr = q.get(k) or []
+            return _zahl(arr[i]) if i < len(arr) else None
+        o, h, l = wert("open"), wert("high"), wert("low")
+        tage[tag] = {"o": (o / teiler) if o else None, "h": (h / teiler) if h else None, "l": (l / teiler) if l else None,
+                     "c": c / teiler, "v": wert("volume")}
+    for tag in sorted(tage):
+        z = tage[tag]
+        r["d"].append(tag)
+        for k in ("o", "h", "l", "c", "v"):
+            r[k].append(z[k])
+        r["div"].append(divs.get(tag, 0.0))
+    return r
+
+
+def stooq_symbol(symbol: str) -> str | None:
+    """Yahoo-Symbol → Stooq-Symbol (nur Börsen, die Stooq führt)."""
+    s = symbol.upper()
+    if s.startswith("^") or "=" in s:
+        return None
+    if "." not in s:
+        return s.replace("-", ".").lower() + ".us"
+    kopf, e = s.rsplit(".", 1)
+    karte = {"DE": "de", "L": "uk", "T": "jp", "HK": "hk"}
+    if e not in karte:
+        return None
+    if e == "HK":
+        kopf = kopf.lstrip("0") or "0"
+    return f"{kopf.lower()}.{karte[e]}"
+
+
+def aus_stooq(text: str, symbol: str) -> dict:
+    """Stooq-CSV (Date,Open,High,Low,Close,Volume) → Reihe (ohne Dividenden). Fehlermeldungen ergeben eine leere Reihe."""
+    r = leer(symbol)
+    try:
+        for z in csv.DictReader(io.StringIO(text)):
+            c = _zahl(z.get("Close"))
+            d = (z.get("Date") or "")[:10]
+            if c is None or len(d) != 10:
+                continue
+            r["d"].append(d)
+            r["o"].append(_zahl(z.get("Open")))
+            r["h"].append(_zahl(z.get("High")))
+            r["l"].append(_zahl(z.get("Low")))
+            r["c"].append(c)
+            r["v"].append(_zahl(z.get("Volume")))
+            r["div"].append(0.0)
+    except csv.Error:
+        return leer(symbol)
+    return r
+
+
+def yahoo(symbol: str, tage: int = 800, versuche: int = 4, sitzung=None) -> dict | None:
+    """Tageskerzen mit Dividenden von Yahoo. None, wenn Yahoo das Symbol nicht kennt oder nicht antwortet."""
+    import requests
+    s = sitzung or requests
+    jetzt = int(time.time())
+    for i in range(versuche):
+        try:
+            r = s.get(f"https://query{1 + i % 2}.finance.yahoo.com/v8/finance/chart/{symbol}",
+                      params={"period1": jetzt - tage * 86400, "period2": jetzt + 86400, "interval": "1d",
+                              "events": "div,splits", "includePrePost": "false"}, headers=KOPF, timeout=30)
+            if r.status_code == 404:
+                return None
+            if r.status_code == 429:
+                time.sleep(3 * (i + 1))
+                continue
+            res = (r.json().get("chart") or {}).get("result")
+            if not res:
+                return None
+            reihe = aus_yahoo(res[0], symbol)
+            return reihe if reihe["d"] else None
+        except Exception:
+            time.sleep(1.5 * (i + 1))
+    return None
+
+
+def stooq(symbol: str, sitzung=None) -> dict | None:
+    import requests
+    ss = stooq_symbol(symbol)
+    if not ss:
+        return None
+    try:
+        r = (sitzung or requests).get("https://stooq.com/q/d/l/", params={"s": ss, "i": "d"}, headers=KOPF, timeout=30)
+        reihe = aus_stooq(r.text, symbol)
+        return reihe if reihe["d"] else None
+    except Exception:
+        return None
+
+
+def gegenpruefen(erst: dict, zweit: dict | None, tage: int = 5) -> dict[str, float]:
+    """Abweichung der Schlusskurse (in %) an den letzten gemeinsamen Tagen. Leeres dict: keine Zweitquelle."""
+    if not zweit or not zweit["d"]:
+        return {}
+    karte = dict(zip(zweit["d"], zweit["c"]))
+    aus = {}
+    for d, c in list(zip(erst["d"], erst["c"]))[-tage:]:
+        z = karte.get(d)
+        if z:
+            aus[d] = round((c / z - 1) * 100, 3)
+    return aus
+
+
+def zeilen(reihe: dict, abw: dict[str, float] | None = None, quelle: str = "yahoo") -> list[dict]:
+    """Reihe → Zeilen für zt_kurse."""
+    abw = abw or {}
+    return [{"symbol": reihe["symbol"], "datum": d, "eroeffnung": reihe["o"][i], "hoch": reihe["h"][i], "tief": reihe["l"][i],
+             "schluss": reihe["c"][i], "dividende": reihe["div"][i] or 0, "volumen": reihe["v"][i], "waehrung": reihe["waehrung"],
+             "quelle": quelle, "zweitquelle_abw": abw.get(d)} for i, d in enumerate(reihe["d"])]
+
+
+def aus_zeilen(symbol: str, z: list[dict]) -> dict:
+    """Zeilen aus zt_kurse (beliebige Reihenfolge) → Reihe."""
+    r = leer(symbol)
+    for x in sorted(z, key=lambda x: str(x["datum"])):
+        r["d"].append(str(x["datum"])[:10])
+        r["o"].append(_zahl(x.get("eroeffnung")))
+        r["h"].append(_zahl(x.get("hoch")))
+        r["l"].append(_zahl(x.get("tief")))
+        r["c"].append(_zahl(x.get("schluss")))
+        r["v"].append(_zahl(x.get("volumen")))
+        r["div"].append(_zahl(x.get("dividende")) or 0.0)
+        r["waehrung"] = x.get("waehrung") or r["waehrung"]
+    return r
+
+
+def index_am(reihe: dict, tag: str) -> int:
+    """Index des letzten Handelstags am oder vor «tag», sonst -1."""
+    return bisect.bisect_right(reihe["d"], str(tag)[:10]) - 1
+
+
+def index_ab(reihe: dict, tag: str) -> int:
+    """Index des ersten Handelstags am oder nach «tag», sonst -1."""
+    i = bisect.bisect_left(reihe["d"], str(tag)[:10])
+    return i if i < len(reihe["d"]) else -1
+
+
+def schluss_am(reihe: dict, tag: str):
+    i = index_am(reihe, tag)
+    return reihe["c"][i] if i >= 0 else None
+
+
+def eroeffnung_oder_schluss(reihe: dict, i: int):
+    o = reihe["o"][i]
+    return o if o and o > 0 else reihe["c"][i]
+
+
+def devisen_symbol(waehrung: str | None) -> str | None:
+    """Yahoo-Symbol für den Kurs Waehrung→CHF (None für CHF)."""
+    w = (waehrung or "CHF").upper()
+    return None if w == "CHF" else f"{w}CHF=X"
+
+
+def umsatz_median(reihe: dict, fx_chf: float = 1.0, tage: int = 20) -> float | None:
+    """Median des Tagesumsatzes (Schluss × Volumen) der letzten Handelstage, in CHF."""
+    w = [c * v for c, v in zip(reihe["c"][-tage:], reihe["v"][-tage:]) if c and v]
+    return statistics.median(w) * fx_chf if len(w) >= 5 else None
+
+
+def zusammenfuehren(alt: dict, neu: dict) -> dict:
+    """Neue Kurse ersetzen alte am selben Tag; Tage nur im Archiv bleiben (Yahoo vergisst manchmal Tage)."""
+    tage = {}
+    for r in (alt, neu):
+        for i, d in enumerate(r["d"]):
+            tage[d] = {k: r[k][i] for k in FELDER}
+    aus = leer(neu["symbol"] or alt["symbol"])
+    for k in ("waehrung", "name", "art", "boerse"):
+        aus[k] = neu.get(k) or alt.get(k)
+    for d in sorted(tage):
+        aus["d"].append(d)
+        for k in FELDER:
+            aus[k].append(tage[d][k])
+    return aus

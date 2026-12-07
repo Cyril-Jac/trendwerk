@@ -1,0 +1,42 @@
+# Werk: Kurse holen und gegenprüfen, Calls und Anfragen ehrlich ausführen und bewerten, Zeugnisse, Anlässe für Eilmeldungen,
+# Depot-Sicht und Datenfakten. Ohne KI. Im Protokoll stehen nur Zahlen, nie Titel oder Beträge (öffentliches Repo).
+name: Werk
+
+on:
+  schedule:
+    - cron: "12 21 * * 1-5"   # nach US-Börsenschluss (22:12 Winterzeit, 23:12 Sommerzeit Zürich)
+    - cron: "17 2 * * 1-5"    # Nachlauf vor der Redaktion (03:17 bzw. 04:17 Zürich)
+    - cron: "23 7 * * 6"      # Samstag: Wochenabschluss
+  workflow_dispatch:
+    inputs:
+      teil:
+        description: "Teil: alles, markt, depot oder daten"
+        default: "alles"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trendwerk-werk
+  cancel-in-progress: false
+
+jobs:
+  werk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet requests==2.32.3 defusedxml==0.7.1
+      - uses: ./.github/actions/zeitung-schluessel
+      - name: Werk-Lauf
+        env:
+          PYTHONUTF8: "1"
+          SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
+        run: python -m werk.lauf "${{ github.event.inputs.teil || 'alles' }}"

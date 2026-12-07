@@ -1,61 +1,64 @@
-# Prüfungen für jeden Pull Request und jeden Stand auf main: Tests aller Module (erfundene Daten), Rahmen, Sperrliste.
-# Der Probelauf holt echte Marktdaten für öffentliche Titel, schreibt aber nichts (kein Secret nötig).
+# Prüfen: Rechenwerk (Python), Oberfläche (TypeScript, Einheitstests, Barrierefreiheit, Bildvergleich, Leistungsbudget),
+# Edge Function (Deno) und Sperrliste. Läuft bei jedem Push und jeder Pull-Anfrage.
 name: Prüfen
 
 on:
-  pull_request:
   push:
-    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  tests:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+  rechenwerk:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - name: Abhängigkeiten
-        run: |
-          for f in module/*/requirements.txt; do [ -f "$f" ] && pip install --quiet -r "$f"; done
-          pip install --quiet pytest
-      - name: Sperrliste (nichts Persönliches, keine Schlüssel)
+      - run: pip install --quiet requests==2.32.3 defusedxml==0.7.1 pytest==8.3.4
+      - name: Tests des Rechenwerks
+        run: python -m pytest -q werk/tests
+      - name: Sperrliste
         env:
           SPERRLISTE: ${{ secrets.SPERRLISTE }}
         run: python werkzeug/sperrliste.py
-      - name: Python-Tests aller Module
-        env:
-          PYTHONUTF8: "1"
-        run: |
-          for m in module/*/ werkzeug/; do case "$m" in *__pycache__*) continue;; esac; echo "== $m"; python -m pytest "$m" -q -p no:cacheprovider; done
-      - name: Tests des Rahmens und der Modul-Oberflächen
-        env:
-          PYTHONUTF8: "1"
-        run: |
-          shopt -s nullglob
-          node --test app/module/tests/*.test.js app/module/*.test.js module/*/tests/*.test.js ui/*.test.js
-      - name: Skripte der Oberfläche sind gültiges JavaScript
-        run: |
-          for f in app/module/*.js ui/*.js tw-app.js tw-basis.js sw.js; do node --check "$f"; done
 
-  probelauf:
-    if: github.event_name != 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    continue-on-error: true      # eine gestörte Quelle soll den Pull Request nicht blockieren
+  oberflaeche:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Typen prüfen und übersetzen; ausgeliefertes JavaScript muss aktuell sein
+        run: |
+          npm run bau
+          git diff --exit-code -- app vendor fonts || (echo "::error::app/, vendor/ oder fonts/ nicht aktuell: npm run bau ausführen und einchecken"; exit 1)
+      - name: Einheitstests
+        run: npm test
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install --quiet -r module/kern/requirements.txt
-      - name: Pipeline trocken mit öffentlichen Titeln
-        run: python -m module.kern.lauf alle --trocken --titel AAPL,MSFT,NESN.SW,SAP.DE
+      - run: pip install --quiet playwright==1.63.0 pillow==11.3.0 pytest==8.3.4 && python -m playwright install --with-deps chromium
+      - name: Oberfläche (Barrierefreiheit, Überlauf, Bildvergleich, Budget)
+        run: python -m pytest -q tests/ui
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: abweichende-bilder
+          path: tests/ui/ergebnis/
+          if-no-files-found: ignore
+
+  edge:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check supabase/functions/zeitung/index.ts
