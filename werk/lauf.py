@@ -223,7 +223,8 @@ def teil_markt():
         ok, _ = boersen.handelbar(s, um)
         b = boersen.boerse(s) or {}
         zeilen.append({"symbol": s, "name": r.get("name"), "boerse": r.get("boerse"), "mic": b.get("mic"), "waehrung": r.get("waehrung"),
-                       "art": r.get("art"), "umsatz_chf": round(um) if um else None, "handelbar": ok, "quelle": "yahoo"})
+                       "art": r.get("art"), "umsatz_chf": round(um) if um else None, "handelbar": ok, "quelle": "yahoo",
+                       "hebel": 1})   # Pflichtfeld; ein gepflegter Hebel bleibt (die Edge Function behält gesetzte Werte)
     saxo_karte = {}
     for s in sym.get("depot") or []:
         y = boersen.yahoo_aus_saxo(s, {z["saxo"]: z["symbol"] for z in inst.values() if z.get("saxo")})
