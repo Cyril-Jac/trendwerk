@@ -7,7 +7,7 @@ Eine Zeitung über Märkte für einen einzigen Leser, geschrieben von einer unab
 | Teil | Wo | Was |
 |---|---|---|
 | Redaktion | `redaktion/` | Statut (`statut/0.9.md`), Rollen (Rechercheur, Autor, Gegenleser, Faktenprüfer, Ombudsmann), Abläufe für Ausgabe, Eilmeldung, Quartal, Auskunft und Anfrage. Anbieterunabhängig: jeder KI-Agent mit Shell, Websuche und Unteragenten kann die Abläufe ausführen. |
-| Rechenwerk | `werk/` | Kurse (Yahoo mit Gegenprüfung über Stooq, eigenes Archiv), Börsen und Handelbarkeit, Saxo-Kosten, ehrliche Ausführung, Bewertung gegen Welt und Thema, Zeugnis, Depot-Sicht, Datenfakten (FRED, SEC EDGAR, Polymarket), Werkzeuge der Redaktion und der Auskunft. Tests in `werk/tests`. |
+| Rechenwerk | `werk/` | Kurse (Yahoo; Gegenprüfung der Devisen gegen die EZB-Referenzkurse und der Aktien gegen Stooq, sobald der Secret `STOOQ_APIKEY` gesetzt ist; eigenes Archiv), Börsen und Handelbarkeit, Saxo-Kosten, ehrliche Ausführung, Bewertung gegen Welt und Thema, Zeugnis, Depot-Sicht, Datenfakten (FRED, SEC EDGAR, Polymarket), Werkzeuge der Redaktion und der Auskunft. Tests in `werk/tests`. |
 | Schnittstelle | `supabase/functions/zeitung` | Edge Function mit drei Rollen und getrennten Wegen: `redaktion` (nie Leserdaten), `auskunft` (Anfragen nur mit Symbol), `werk` (GitHub Actions per OIDC). |
 | Datenbank | `supabase/migrations` | Tabellen `zt_*`. Veröffentlichtes ist unveränderlich (Trigger), der Zeitstempel kommt vom Server, Lesen nur mit Login (RLS). |
 | Oberfläche | `src/` → `app/` | TypeScript mit Preact, ohne Bauschritt auf GitHub Pages (übersetztes JavaScript liegt im Repo). Zeitung, Calls, Depot, Zeugnis, Betrieb; Chat und Ordermaske als Blätter. |

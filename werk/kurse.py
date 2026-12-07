@@ -1,4 +1,5 @@
-"""Kursreihen: Yahoo (Erstquelle), Stooq (Zweitquelle zum Gegenprüfen) und das eigene Archiv (zt_kurse).
+"""Kursreihen: Yahoo (Erstquelle), Zweitquellen zum Gegenprüfen (EZB-Referenzkurse für Devisen, Stooq mit Schlüssel
+für Aktien und ETF) und das eigene Archiv (zt_kurse).
 
 Eine Reihe ist ein dict mit aufsteigenden Handelstagen:
     {"symbol", "waehrung", "name", "art", "boerse", "d": [JJJJ-MM-TT], "o", "h", "l", "c", "v", "div": [...]}
@@ -137,17 +138,70 @@ def yahoo(symbol: str, tage: int = 800, versuche: int = 4, sitzung=None) -> dict
     return None
 
 
-def stooq(symbol: str, sitzung=None) -> dict | None:
+def stooq(symbol: str, sitzung=None, schluessel: str | None = None) -> tuple[dict | None, str]:
+    """Zweitquelle für Aktien und ETF. Stooq verlangt seit 2026 einen Schlüssel (per Captcha auf stooq.com);
+    ohne Schlüssel wird gar nicht gefragt. Rückgabe: (Reihe oder None, Grund)."""
     import requests
     ss = stooq_symbol(symbol)
     if not ss:
-        return None
+        return None, "nicht_gefuehrt"
+    if not schluessel:
+        return None, "schluessel_fehlt"
     try:
-        r = (sitzung or requests).get("https://stooq.com/q/d/l/", params={"s": ss, "i": "d"}, headers=KOPF, timeout=30)
+        r = (sitzung or requests).get("https://stooq.com/q/d/l/", params={"s": ss, "i": "d", "apikey": schluessel},
+                                      headers=KOPF, timeout=30)
+        if "apikey" in r.text[:600].lower():
+            return None, "schluessel_abgelehnt"
+        if "exceeded" in r.text[:200].lower():
+            return None, "tageslimit"
         reihe = aus_stooq(r.text, symbol)
-        return reihe if reihe["d"] else None
+        return (reihe, "ok") if reihe["d"] else (None, "leer")
     except Exception:
-        return None
+        return None, "keine_antwort"
+
+
+EZB_URL = "https://data-api.ecb.europa.eu/service/data/EXR/D.{w}.EUR.SP00.A"
+
+
+def aus_ezb(text: str) -> dict[str, dict[str, float]]:
+    """EZB-CSV (Referenzkurse, Einheiten Fremdwährung je 1 EUR) → {Währung: {Datum: Kurs}}."""
+    aus: dict[str, dict[str, float]] = {}
+    try:
+        for z in csv.DictReader(io.StringIO(text)):
+            w, d, v = z.get("CURRENCY"), (z.get("TIME_PERIOD") or "")[:10], _zahl(z.get("OBS_VALUE"))
+            if w and v and len(d) == 10:
+                aus.setdefault(w, {})[d] = v
+    except csv.Error:
+        return {}
+    return aus
+
+
+def ezb_chf(eur_kurse: dict[str, dict[str, float]], waehrung: str) -> dict:
+    """Kurs Waehrung→CHF aus den EUR-Referenzkursen der EZB (Kreuzkurs CHF/EUR ÷ X/EUR) als Reihe nur mit Schlusskursen."""
+    w = waehrung.upper()
+    chf = eur_kurse.get("CHF") or {}
+    r = leer(f"{w}CHF=X")
+    for d in sorted(chf):
+        x = 1.0 if w == "EUR" else (eur_kurse.get(w) or {}).get(d)
+        if x:
+            r["d"].append(d)
+            r["c"].append(chf[d] / x)
+            for k in ("o", "h", "l", "v"):
+                r[k].append(None)
+            r["div"].append(0.0)
+    return r
+
+
+def ezb(waehrungen, seit: str, sitzung=None) -> dict[str, dict[str, float]]:
+    """Holt die EZB-Referenzkurse (frei, ohne Schlüssel) für CHF und die angefragten Währungen."""
+    import requests
+    ws = sorted({w.upper() for w in waehrungen if w and w.upper() not in ("EUR",)} | {"CHF"})
+    try:
+        r = (sitzung or requests).get(EZB_URL.format(w="+".join(ws)), params={"format": "csvdata", "startPeriod": seit},
+                                      headers=KOPF, timeout=30)
+        return aus_ezb(r.text) if r.status_code == 200 else {}
+    except Exception:
+        return {}
 
 
 def gegenpruefen(erst: dict, zweit: dict | None, tage: int = 5) -> dict[str, float]:
