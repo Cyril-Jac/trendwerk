@@ -29,6 +29,9 @@ jobs:
       - run: pip install -r module/risiko/requirements.txt
       - run: python -m pytest module/risiko/tests -q
   rechnen:
+    permissions:
+      contents: read
+      id-token: write
     needs: tests
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
@@ -41,7 +44,9 @@ jobs:
           cache: pip
           cache-dependency-path: module/risiko/requirements.txt
       - run: pip install -r module/risiko/requirements.txt
+      - name: Laufschlüssel fürs Gedächtnis
+        uses: ./.github/actions/laufschluessel
+        with:
+          vorhanden: ${{ secrets.TRENDWERK_KEY }}
       - name: Rechnen und nach Supabase schreiben
-        env:
-          TRENDWERK_KEY: ${{ secrets.TRENDWERK_KEY }}
         run: python -m module.risiko.lauf

@@ -73,3 +73,17 @@ test("Ausgabe wird maskiert, Adressen nur http(s)", () => {
   assert.equal(L.sichereAdresse('https://x.invalid/"><script>'), null);
   assert.equal(L.sichereAdresse("https://beispiel.invalid/a?b=1"), "https://beispiel.invalid/a?b=1");
 });
+test("Registry-Eintrag: Feld «id» statt «name», eigene Ansicht und eigener Reiter", () => {
+  const e = L.eintragPruefen({ id: "thesen", titel: "Thesen", ansicht: "thesen", stil: true, unteransichten: [{ id: "x", titel: "X" }] }, "thesen");
+  assert.equal(e.name, "thesen");
+  assert.equal(e.ansicht, "thesen");
+  assert.deepEqual(L.ansichtenVon(e), ["thesen"]);
+  assert.equal(L.zielVon(e), "thesen");
+  assert.deepEqual(e.unteransichten, []);
+  const r = L.eintragPruefen({ name: "radar-pro", titel: "Radar Pro", tab: { titel: "Radar", nach: "signale" } }, "radar-pro");
+  assert.deepEqual(r.tab, { titel: "Radar", nach: "signale" });
+  assert.equal(L.zielVon(r), "m-radar-pro");
+  assert.equal(L.eintragPruefen({ name: "x1", titel: "X", ansicht: "m-boese" }).ansicht, null);
+  assert.equal(L.eintragPruefen({ name: "x1", titel: "X", tab: { titel: "", nach: "a" } }).tab, null);
+  assert.equal(L.eintragPruefen({ name: "x1", titel: "X", tab: { titel: "T", nach: "<b>" } }).tab.nach, null);
+});

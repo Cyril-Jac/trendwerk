@@ -278,6 +278,8 @@
     render(el) { if (el && el !== Z.el) { Z.el = el; el.addEventListener("click", klick); el.addEventListener("keydown", klick); } zeichnen(el); return laden(); } });
   wurzel.TW_MODULE = wurzel.TW_MODULE || {};
   wurzel.TW_MODULE.thesen = wurzel.TW_THESEN;
+  /* Kachel in der Kommandozentrale des Kerns; die Ansicht «thesen» zeichnet das Modul selbst (ansicht in thesen.registry.json) */
+  if (wurzel.TWM) wurzel.TWM.modul("thesen", { kachel() { return { wert: "", text: teaser(Z.M) }; } });
   const start = () => { if (!(wurzel.TW && wurzel.TW.module && wurzel.TW.module.rahmen)) einhaengen(); };   // ein Rahmen ruft render() selbst
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 })(typeof window !== "undefined" ? window : globalThis);

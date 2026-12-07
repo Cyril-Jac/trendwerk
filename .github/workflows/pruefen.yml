@@ -26,16 +26,22 @@ jobs:
       - name: Abhängigkeiten
         run: |
           for f in module/*/requirements.txt; do [ -f "$f" ] && pip install --quiet -r "$f"; done
+          pip install --quiet pytest
       - name: Sperrliste (nichts Persönliches, keine Schlüssel)
         env:
           SPERRLISTE: ${{ secrets.SPERRLISTE }}
         run: python werkzeug/sperrliste.py
       - name: Python-Tests aller Module
-        run: python -m unittest discover -s module -t . -p "test_*.py"
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          for m in module/*/; do case "$m" in *__pycache__*) continue;; esac; echo "== $m"; python -m pytest "$m" -q -p no:cacheprovider; done
       - name: Tests des Rahmens und der Modul-Oberflächen
+        env:
+          PYTHONUTF8: "1"
         run: |
           shopt -s nullglob
-          node --test app/module/tests/*.test.js
+          node --test app/module/tests/*.test.js app/module/*.test.js module/*/tests/*.test.js
       - name: Skripte der Oberfläche sind gültiges JavaScript
         run: |
           for f in app/module/*.js tw-app.js tw-basis.js sw.js; do node --check "$f"; done

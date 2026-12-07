@@ -1,0 +1,53 @@
+# Laufschlüssel für das Gedächtnis (Edge Function «trendwerk») holen und als TRENDWERK_KEY für die folgenden Schritte ablegen.
+# Weg 1: Ist das Actions-Secret TRENDWERK_KEY gesetzt, wird es verwendet.
+# Weg 2 (ohne gespeichertes Secret): GitHub stellt dem Lauf einen signierten OIDC-Ausweis aus (Audience «trendwerk»).
+#        Die Edge Function prüft Signatur, Repo, Zweig main und Auslöser (Zeitplan oder Start von Hand) und gibt einen
+#        Laufschlüssel für zwei Stunden zurück. Der Job braucht dafür  permissions: id-token: write.
+# Der Schlüssel wird maskiert und nie ausgegeben.
+name: Laufschlüssel
+description: Schlüssel fürs Trendwerk-Gedächtnis aus dem Secret oder per OIDC
+inputs:
+  vorhanden:
+    description: Actions-Secret TRENDWERK_KEY, falls gesetzt
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        VORHANDEN: ${{ inputs.vorhanden }}
+        TW_URL: https://nnfrnhyitpbrbpjnmgfp.supabase.co/functions/v1/trendwerk
+      run: |
+        set -euo pipefail
+        if [ -n "${VORHANDEN}" ]; then
+          echo "::add-mask::${VORHANDEN}"
+          echo "TRENDWERK_KEY=${VORHANDEN}" >> "$GITHUB_ENV"
+          echo "Schlüssel aus dem Actions-Secret"
+          exit 0
+        fi
+        if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+          echo "::error::Kein OIDC-Ausweis verfügbar (im Job fehlt permissions: id-token: write, oder der Lauf kommt aus einem Fork)"
+          exit 1
+        fi
+        ausweis=$(curl -sSf -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=trendwerk" \
+          | python3 -c 'import sys, json; print(json.load(sys.stdin)["value"])')
+        echo "::add-mask::${ausweis}"
+        antwort=$(curl -sS -X POST -H "Authorization: Bearer ${ausweis}" "${TW_URL}/oidc" || true)
+        schluessel=$(printf '%s' "${antwort}" | python3 -c 'import sys, json
+        try:
+            print(json.load(sys.stdin).get("schluessel", ""))
+        except Exception:
+            print("")')
+        if [ -z "${schluessel}" ]; then
+          grund=$(printf '%s' "${antwort}" | python3 -c 'import sys, json
+        try:
+            print(json.load(sys.stdin).get("fehler", "keine Antwort"))
+        except Exception:
+            print("keine Antwort")')
+          echo "::error::Kein Laufschlüssel erhalten: ${grund}"
+          exit 1
+        fi
+        echo "::add-mask::${schluessel}"
+        echo "TRENDWERK_KEY=${schluessel}" >> "$GITHUB_ENV"
+        echo "Laufschlüssel per OIDC geholt (gilt zwei Stunden)"

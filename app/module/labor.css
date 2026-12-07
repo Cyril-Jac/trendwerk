@@ -1,0 +1,11 @@
+/* Trendwerk – Modul «labor»: Rückrechnung, Trefferquote, Coach, Regel-Wächter, Journal. Farben und Schriften aus dem Hauptstil. */
+.lb-svg{display:block;width:100%;height:auto;margin:6px 0 2px}
+.lb-breit{overflow-x:auto}
+.lb-h3{font-size:14px;margin:14px 0 6px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.karte > .lb-h3:first-child{margin-top:0}
+.lb-urteil{font-weight:600;margin:4px 0 6px}
+.lb-abstand{margin-top:8px}
+.lb-teuer{border-color:var(--krit)}
+.lb-legende{display:flex;flex-wrap:wrap;gap:4px 12px;color:var(--leise);margin-bottom:6px}
+.lb-legende span::before{content:"";display:inline-block;width:14px;height:3px;border-radius:2px;background:var(--c);vertical-align:middle;margin-right:5px}
+.lb-legende span.band::before{height:9px;background:var(--leise);opacity:.3}

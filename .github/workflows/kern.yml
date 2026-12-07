@@ -24,6 +24,9 @@ concurrency:
 
 jobs:
   pipeline:
+    permissions:
+      contents: read
+      id-token: write
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -34,9 +37,12 @@ jobs:
           cache: pip
           cache-dependency-path: module/kern/requirements.txt
       - run: pip install --quiet -r module/kern/requirements.txt
+      - name: Laufschlüssel fürs Gedächtnis
+        uses: ./.github/actions/laufschluessel
+        with:
+          vorhanden: ${{ secrets.TRENDWERK_KEY }}
       - name: Pipeline
         env:
-          TRENDWERK_KEY: ${{ secrets.TRENDWERK_KEY }}
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}       # optional: Makrokalender aus FRED
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}      # optional: Kennung für SEC EDGAR
           TEILE: ${{ github.event.inputs.teile || 'auto' }}

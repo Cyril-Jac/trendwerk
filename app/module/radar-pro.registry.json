@@ -1,13 +1,54 @@
 {
- "id": "radar-pro",
+ "name": "radar-pro",
  "titel": "Radar Pro",
  "kurz": "Trend-Landkarte, Rangliste je Trend, Kandidaten mit Szenarien und Aussenrisiken, Depot-Plätze",
- "version": "1.0.0",
- "ui": {"skript": "app/module/radar-pro.js", "stil": "app/module/radar-pro.css", "einstieg": "TWModule[\"radar-pro\"].einhaengen(element)", "anker": "[data-modul=\"radar-pro\"]"},
- "rechnung": {"ordner": "module/radar-pro", "aufruf": "python module/radar-pro/lauf.py", "tests": "python -m pytest module/radar-pro -q && node --test module/radar-pro/tests/ui.test.js"},
+ "version": "1.1.0",
+ "reihenfolge": 10,
+ "stil": true,
+ "tab": {
+  "titel": "Radar",
+  "nach": "signale"
+ },
+ "dateien": [
+  "radar_pro.json"
+ ],
+ "ui": {
+  "skript": "app/module/radar-pro.js",
+  "stil": "app/module/radar-pro.css",
+  "einstieg": "TWModule[\"radar-pro\"].einhaengen(element)",
+  "anker": "[data-modul=\"radar-pro\"]"
+ },
+ "rechnung": {
+  "ordner": "module/radar-pro",
+  "aufruf": "python module/radar-pro/lauf.py",
+  "tests": "python -m pytest module/radar-pro -q && node --test module/radar-pro/tests/ui.test.js"
+ },
  "workflow": ".github/workflows/radar-pro.yml",
- "liest": ["data.json", "trichter.json", "scout.json", "steckbriefe.json", "radar_pro_recherche.json", "tw_doks:ich/einstellungen"],
- "schreibt": ["radar_pro.json"],
- "secrets": ["TRENDWERK_KEY"],
- "einstellungen": {"ort": "tw_doks ich/einstellungen → werte.radar_pro", "schluessel": ["max_plaetze", "min_position_chf", "max_je_trend", "min_netto_pct", "kostenanteil_max", "tausch_puffer_pct", "min_staerke", "zweiter_titel_vorsprung"]}
+ "liest": [
+  "data.json",
+  "trichter.json",
+  "scout.json",
+  "steckbriefe.json",
+  "radar_pro_recherche.json",
+  "tw_doks:ich/einstellungen"
+ ],
+ "schreibt": [
+  "radar_pro.json"
+ ],
+ "secrets": [
+  "TRENDWERK_KEY"
+ ],
+ "einstellungen": {
+  "ort": "tw_doks ich/einstellungen → werte.radar_pro",
+  "schluessel": [
+   "max_plaetze",
+   "min_position_chf",
+   "max_je_trend",
+   "min_netto_pct",
+   "kostenanteil_max",
+   "tausch_puffer_pct",
+   "min_staerke",
+   "zweiter_titel_vorsprung"
+  ]
+ }
 }

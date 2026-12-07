@@ -170,5 +170,22 @@
     const start = () => { const el = wurzel.document.querySelector('[data-modul="radar-pro"]'); if (el) einhaengen(el); };
     if (wurzel.document.readyState === "loading") wurzel.document.addEventListener("DOMContentLoaded", start); else start();
     wurzel.document.dispatchEvent(new CustomEvent("tw-modul", { detail: { id: "radar-pro" } }));
+    /* Anmeldung beim Modul-Rahmen des Kerns: eigener Reiter «Radar» (siehe radar-pro.registry.json) */
+    if (wurzel.TWM) wurzel.TWM.modul("radar-pro", {
+      async render(el) {
+        if (!el.querySelector(".rp-ziel")) {
+          el.innerHTML = `<h2>Radar</h2><div class="twm-kopflinks"><button class="chip" data-geh="radar">Kursfilter und Themen ›</button>
+            <button class="chip" data-geh="trichter">Trichter ›</button><button class="chip" data-geh="thesen">Thesen ›</button><button class="chip" data-geh="entdecker">Entdecker ›</button></div>
+            <div class="rp-ziel"></div>`;
+        }
+        await einhaengen(el.querySelector(".rp-ziel"));
+      },
+      kachel(k) {
+        const d = k.dateien[DATEI];
+        if (!d || !d.trends) return { wert: "", text: "Noch kein Lauf" };
+        const n = (d.kandidaten || []).length;
+        return { wert: n ? `${n} ${n === 1 ? "Kandidat" : "Kandidaten"}` : "kein Kandidat", text: d.kurz || "Trend-Landkarte und Rangliste", ton: n ? "gut" : "" };
+      },
+    });
   }
 })(typeof window !== "undefined" ? window : null);

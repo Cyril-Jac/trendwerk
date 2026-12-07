@@ -1,5 +1,10 @@
 {
-  "hinweis": "Liste der Module. Jedes Modul bringt seine eigene Datei app/module/<name>.registry.json mit; fehlt sie, wird das Modul übersprungen. Diese Datei ändert nur der Kern (siehe CONTRIBUTING-module.md).",
-  "version": 1,
-  "module": ["thesen", "radar-pro", "risiko", "labor"]
+ "hinweis": "Liste der Module. Jedes Modul bringt seine eigene Datei app/module/<name>.registry.json mit; fehlt sie, wird das Modul übersprungen. Diese Datei ändert nur der Kern (siehe CONTRIBUTING-module.md).",
+ "version": 2,
+ "module": [
+  "radar-pro",
+  "thesen",
+  "labor",
+  "risiko"
+ ]
 }

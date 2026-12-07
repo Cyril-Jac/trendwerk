@@ -7,7 +7,7 @@
    Diese Datei enthält keine Daten. Alles Angezeigte kommt nach dem Login aus Supabase (tw_dateien) und wird vor der Ausgabe maskiert. */
 (function (wurzel) {
   "use strict";
-  const VERSION = "1.1.0";
+  const VERSION = "1.2.0";
 
   /* ================================================================ reine Logik (auch in Node getestet) */
   const NAME = /^[a-z][a-z0-9-]{1,30}$/;
@@ -18,8 +18,10 @@
 
   /* Registry-Eintrag prüfen und auf bekannte Felder kürzen. Rückgabe: Eintrag oder null. */
   function eintragPruefen(e, erwartet) {
-    if (!e || typeof e !== "object" || !NAME.test(String(e.name || ""))) return null;
-    if (erwartet && e.name !== erwartet) return null;
+    if (!e || typeof e !== "object") return null;
+    const name = String(e.name || e.id || "");   // ältere Einträge nennen das Feld «id»
+    if (!NAME.test(name)) return null;
+    if (erwartet && name !== erwartet) return null;
     const text = (v, n) => (typeof v === "string" && v.trim() ? v.trim().slice(0, n) : "");
     const titel = text(e.titel, 40);
     if (!titel) return null;
@@ -27,15 +29,21 @@
     const unter = (Array.isArray(e.unteransichten) ? e.unteransichten : [])
       .filter((u) => u && NAME.test(String(u.id || "")) && text(u.titel, 40)).slice(0, 8)
       .map((u) => ({ id: u.id, titel: text(u.titel, 40), kurz: text(u.kurz, 140) }));
+    /* ansicht: das Modul zeichnet eine eigene Ansicht (z. B. «thesen») und hängt sich selbst ein; der Rahmen verlinkt nur dorthin.
+       tab: eigener Reiter in der unteren Leiste, {titel, nach} (nach = Reiter, hinter dem er steht). */
+    const ansicht = typeof e.ansicht === "string" && NAME.test(e.ansicht) && !e.ansicht.startsWith("m-") ? e.ansicht : null;
+    const tab = e.tab && typeof e.tab === "object" && text(e.tab.titel, 12)
+      ? { titel: text(e.tab.titel, 12), nach: NAME.test(String(e.tab.nach || "")) ? e.tab.nach : null } : null;
     return {
-      name: e.name, titel, kurz: text(e.kurz, 140), version: text(e.version, 20) || "0",
+      name, titel, kurz: text(e.kurz, 140), version: text(e.version, 20) || "0",
       reihenfolge: Number.isFinite(e.reihenfolge) ? e.reihenfolge : 100,
-      skript: e.skript === false ? null : e.name + ".js", stil: e.stil === true || e.stil === e.name + ".css" ? e.name + ".css" : null,
-      dateien, alarme: typeof e.alarme === "string" && DATEI.test(e.alarme) ? e.alarme : null, unteransichten: unter,
-      fest: false,
+      skript: e.skript === false ? null : name + ".js", stil: e.stil === true || e.stil === name + ".css" ? name + ".css" : null,
+      dateien, alarme: typeof e.alarme === "string" && DATEI.test(e.alarme) ? e.alarme : null, unteransichten: ansicht ? [] : unter,
+      ansicht, tab, fest: false,
     };
   }
-  function ansichtenVon(e) { return ["m-" + e.name].concat(e.unteransichten.map((u) => "m-" + e.name + "-" + u.id)); }
+  function ansichtenVon(e) { return e.ansicht ? [e.ansicht] : ["m-" + e.name].concat(e.unteransichten.map((u) => "m-" + e.name + "-" + u.id)); }
+  function zielVon(e) { return e.ansicht || "m-" + e.name; }
 
   function alarmGueltig(a) {
     return !!a && typeof a === "object" && typeof a.id === "string" && ALARM_ID.test(a.id) && STUFEN.includes(a.stufe)
@@ -100,7 +108,7 @@
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(datum || "")); if (!m) return null;
     return Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(heute.getFullYear(), heute.getMonth(), heute.getDate())) / 864e5);
   }
-  const LOGIK = { VERSION, NAME, DATEI, esc, eintragPruefen, ansichtenVon, alarmGueltig, alarmeSammeln, zustandLeer, zustandLesen, zustandKuerzen,
+  const LOGIK = { VERSION, NAME, DATEI, esc, eintragPruefen, ansichtenVon, zielVon, alarmGueltig, alarmeSammeln, zustandLeer, zustandLesen, zustandKuerzen,
     offen, ungelesen, zaehlen, fmt, sichereAdresse, tageBis };
   if (typeof module !== "undefined" && module.exports) { module.exports = LOGIK; return; }
 
@@ -115,7 +123,7 @@
     alarme: "kern_inbox.json",
     unteransichten: [{ id: "maerkte", titel: "Märkte und Makro", kurz: "Indizes, Währungen, Zinsen, Prognosemärkte, Insider" }, { id: "news", titel: "Schlagzeilen", kurz: "Nachrichten zu Depot und Watchlist" }],
   };
-  const Z = { eintraege: [KERN], impl: new Map(), fehlt: new Set(), dateien: new Map(), alarme: [], zustand: zustandLeer(), zustandGeladen: false,
+  const Z = { eintraege: [KERN], impl: new Map(), fehlt: new Set(), geladen: new Set(), dateien: new Map(), alarme: [], zustand: zustandLeer(), zustandGeladen: false,
     inboxFilter: "offen", newsFilter: "alle", bereit: false };
 
   /* ---------- Daten: Laufdateien aus tw_dateien (nur mit Login lesbar) ---------- */
@@ -167,10 +175,11 @@
       if (e.stil) { const l = doc.createElement("link"); l.rel = "stylesheet"; l.href = BASIS + e.stil + "?v=" + encodeURIComponent(e.version); doc.head.appendChild(l); }
       if (!e.skript) return fertig();
       const s = doc.createElement("script"); s.src = BASIS + e.skript + "?v=" + encodeURIComponent(e.version);
-      s.onload = fertig; s.onerror = () => { Z.fehlt.add(e.name); fertig(); };
+      s.onload = () => { Z.geladen.add(e.name); fertig(); }; s.onerror = () => { Z.fehlt.add(e.name); fertig(); };
       doc.body.appendChild(s);
     })));
-    for (const e of liste) if (e.skript && !Z.impl.has(e.name)) Z.fehlt.add(e.name);
+    // Module mit eigener Ansicht melden sich nicht beim Rahmen an: geladen genügt
+    for (const e of liste) if (e.skript && !Z.impl.has(e.name) && !(e.ansicht && Z.geladen.has(e.name))) Z.fehlt.add(e.name);
   }
 
   /* ---------- Ansichten anlegen und in die Navigation des Hauptskripts einhängen ---------- */
@@ -180,18 +189,23 @@
     if (!el) { el = doc.createElement("section"); el.id = "v-" + id; el.hidden = true; $(".app").appendChild(el); }
     return el;
   }
+  function reiterAnlegen(leiste, v, html, nach) {
+    if (!leiste || $(`.tab[data-v="${v}"]`, leiste)) return;
+    const t = doc.createElement("button");
+    t.className = "tab twm-tab"; t.setAttribute("role", "tab"); t.dataset.v = v;
+    t.innerHTML = html;
+    t.addEventListener("click", () => geheZu(v));
+    const davor = nach && $(`.tab[data-v="${nach}"]`, leiste);
+    leiste.insertBefore(t, davor ? davor.nextSibling : $('.tab[data-v="mehr"]', leiste));
+    if (!TABS.includes(v)) TABS.push(v);
+  }
   function navigationBauen() {
     ["zentrale", "inbox"].forEach(ansichtAnlegen);
     for (const e of Z.eintraege) ansichtenVon(e).slice(e.fest ? 1 : 0).forEach(ansichtAnlegen);
-    if (!TABS.includes("zentrale")) TABS.push("zentrale");
     const leiste = $('nav [role="tablist"]');
-    if (leiste && !$('.tab[data-v="zentrale"]')) {
-      const t = doc.createElement("button");
-      t.className = "tab twm-tab"; t.setAttribute("role", "tab"); t.dataset.v = "zentrale";
-      t.innerHTML = 'Zentrale<span class="twm-zahl" id="twm-zahl" hidden></span>';
-      t.addEventListener("click", () => geheZu("zentrale"));
-      leiste.insertBefore(t, $('.tab[data-v="mehr"]', leiste));
-    }
+    for (const e of Z.eintraege) if (e.tab && !Z.fehlt.has(e.name)) reiterAnlegen(leiste, zielVon(e), esc(e.tab.titel), e.tab.nach);
+    reiterAnlegen(leiste, "zentrale", 'Zentrale<span class="twm-zahl" id="twm-zahl" hidden></span>', null);
+    if (leiste) { const n = leiste.querySelectorAll(".tab").length; leiste.style.gridTemplateColumns = `repeat(${n},minmax(0,1fr))`; leiste.classList.toggle("twm-eng", n >= 7); }
     const vorher = renderMehr;
     renderMehr = function () {
       vorher();
@@ -201,7 +215,8 @@
       const karten = [k("zentrale", "Kommandozentrale", "Alarme, Märkte, Module und Datenquellen auf einen Blick"),
         k("inbox", "Inbox", z.gesamt ? `${z.gesamt} ungelesen` : "Regel-Alarme aller Module, nur hier in der App")];
       for (const e of Z.eintraege) {
-        if (!e.fest) karten.push(k("m-" + e.name, e.titel, Z.fehlt.has(e.name) ? "Modul konnte nicht geladen werden" : e.kurz));
+        if (e.ansicht && el.querySelector(`[data-geh="${e.ansicht}"]`)) continue;   // das Modul hat seine Karte schon selbst gesetzt
+        if (!e.fest) karten.push(k(zielVon(e), e.titel, Z.fehlt.has(e.name) ? "Modul konnte nicht geladen werden" : e.kurz));
         for (const u of e.unteransichten) karten.push(k("m-" + e.name + "-" + u.id, u.titel, u.kurz));
       }
       const block = doc.createElement("div");
@@ -296,7 +311,7 @@
     const schlag = ((news && news.schlagzeilen) || []).filter((n) => !n.sym || istPos(n.sym)).slice(0, 6);
     const module = Z.eintraege.filter((e) => !e.fest);
     el.innerHTML = `<div class="kopfzeile"><h2>Kommandozentrale</h2><button class="chip" id="twm-neu-laden">Aktualisieren</button></div>
-      <p class="leise klein">${status ? `Pipeline zuletzt ${esc(fmt.alter(status.stand))}${gestoert.length ? `, ${gestoert.length} ${gestoert.length === 1 ? "Quelle" : "Quellen"} gestört` : ", alle Quellen in Ordnung"}.` : "Die Pipeline hat noch nichts geliefert. Sie läuft in GitHub Actions, sobald das Secret gesetzt und der Zweig zusammengeführt ist."}</p>
+      <p class="leise klein">${status ? `Pipeline zuletzt ${esc(fmt.alter(status.stand))}${gestoert.length ? `, ${gestoert.length} ${gestoert.length === 1 ? "Quelle" : "Quellen"} gestört` : ", alle Quellen in Ordnung"}.` : "Die Pipeline hat noch nichts geliefert. Der erste Lauf in GitHub Actions füllt diese Ansicht."}</p>
 
       <h2>Alarme</h2>
       <div class="karte">${neu.length ? neu.map((a) => alarmZeile(a, false)).join("") : `<span class="leise">Keine ungelesenen Alarme.</span>`}
@@ -306,7 +321,7 @@
         <div class="knopfzeile" style="margin:8px 0 0"><button class="knopf zweit" data-geh="m-kern-maerkte">Märkte und Makro</button></div>` : ""}
 
       <h2>Module</h2>
-      ${module.length ? `<div class="stapel">${module.map((e) => { const k = kachelVon(e, d); return `<button class="karte menue" data-geh="m-${esc(e.name)}">
+      ${module.length ? `<div class="stapel">${module.map((e) => { const k = kachelVon(e, d); return `<button class="karte menue" data-geh="${esc(zielVon(e))}">
           <h3>${esc(e.titel)} ${k.wert ? `<span class="pill ${k.ton || "neutral"}">${esc(k.wert)}</span>` : ""} <span style="color:var(--akzent)">›</span></h3>
           <span class="leise klein">${esc(k.text)}</span></button>`; }).join("")}</div>`
         : leer("Noch keine Module eingebaut. Sie erscheinen hier, sobald ihre Zweige zusammengeführt sind.")}
@@ -403,7 +418,7 @@
     if (h === "inbox") return alarmeLaden().then(renderInbox);
     if (h === "m-kern-maerkte") return renderMaerkte();
     if (h === "m-kern-news") return renderNews();
-    const e = Z.eintraege.find((x) => !x.fest && ansichtenVon(x).includes(h));
+    const e = Z.eintraege.find((x) => !x.fest && !x.ansicht && ansichtenVon(x).includes(h));   // eigene Ansichten zeichnet das Modul selbst
     if (e) return renderModul(e, h);
     return null;
   }

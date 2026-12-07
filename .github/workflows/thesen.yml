@@ -32,6 +32,9 @@ jobs:
       - run: python -m pytest module/thesen -q
       - run: node --test app/module/thesen.test.js
   pruefen:
+    permissions:
+      contents: read
+      id-token: write
     if: github.event_name != 'pull_request'
     needs: tests
     runs-on: ubuntu-latest
@@ -41,7 +44,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Laufschlüssel fürs Gedächtnis
+        uses: ./.github/actions/laufschluessel
+        with:
+          vorhanden: ${{ secrets.TRENDWERK_KEY }}
       - name: Thesen prüfen
-        env:
-          TRENDWERK_KEY: ${{ secrets.TRENDWERK_KEY }}
         run: python -m module.thesen.lauf pruefen ${{ inputs.trocken && '--trocken' || '' }}
