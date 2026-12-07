@@ -27,6 +27,7 @@ TRANCHEN = HALTEN // SCHRITT
 ANLAUF = 253          # Handelstage Geschichte, die ein Titel für die Kennzahlen braucht
 KOSTEN_SEITE = 0.005  # Kommission, Währungswechsel und Stempel je Kauf oder Verkauf (Annahme, Saxo Classic)
 TER_WELT = 0.002      # laufende Kosten des Welt-ETF pro Jahr
+KNAPP = 0.03          # unter drei Punkten Vorsprung über die ganze Zeit gilt: kein nennenswerter Vorsprung
 
 
 # ---------------------------------------------------------------- Raster
@@ -148,17 +149,18 @@ def urteil(strategie, welt, koerbe, zufall_median, anteil, n_stichtage):
     vor = strategie - welt
     if n_stichtage < 12:
         return 'offen', f'Zu wenig Geschichte für ein Urteil: erst {n_stichtage} Stichtage, nötig sind mindestens 12.'
-    if vor <= 0:
-        zusatz = (' Die Auswahl selbst war nicht das Problem, sie schlägt ' + pct(anteil) + ' der Zufallsdepots; die Körbe liefen schwächer als der Markt.'
-                  if anteil >= 0.75 and koerbe < welt else '')
-        return 'kein_vorsprung', f'Kein Vorsprung: Die Regel liegt nach Kosten {p(vor)} Punkte hinter dem Weltindex.' + zusatz
+    if vor <= KNAPP:
+        lage = f'{p(vor)} Prozentpunkte hinter dem Weltindex' if vor <= 0 else f'nur {p(vor)} Prozentpunkte vor dem Weltindex'
+        zusatz = (f' Die Auswahl selbst schlägt zwar {pct(anteil)} der Zufallsdepots aus denselben Körben, aber Körbe und Zeitpunkt brachten nichts.'
+                  if anteil >= 0.75 else '')
+        return 'kein_vorsprung', f'Kein nennenswerter Vorsprung: Die Regel liegt nach Kosten {lage}.' + zusatz
     if anteil >= 0.90:
-        return 'auswahl', (f'Der Vorsprung von {p(vor)} Punkten auf den Weltindex kommt von der Auswahl: '
+        return 'auswahl', (f'Der Vorsprung von {p(vor)} Prozentpunkten auf den Weltindex kommt von der Auswahl: '
                            f'Die Regel schlägt {pct(anteil)} der Zufallsdepots aus denselben Körben.')
     if anteil <= 0.60:
-        return 'koerbe', (f'Der Vorsprung von {p(vor)} Punkten auf den Weltindex kommt von den Körben, nicht von der Auswahl: '
+        return 'koerbe', (f'Der Vorsprung von {p(vor)} Prozentpunkten auf den Weltindex kommt von den Körben, nicht von der Auswahl: '
                           f'{pct(1 - anteil)} der Zufallsdepots aus denselben Körben waren gleich gut oder besser.')
-    return 'unklar', (f'Der Vorsprung von {p(vor)} Punkten auf den Weltindex kommt vor allem von den Körben; die Auswahl hilft, ist aber nicht gesichert '
+    return 'unklar', (f'Der Vorsprung von {p(vor)} Prozentpunkten auf den Weltindex kommt vor allem von den Körben; die Auswahl hilft, ist aber nicht gesichert '
                       f'(schlägt {pct(anteil)} der Zufallsdepots, verlangt sind 90 %).')
 
 

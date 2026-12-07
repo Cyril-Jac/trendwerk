@@ -1,0 +1,60 @@
+# Trendwerk-Labor: Rückrechnung, Signal-Wertung, Coach, Regel-Wächter, Journal.
+# Holt Kurse (Yahoo, nur lesen), liest Signale, Trades und Depot zur Laufzeit aus Supabase (Edge Function «trendwerk»)
+# und schreibt labor.json sowie Meldungen und Abgleiche dorthin zurück. Im Repo und im Protokoll stehen keine persönlichen Daten.
+name: Labor
+
+on:
+  schedule:
+    - cron: "23 20 * * 1-5"   # werktags nach dem Tageslauf (21:23 Winterzeit, 22:23 Sommerzeit)
+  workflow_dispatch:
+    inputs:
+      trocken:
+        description: "Nur rechnen, nichts schreiben"
+        type: boolean
+        default: false
+  pull_request:
+    paths: ["module/labor/**", ".github/workflows/labor.yml"]
+  push:
+    branches: [main]
+    paths: ["module/labor/**", ".github/workflows/labor.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: labor-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: module/labor/requirements.txt
+      - run: pip install -r module/labor/requirements.txt pytest
+      - run: python -m pytest module/labor/tests -q
+      - name: Demo-Lauf ohne Netz
+        run: python -m module.labor.lauf --demo --laeufe 50
+
+  lauf:
+    needs: tests
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: module/labor/requirements.txt
+      - run: pip install -r module/labor/requirements.txt
+      - name: Rechnen und ins Gedächtnis schreiben
+        env:
+          TRENDWERK_KEY: ${{ secrets.TRENDWERK_KEY }}
+        run: python -m module.labor.lauf ${{ inputs.trocken && '--trocken' || '' }}

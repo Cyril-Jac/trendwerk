@@ -133,7 +133,7 @@ def test_rueckrechnung_zu_wenig_daten():
 
 @pytest.mark.parametrize('s,w,k,a,n,art', [
     (1.5, 1.2, 1.4, 0.95, 40, 'auswahl'), (1.5, 1.2, 1.4, 0.40, 40, 'koerbe'), (1.5, 1.2, 1.4, 0.75, 40, 'unklar'),
-    (1.1, 1.2, 1.0, 0.95, 40, 'kein_vorsprung'), (1.5, 1.2, 1.4, 0.95, 8, 'offen')])
+    (1.1, 1.2, 1.0, 0.95, 40, 'kein_vorsprung'), (1.21, 1.2, 1.0, 0.99, 40, 'kein_vorsprung'), (1.5, 1.2, 1.4, 0.95, 8, 'offen')])
 def test_urteil(s, w, k, a, n, art):
     got, satz = bt.urteil(s, w, k, 1.3, a, n)
     assert got == art
