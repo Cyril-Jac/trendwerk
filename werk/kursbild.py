@@ -100,7 +100,21 @@ def holen(rolle: str, symbole: list[str], ordner, tage: int = 400) -> dict:
         (ordner / "kurse" / f"{s}.json").write_text(json.dumps({"bild": b, "zeilen": (v.get("zeilen") or [])[-400:]}, ensure_ascii=False),
                                                     encoding="utf-8")
         bilder[s] = b
+        if v.get("unbekannt"):
+            print(f"Achtung: keine Kurse für {s}. {v.get('hinweis') or ''}", flush=True)
         print(text(b))
     texte = [text(json.loads(p.read_text(encoding="utf-8"))["bild"]) for p in sorted((ordner / "kurse").glob("*.json"))]
     (ordner / "kurse.md").write_text("# Kursbilder (aus dem Archiv gerechnet)\n\n" + "\n".join(texte), encoding="utf-8")
     return bilder
+
+
+def suchen(rolle: str, begriff: str) -> list[dict]:
+    """Gültige Yahoo-Symbole zu einem Firmen- oder Fondsnamen (Symbole ändern sich, z. B. nach Umbenennungen)."""
+    from . import netz
+    r = netz.get(rolle, "suche", q=begriff)
+    treffer = r.get("treffer") or []
+    for t in treffer:
+        print(f"{t.get('symbol'):<14} {str(t.get('art') or ''):<10} {str(t.get('boerse') or ''):<12} {t.get('name') or ''}")
+    if not treffer:
+        print(r.get("hinweis") or "keine Treffer")
+    return treffer

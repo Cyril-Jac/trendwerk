@@ -9,6 +9,7 @@
 // POST /zeitung/oidc                           OIDC-Ausweis (Audience «zeitung», Cyril-Jac/trendwerk, main) → Laufschlüssel 2 h
 // GET  /zeitung/redaktion/lage                 alles, was die Redaktion für eine Ausgabe braucht
 // GET  /zeitung/redaktion/kurse?symbole=A,B    Kurse aus dem Archiv, fehlende oder alte frisch von Yahoo (höchstens 12 Symbole)
+// GET  /zeitung/{redaktion|auskunft}/suche?q=  gültige Yahoo-Symbole zu einem Namen (Symbole ändern sich)
 // POST /zeitung/redaktion/veroeffentlichen     Entwurf → Ausgabe mit Calls, Fakten, Haltungen (Zeitstempel vom Server)
 // POST /zeitung/redaktion/statut-vorschlag     neue Statut-Fassung vorschlagen (in Kraft erst mit Cyrils Ja in der App)
 // POST /zeitung/{redaktion|auskunft|werk}/lauf Laufprotokoll
@@ -186,6 +187,20 @@ async function yahoo(symbol: string, tage = 800) {
   }
   return null;
 }
+const SUCHE_ARTEN = new Set(["EQUITY", "ETF", "INDEX", "MUTUALFUND", "FUTURE", "CURRENCY"]);
+async function suche(qtext: string) {
+  pruef(qtext.length >= 2 && qtext.length <= 80, "Suchbegriff 2 bis 80 Zeichen");
+  const r = await fetch(`https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(qtext)}&quotesCount=10&newsCount=0`,
+    { headers: KOPF });
+  if (!r.ok) return { treffer: [], hinweis: `Yahoo-Suche antwortet mit ${r.status}` };
+  const j = await r.json();
+  const treffer = ((j?.quotes || []) as Record<string, unknown>[])
+    .filter((x) => SUCHE_ARTEN.has(String(x.quoteType || "")))
+    .slice(0, 8)
+    .map((x) => ({ symbol: x.symbol, name: x.longname || x.shortname || null, boerse: x.exchDisp || x.exchange || null, art: x.quoteType }));
+  return { treffer };
+}
+
 async function kurseHolen(liste: string[], tage = 400) {
   const seit = new Date(Date.now() - tage * 86400_000).toISOString().slice(0, 10);
   const aus: Record<string, unknown> = {};
@@ -214,8 +229,10 @@ async function kurseHolen(liste: string[], tage = 400) {
         }
       }
     }
+    const unbekannt = !zeilen.length;
     aus[s] = { symbol: s, name: meta.name ?? null, waehrung: meta.waehrung ?? (zeilen[0]?.waehrung ?? null), boerse: meta.boerse ?? null,
       art: meta.art ?? null, handelbar: meta.handelbar ?? null, umsatz_chf: meta.umsatz_chf ?? null, frisch_geholt: frisch,
+      ...(unbekannt ? { unbekannt: true, hinweis: "Weder Archiv noch Yahoo kennen dieses Symbol. Symbole ändern sich: mit «suche <Firmenname>» das gültige finden." } : {}),
       zeilen: zeilen.map((z) => ({ d: z.datum, o: z.eroeffnung, h: z.hoch, l: z.tief, c: z.schluss, div: z.dividende, v: z.volumen,
         abw: z.zweitquelle_abw ?? null })) };
   }
@@ -541,6 +558,7 @@ Deno.serve(async (req) => {
     if (r === "redaktion") {
       if (pfad === "lage" && G) return json(await lage());
       if (pfad === "kurse" && G) return json(await kurseHolen(symbole(url, 12), Number(url.searchParams.get("tage") || 400)));
+      if (pfad === "suche" && G) return json(await suche(String(url.searchParams.get("q") || "").trim()));
       if (pfad === "veroeffentlichen" && P) return json(await veroeffentlichen(body));
       if (pfad === "statut-vorschlag" && P) {
         pruef(/^\d+\.\d+$/.test(String(body.version)) && txt(body.text, 100000) && txt(body.begruendung, 8000), "version, text, begruendung");
@@ -554,6 +572,7 @@ Deno.serve(async (req) => {
       if (pfad === "offen" && G) return json(await auskunftOffen());
       if (pfad === "kontext" && G) return json(await auskunftKontext(url.searchParams.get("art") || "allgemein", url.searchParams.get("id") || ""));
       if (pfad === "kurse" && G) return json(await kurseHolen(symbole(url, 12), Number(url.searchParams.get("tage") || 400)));
+      if (pfad === "suche" && G) return json(await suche(String(url.searchParams.get("q") || "").trim()));
       if (pfad === "antwort" && P) {
         pruef(txt(body.antwort, 20000), "antwort fehlt");
         const { data, error } = await SB.from("zt_fragen").update({ status: "beantwortet", antwort: body.antwort, quellen: body.quellen ?? [],

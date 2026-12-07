@@ -1,7 +1,8 @@
 """Werkzeug der Redaktion (Befehlszeile). Läuft in der KI-Sitzung der Redaktion; kennt nur die Rolle «redaktion».
 
     TW_RK=<Schlüssel> python3 -m werk.redaktion start --art ausgabe      Lage holen, Arbeitsordner anlegen, Lauf melden
-    TW_RK=<Schlüssel> python3 -m werk.redaktion kurse SYMBOL1 SYMBOL2 …   Kursbilder holen (Archiv, sonst Yahoo)
+    TW_RK=<Schlüssel> python3 -m werk.redaktion kurse SYMBOL1 SYMBOL2 …   Kursbilder holen
+    TW_RK=<Schlüssel> python3 -m werk.redaktion suche Firmenname        gültiges Yahoo-Symbol finden (Archiv, sonst Yahoo)
                       python3 -m werk.redaktion pruefen [--endgueltig]   Entwurf prüfen (ohne Schlüssel)
                       python3 -m werk.redaktion tokens autor claude-opus-5-5 123456
     TW_RK=<Schlüssel> python3 -m werk.redaktion einreichen               prüfen und veröffentlichen
@@ -201,6 +202,11 @@ def befehl_kurse(a):
     return 0
 
 
+def befehl_suche(a):
+    kursbild.suchen("redaktion", " ".join(a.begriff))
+    return 0
+
+
 def kurse_laden() -> dict:
     aus = {}
     for p in (ORDNER / "kurse").glob("*.json") if (ORDNER / "kurse").exists() else []:
@@ -289,6 +295,8 @@ def main(argv=None):
     k = sub.add_parser("kurse")
     k.add_argument("symbole", nargs="+")
     k.add_argument("--tage", type=int, default=400)
+    su = sub.add_parser("suche")
+    su.add_argument("begriff", nargs="+")
     pr = sub.add_parser("pruefen")
     pr.add_argument("--endgueltig", action="store_true")
     t = sub.add_parser("tokens")
@@ -305,7 +313,7 @@ def main(argv=None):
     sv.add_argument("--version", required=True)
     sv.add_argument("--begruendung", required=True)
     a = p.parse_args(argv)
-    f = {"start": befehl_start, "kurse": befehl_kurse, "pruefen": befehl_pruefen, "tokens": befehl_tokens, "einreichen": befehl_einreichen,
+    f = {"start": befehl_start, "kurse": befehl_kurse, "suche": befehl_suche, "pruefen": befehl_pruefen, "tokens": befehl_tokens, "einreichen": befehl_einreichen,
          "ende": befehl_ende, "anlass": befehl_anlass, "statut-vorschlag": befehl_statut}[a.befehl]
     try:
         return f(a)

@@ -4,6 +4,7 @@ Die Auskunft beantwortet Cyrils Fragen zur Zeitung und erstellt Anfrage-Analysen
     TW_AK=<Schlüssel> python3 -m werk.auskunft offen                 offene Fragen und Anfragen (Exit 3: nichts zu tun)
     TW_AK=<Schlüssel> python3 -m werk.auskunft kontext call C-0003   Ausgabe/Call samt Fakten als Kontext
     TW_AK=<Schlüssel> python3 -m werk.auskunft kurse SYMBOL          Kursbild (wie bei der Redaktion)
+    TW_AK=<Schlüssel> python3 -m werk.auskunft suche Firmenname      gültiges Yahoo-Symbol finden
     TW_AK=<Schlüssel> python3 -m werk.auskunft antwort <id> antwort.json      {antwort, quellen:[{titel,url,datum}]}
     TW_AK=<Schlüssel> python3 -m werk.auskunft anfrage <id> anfrage.json      {ergebnis:{…}, prognose:{…}}
     TW_AK=<Schlüssel> python3 -m werk.auskunft fehler frage|anfrage <id> "Grund"
@@ -79,6 +80,11 @@ def befehl_kurse(a):
     return 0
 
 
+def befehl_suche(a):
+    kursbild.suchen("auskunft", " ".join(a.begriff))
+    return 0
+
+
 def befehl_antwort(a):
     d = json.loads(Path(a.datei).read_text(encoding="utf-8"))
     if not str(d.get("antwort") or "").strip():
@@ -120,6 +126,8 @@ def main(argv=None):
     ku = sub.add_parser("kurse")
     ku.add_argument("symbole", nargs="+")
     ku.add_argument("--tage", type=int, default=400)
+    su = sub.add_parser("suche")
+    su.add_argument("begriff", nargs="+")
     an = sub.add_parser("antwort")
     an.add_argument("id")
     an.add_argument("datei")
@@ -134,7 +142,7 @@ def main(argv=None):
     la.add_argument("status", choices=["ok", "teilweise", "fehler", "nichts"])
     la.add_argument("text")
     a = p.parse_args(argv)
-    f = {"offen": befehl_offen, "kontext": befehl_kontext, "kurse": befehl_kurse, "antwort": befehl_antwort, "anfrage": befehl_anfrage,
+    f = {"offen": befehl_offen, "kontext": befehl_kontext, "kurse": befehl_kurse, "suche": befehl_suche, "antwort": befehl_antwort, "anfrage": befehl_anfrage,
          "fehler": befehl_fehler, "lauf": befehl_lauf}[a.befehl]
     try:
         return f(a)

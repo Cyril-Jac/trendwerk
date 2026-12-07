@@ -147,7 +147,7 @@ export function OrderBlatt({ v, zu }: { v: Ordervorschlag; zu: () => void }) {
       <p class="meta" style="margin-top:0">Rechnet mit dem Saxo-Kostenmodell ({m.version}). Die Order gibst du selbst bei Saxo ein.</p>
       <div style="display:grid;gap:12px">
         {!v.symbol && (
-          <label class="feld">Symbol (Yahoo, z. B. ROG.SW)
+          <label class="feld">Symbol (Yahoo, z. B. NESN.SW)
             <span style="display:flex;gap:8px"><input value={symbol} onInput={(e) => setSymbol((e.target as HTMLInputElement).value.trim().toUpperCase())} style="flex:1" />
               <button class="knopf leise" onClick={() => holen(symbol)} disabled={!symbol || laedt}>Kurs holen</button></span>
           </label>
@@ -201,7 +201,7 @@ function Anfragen() {
   const stellen = async (e: Event) => {
     e.preventDefault();
     const s = symbol.trim().toUpperCase();
-    if (!/^[A-Z0-9^=.\-]{1,24}$/.test(s)) { setFehler("Bitte ein Yahoo-Symbol, z. B. ROG.SW, SAP.DE oder MSFT."); return; }
+    if (!/^[A-Z0-9^=.\-]{1,24}$/.test(s)) { setFehler("Bitte ein Yahoo-Symbol, z. B. NESN.SW, SAP.DE oder MSFT."); return; }
     try {
       const a = await anfrageStellen(s, null);
       setzeDaten((d) => ({ ...d, anfragen: [a, ...d.anfragen] }));

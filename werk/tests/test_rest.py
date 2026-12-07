@@ -128,3 +128,14 @@ def test_ezb_xml():
            '<Cube currency="USD" rate="1.0865"/><Cube currency="CHF" rate="0.9300"/></Cube></Cube></gesmes:Envelope>')
     assert aus_ezb_xml(xml) == {"USD": {"2026-12-07": 1.0865}, "CHF": {"2026-12-07": 0.93}}
     assert aus_ezb_xml("kein xml") == {}
+
+
+def test_symbolsuche_und_unbekanntes_symbol(monkeypatch, tmp_path, capsys):
+    from werk import kursbild, netz
+    antworten = {"suche": {"treffer": [{"symbol": "NEU.SW", "name": "Beispiel AG PS", "boerse": "Swiss", "art": "EQUITY"}]},
+                 "kurse": {"ALT.SW": {"symbol": "ALT.SW", "zeilen": [], "unbekannt": True, "hinweis": "Symbol prüfen."}}}
+    monkeypatch.setattr(netz, "get", lambda rolle, pfad, **p: antworten[pfad])
+    assert kursbild.suchen("redaktion", "Beispiel")[0]["symbol"] == "NEU.SW"
+    kursbild.holen("redaktion", ["ALT.SW"], tmp_path)
+    aus = capsys.readouterr().out
+    assert "NEU.SW" in aus and "keine Kurse für ALT.SW" in aus

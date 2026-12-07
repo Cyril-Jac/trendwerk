@@ -33,6 +33,10 @@ Hole danach die Kurse für alle Kandidaten, ihre Themen-ETFs und alle offenen Ca
 ```bash
 TW_RK=<Wert> python3 -m werk.redaktion kurse SYMBOL1 SYMBOL2 …
 ```
+Meldet der Befehl für ein Symbol «keine Kurse», ist es meist veraltet (Umbenennung, neue Titelgattung). Such das gültige Symbol über den Namen und hol dessen Kurse; erst wenn auch die Suche nichts Handelbares findet, gilt der Titel als nicht handelbar:
+```bash
+TW_RK=<Wert> python3 -m werk.redaktion suche Firmenname
+```
 
 ## 3. Schreiben (Rolle Autor, eigene Instanz, Modell opus)
 Starte einen Unteragenten mit `model: "opus"`. Auftrag: den Text von `/tmp/tw/redaktion/rollen/autor.md` befolgen, Arbeitsordner `/tmp/redaktion`, Format laut `/tmp/tw/redaktion/entwurf.md`, Befehle aus `/tmp/tw`. Gib ihm keine eigene Meinung mit. Braucht der Autor weitere Recherche oder Kurse, erledigst du das (Rechercheur erneut oder `kurse`) und gibst ihm Bescheid (SendMessage an denselben Unteragenten, sonst eine neue Autor-Instanz mit dem Hinweis, den vorhandenen Entwurf fortzusetzen). Tokens notieren (`tokens autor claude-opus-5-5 <Tokens>`).
