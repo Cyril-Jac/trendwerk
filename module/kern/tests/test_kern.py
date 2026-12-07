@@ -381,6 +381,37 @@ class GanzerLauf(unittest.TestCase):
         self.assertTrue(aaa['veraltet'])
         self.assertEqual(aaa['tag'], '2026-03-11')
 
+    def test_zeitbudget_laesst_teile_fuer_den_naechsten_lauf_liegen(self):
+        g = A.AttrappenGedaechtnis({'data.json': A.DATA}, A.KRITERIEN)
+        zeit = iter([0.0, 0.0, 500.0, 500.0, 500.0, 500.0])        # Start, Teil 1, dann ist das Budget weg
+        erg, _ = lauf.lauf(['kurse', 'polymarket', 'news'], self.kontext(g, self.netz()), budget_s=100, uhr=lambda: next(zeit))
+        self.assertEqual(list(erg), ['kurse'])                       # die anderen Teile laufen nicht und bleiben fällig
+        quellen = g.dateien['kern_status.json']['quellen']
+        self.assertIn('kurse', quellen)
+        self.assertNotIn('news', quellen)
+        self.assertIn('kern_kurse.json', g.dateien)
+
+    def test_zwischenstand_ist_nach_jedem_teil_gesichert(self):
+        g = A.AttrappenGedaechtnis({'data.json': A.DATA}, A.KRITERIEN)
+        k = self.kontext(g, self.netz())
+        alt = lauf.FUNKTION['polymarket']
+        def bricht(kk):
+            self.assertIn('kern_kurse.json', g.dateien)                 # Kurse sind schon im Gedächtnis, bevor der nächste Teil läuft
+            self.assertIn('kurse', g.dateien['kern_status.json']['quellen'])
+            return alt(kk)
+        lauf.FUNKTION['polymarket'] = bricht
+        try:
+            erg, _ = lauf.lauf(['kurse', 'polymarket'], k)
+        finally:
+            lauf.FUNKTION['polymarket'] = alt
+        self.assertTrue(erg['kurse'][0] and erg['polymarket'][0])
+        self.assertEqual(g.dateien['kern_status.json']['quellen']['kurse']['fehler_in_folge'], 0)
+
+    def test_budget_aus_der_umgebung(self):
+        self.assertEqual(lauf.budget_von({'KERN_BUDGET_MIN': '22'}), 1320.0)
+        self.assertEqual(lauf.budget_von({}), 1200.0)
+        self.assertEqual(lauf.budget_von({'KERN_BUDGET_MIN': 'x'}), 1200.0)
+
     def test_faellig(self):
         self.assertEqual(lauf.faellig({}, A.JETZT), list(lauf.TEILE))      # erster Lauf: alles
         vor = lambda minuten: (A.JETZT - dt.timedelta(minutes=minuten)).isoformat()
@@ -406,3 +437,17 @@ class GanzerLauf(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class NetzFrist(unittest.TestCase):
+    def test_nach_der_frist_startet_keine_anfrage(self):
+        import time as _t
+        from module.kern.netz import Netz, NetzFehler
+        n = Netz.__new__(Netz)
+        n.versuche, n.pause, n.zeit, n.frist = 3, 0, 30, _t.monotonic() - 1
+        class Boese:
+            def get(self, *a, **k):
+                raise AssertionError('keine Anfrage nach der Frist')
+        n.s = Boese()
+        with self.assertRaises(NetzFehler):
+            n.get_text('https://example.invalid/x')

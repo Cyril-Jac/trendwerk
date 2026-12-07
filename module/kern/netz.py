@@ -19,12 +19,19 @@ class Netz:
         self.s = requests.Session()
         self.s.headers.update({'User-Agent': AGENT, 'Accept': '*/*'})
         self.versuche, self.pause, self.zeit = versuche, pause, zeit
+        self.frist = None   # time.monotonic()-Zeitpunkt, ab dem keine Anfrage mehr startet (Zeitbudget des Teils, setzt lauf.lauf)
+
+    def rest(self):
+        return None if self.frist is None else self.frist - time.monotonic()
 
     def get_text(self, url, params=None, headers=None):
         letzter = ''
         for i in range(self.versuche):
+            rest = self.rest()
+            if rest is not None and rest <= 0:
+                raise NetzFehler('Zeitbudget des Teils aufgebraucht')
             try:
-                r = self.s.get(url, params=params, headers=headers, timeout=self.zeit, stream=True)
+                r = self.s.get(url, params=params, headers=headers, timeout=self.zeit if rest is None else max(3.0, min(self.zeit, rest)), stream=True)
                 if r.status_code == 404:
                     return None
                 if r.status_code == 200:

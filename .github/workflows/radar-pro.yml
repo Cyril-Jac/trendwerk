@@ -17,6 +17,9 @@ on:
     paths: ["module/radar-pro/**", "app/module/radar-pro*", ".github/workflows/radar-pro.yml"]
 permissions:
   contents: read
+
+env:
+  PYTHONUNBUFFERED: "1"
 concurrency:
   group: radar-pro
   cancel-in-progress: false

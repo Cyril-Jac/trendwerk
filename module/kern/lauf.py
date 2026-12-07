@@ -249,24 +249,56 @@ def status_fortschreiben(alt, ergebnisse, zeit):
     return {'stand': zeit, 'version': VERSION, 'quellen': quellen}
 
 
-def lauf(teile, k, lauf_name='kern'):
-    """Führt die Teile aus, rechnet die Regel-Alarme, schreibt alles. Rückgabe: (ergebnisse, anzahl neuer Alarme)."""
-    ergebnisse = {}
-    for t in teile:
+def budget_von(umgebung):
+    """Zeitbudget eines Laufs in Sekunden (Umgebung KERN_BUDGET_MIN, Standard 20 Minuten; der Workflow bricht nach 30 ab)."""
+    try:
+        return max(60.0, float((umgebung or {}).get('KERN_BUDGET_MIN') or 20) * 60)
+    except (TypeError, ValueError):
+        return 1200.0
+
+
+def lauf(teile, k, lauf_name='kern', budget_s=None, uhr=time.monotonic):
+    """Führt die Teile aus, rechnet die Regel-Alarme, schreibt alles. Rückgabe: (ergebnisse, anzahl neuer Alarme).
+    Jeder Teil bekommt einen Anteil am Zeitbudget (die Netz-Frist); nach jedem Teil wird der Zwischenstand gesichert, damit ein Abbruch
+    (Zeitlimit des Workflows) nichts verliert. Teile, für die kein Budget bleibt, laufen nicht und bleiben für den nächsten Lauf fällig."""
+    budget_s = budget_von(k.umgebung) if budget_s is None else budget_s
+    ende = uhr() + budget_s
+    basis = k.alt('kern_status.json', {})          # Status vor diesem Lauf: Grundlage für jeden Zwischenstand
+    ergebnisse, gesendet = {}, set()
+    for n, t in enumerate(teile):
+        rest = ende - uhr()
+        if rest < 20:
+            print(f"  {t}: übersprungen – Zeitbudget aufgebraucht, bleibt für den nächsten Lauf fällig")
+            continue
+        try:
+            k.netz.frist = time.monotonic() + min(rest, max(90.0, rest / (len(teile) - n) * 1.5))   # die Netz-Frist läuft auf der echten Uhr
+        except AttributeError:
+            pass
         try:
             e = tuple(FUNKTION[t](k))
             ergebnisse[t] = e if len(e) == 3 else (e[0], e[1], '')
         except Exception as e:   # ein Teil darf die anderen nicht stoppen; die Meldung kann Symbole enthalten und bleibt deshalb privat
             ergebnisse[t] = (False, f'Fehler {type(e).__name__}', str(e)[:160])
-        print(f"  {t}: {'ok' if ergebnisse[t][0] else 'FEHLER'} – {ergebnisse[t][1]}")
-    status = status_fortschreiben(k.alt('kern_status.json', {}), ergebnisse, k.zeit)
+        print(f"  {t}: {'ok' if ergebnisse[t][0] else 'FEHLER'} – {ergebnisse[t][1]}", flush=True)
+        k.neu['kern_status.json'] = status_fortschreiben(basis, ergebnisse, k.zeit)
+        zwischen = {name: inhalt for name, inhalt in k.neu.items() if name not in gesendet or name == 'kern_status.json'}
+        try:
+            k.g.schreibe_dateien(zwischen, lauf_name)
+            gesendet.update(zwischen)
+        except GedaechtnisFehler:
+            pass                                       # der Schluss schreibt nochmals und meldet den Fehler
+    try:
+        k.netz.frist = None
+    except AttributeError:
+        pass
+    status = status_fortschreiben(basis, ergebnisse, k.zeit)
     k.neu['kern_status.json'] = status
     lage = {n: k.alt(f'kern_{n}.json') for n in ('kurse', 'kalender', 'polymarket', 'insider', 'fred')}
     lage['status'] = status
     neue = regeln.alle(lage, k.cfg['regeln'], k.jetzt)
     liste, dazu = inbox.mischen((k.alt('kern_inbox.json', {}) or {}).get('alarme'), neue, k.jetzt)
     k.neu['kern_inbox.json'] = {'stand': k.zeit, 'alarme': liste}
-    k.g.schreibe_dateien(k.neu, lauf_name)
+    k.g.schreibe_dateien({n: i for n, i in k.neu.items() if n not in gesendet or n in ('kern_status.json', 'kern_inbox.json')}, lauf_name)
     return ergebnisse, dazu
 
 

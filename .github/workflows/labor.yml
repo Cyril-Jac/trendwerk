@@ -21,6 +21,9 @@ on:
 permissions:
   contents: read
 
+env:
+  PYTHONUNBUFFERED: "1"
+
 concurrency:
   group: labor-${{ github.ref }}
   cancel-in-progress: false
