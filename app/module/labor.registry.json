@@ -1,8 +1,8 @@
 {
  "name": "labor",
  "titel": "Labor",
- "kurz": "Rückrechnung der Radar-Regel, Trefferquote der Signale, Coach, Regel-Wächter und Journal",
- "version": "1.0.0",
+ "kurz": "Entscheid-Bilanz in Franken, Rückrechnung der Radar-Regel, Trefferquote, Coach, Regel-Wächter und Journal",
+ "version": "1.1.0",
  "reihenfolge": 30,
  "stil": true,
  "dateien": [
@@ -10,6 +10,11 @@
  ],
  "alarme": "labor.json",
  "unteransichten": [
+  {
+   "id": "bilanz",
+   "titel": "Entscheid-Bilanz",
+   "kurz": "Was der Rat der Entscheidvorlage wert war: befolgt gegen gehalten, in Franken"
+  },
   {
    "id": "rueckrechnung",
    "titel": "Rückrechnung",
@@ -39,7 +44,8 @@
  "rechnung": "module/labor",
  "workflow": ".github/workflows/labor.yml",
  "schreibt": [
-  "labor.json"
+  "labor.json",
+  "entscheide.json"
  ],
  "tests": [
   "python -m pytest module/labor -q",

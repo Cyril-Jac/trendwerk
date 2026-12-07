@@ -14,10 +14,11 @@ import os
 import sys
 from pathlib import Path
 
-from . import VERSION, backtest, coach, journal, kurse, regeln, wertung
+from . import VERSION, backtest, bilanz, coach, journal, kurse, regeln, wertung
 
 ORDNER = Path(__file__).resolve().parent
 DATEI = 'labor.json'
+ENTSCHEIDE = 'entscheide.json'   # festgehaltene Ratschläge der Entscheidvorlage (Quelle der Entscheid-Bilanz, wächst nur)
 
 
 def schritt(betrieb, name, fn):
@@ -32,8 +33,8 @@ def schritt(betrieb, name, fn):
 
 
 def rechnen(ein, laeufe=400):
-    """Alles rechnen. ein: {'heute', 'reihen', 'universum', 'signale', 'trades', 'positionen', 'kern', 'werte', 'ich', 'saxo_zu_yahoo', 'alarme_alt'}.
-    Rückgabe (labor, doks)."""
+    """Alles rechnen. ein: {'heute', 'reihen', 'universum', 'signale', 'trades', 'positionen', 'kern', 'werte', 'ich', 'saxo_zu_yahoo', 'alarme_alt',
+    'vorlage', 'raete_alt'}. Rückgabe (labor, doks); labor['_raete'] ist die fortgeschriebene Liste der Ratschläge (für entscheide.json)."""
     heute, reihen, uni = ein['heute'], ein['reihen'], ein['universum']
     welt = uni['welt']
     betrieb, doks = [], []
@@ -62,12 +63,18 @@ def rechnen(ein, laeufe=400):
         doks.extend(schreiben)
         return liste
     out['journal'] = schritt(betrieb, 'Journal', tagebuch)
+    # Entscheid-Bilanz: Ratschläge festhalten (scheitert das, bleibt die alte Liste unverändert) und in Franken bewerten
+    alt_raete = ein.get('raete_alt') or []
+    raete = schritt(betrieb, 'Entscheide festhalten', lambda: bilanz.festhalten(alt_raete, ein.get('vorlage'), ein['positionen'], heute))
+    out['_raete'] = raete if raete is not None else alt_raete
+    out['bilanz'] = schritt(betrieb, 'Entscheid-Bilanz', lambda: bilanz.auswerten(out['_raete'], reihen, welt, heute))
     # Inbox: Regelverstösse (rot) und frisch abgeglichene Journal-Einträge (Hinweis)
     neu = list((out['regeln'] or {}).get('meldungen', []))
     for d in doks:
         ab = d['daten'].get('abgleich') or {}
         neu.append({'id': f"labor:journal:{d['id']}"[:120], 'zeit': heute, 'modul': 'labor', 'regel': 'journal', 'stufe': 'info',
                     'titel': 'Journal: Abgleich da', 'text': f"{ab.get('urteil', '')}. {ab.get('text', '')}"[:400], 'ziel': 'm-labor-journal'})
+    neu += bilanz.meldungen(out['bilanz'], heute)
     out['alarme'] = regeln.alarme_mischen(neu, ein.get('alarme_alt'), heute)
     out['betrieb'] = betrieb
     return out, doks
@@ -97,8 +104,15 @@ def eingaben_lesen(sp):
     karte = {p['saxo']: p['sym'] for p in (depot.get('positionen') or []) + (depot.get('kern') or []) if isinstance(p, dict) and p.get('saxo') and p.get('sym')}
     werte = (ich.get('einstellungen') or {}).get('werte') or {}
     alt = _json(sp.datei(DATEI), {}) or {}
+    vorlage = _json(sp.datei('vorlage.json'), {}) or {}
+    ent = _json(sp.datei(ENTSCHEIDE), None)
+    raete_alt = ent.get('raete') if isinstance(ent, dict) and isinstance(ent.get('raete'), list) else None
+    if raete_alt is None:  # Datei fehlt: Liste aus der letzten labor.json übernehmen, damit nie Geschichte verloren geht
+        frueher = ((alt.get('bilanz') or {}) if isinstance(alt, dict) else {}).get('raete') or []
+        raete_alt = [{k: v for k, v in r.items() if k not in ('laufend', 'h', 'abgeschlossen')} for r in frueher if isinstance(r, dict)]
     return {'signale': signale, 'trades': trades, 'positionen': [p for p in pos if isinstance(p, dict) and p.get('sym')], 'kern': kern,
-            'werte': werte, 'ich': ich, 'saxo_zu_yahoo': karte, 'alarme_alt': alt.get('alarme') if isinstance(alt, dict) else None}
+            'werte': werte, 'ich': ich, 'saxo_zu_yahoo': karte, 'alarme_alt': alt.get('alarme') if isinstance(alt, dict) else None,
+            'vorlage': vorlage if isinstance(vorlage, dict) else {}, 'raete_alt': raete_alt}
 
 
 def symbole(ein, uni):
@@ -106,6 +120,10 @@ def symbole(ein, uni):
     s |= {x['sym'] for x in ein['signale']} | {p['sym'] for p in ein['positionen']}
     s |= {d.get('sym') for d in ein['ich'].values() if d.get('typ') == 'journal'}
     s |= {kurse.yahoo_symbol(t['saxo'], ein['saxo_zu_yahoo']) for t in ein['trades'] if not coach.ist_etf(t['name'])}
+    # Entscheid-Bilanz: Titel der Ratschläge und Devisen für die Rechnung in Franken
+    raete = ein.get('raete_alt') or []
+    s |= {r.get('sym') for r in raete} | {v.get('sym') for v in (ein.get('vorlage') or {}).get('vorschlaege') or [] if isinstance(v, dict)}
+    s |= set(bilanz.devisen_symbole(raete + ein['positionen'] + [v for v in (ein.get('vorlage') or {}).get('vorschlaege') or [] if isinstance(v, dict)]))
     return sorted(x for x in s if x)
 
 
@@ -121,6 +139,7 @@ def main(argv=None):
         from . import demo
         ein = demo.alles()
         labor, doks = rechnen(ein, laeufe=a.laeufe)
+        labor.pop('_raete', None)
         labor['demo'] = True
         if a.aus:
             Path(a.aus).write_text(json.dumps(labor, ensure_ascii=False), encoding='utf-8')
@@ -142,12 +161,14 @@ def main(argv=None):
     liste = symbole(ein, uni)
     reihen = kurse.laden(liste)
     print(f"Eingaben: {len(ein['signale'])} Signale, {len(ein['trades'])} Trades, {len(ein['positionen'])} Positionen, "
-          f"{sum(1 for d in ein['ich'].values() if d.get('typ') == 'journal')} Journal-Einträge; Kurse {len(reihen)} von {len(liste)}")
+          f"{sum(1 for d in ein['ich'].values() if d.get('typ') == 'journal')} Journal-Einträge, {len(ein['raete_alt'])} Ratschläge, "
+          f"{len(ein['vorlage'].get('vorschlaege') or [])} Vorschläge in der Vorlage; Kurse {len(reihen)} von {len(liste)}")
     if uni['welt'] not in reihen or len(reihen) < len(liste) * 0.5:
         print('ERGEBNIS: zu wenige Kurse (Yahoo nicht erreichbar oder gedrosselt), nichts geschrieben')
         return 3
     ein.update(heute=reihen[uni['welt']]['d'][-1], reihen=reihen, universum=uni)
     labor, doks = rechnen(ein, laeufe=a.laeufe)
+    raete = labor.pop('_raete', None)
     labor['kurse_fehlen'] = len(liste) - len(reihen)
     for s in labor['betrieb']:
         print(f"  {'ok    ' if s['ok'] else 'FEHLER'} {s['name']}{'' if s['ok'] else ' (' + s['text'] + ')'}")
@@ -157,12 +178,16 @@ def main(argv=None):
         return 0 if alle_ok else 2
     try:
         sp.datei_schreiben(DATEI, labor, 'labor', labor['stand'])
+        if raete is not None:
+            sp.datei_schreiben(ENTSCHEIDE, {'stand': labor['stand'], 'version': VERSION, 'raete': raete}, 'labor', labor['stand'])
         if doks:
             sp.doks_schreiben(doks)
     except Exception as e:  # noqa: BLE001
         print(f'ERGEBNIS: Schreiben gescheitert ({type(e).__name__}: {str(e)[:80]})')
         return 3
-    print(f"ERGEBNIS: {DATEI} geschrieben, {len(doks)} Dokumente (Abgleiche im Journal), {len(labor['alarme'])} Einträge in der Inbox, Regelampel {labor['regeln']['ampel'] if labor.get('regeln') else 'unbekannt'}")
+    b = (labor.get('bilanz') or {}).get('summe', {}).get('laufend', {})
+    print(f"ERGEBNIS: {DATEI} geschrieben, {len(doks)} Dokumente (Abgleiche im Journal), {len(labor['alarme'])} Einträge in der Inbox, Regelampel {labor['regeln']['ampel'] if labor.get('regeln') else 'unbekannt'}, "
+          f"{len(raete or [])} Ratschläge in {ENTSCHEIDE} ({b.get('n', 0)} bewertet)")
     return 0 if alle_ok else 2
 
 

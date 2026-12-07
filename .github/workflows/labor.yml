@@ -1,6 +1,6 @@
-# Trendwerk-Labor: Rückrechnung, Signal-Wertung, Coach, Regel-Wächter, Journal.
+# Trendwerk-Labor: Entscheid-Bilanz, Rückrechnung, Signal-Wertung, Coach, Regel-Wächter, Journal.
 # Holt Kurse (Yahoo, nur lesen), liest Signale, Trades und Depot zur Laufzeit aus Supabase (Edge Function «trendwerk»)
-# und schreibt labor.json sowie Meldungen und Abgleiche dorthin zurück. Im Repo und im Protokoll stehen keine persönlichen Daten.
+# und schreibt labor.json, entscheide.json sowie Meldungen und Abgleiche dorthin zurück. Im Repo und im Protokoll stehen keine persönlichen Daten.
 name: Labor
 
 on:
