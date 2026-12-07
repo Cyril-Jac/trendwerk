@@ -381,6 +381,18 @@ class GanzerLauf(unittest.TestCase):
         self.assertTrue(aaa['veraltet'])
         self.assertEqual(aaa['tag'], '2026-03-11')
 
+    def test_faellig(self):
+        self.assertEqual(lauf.faellig({}, A.JETZT), list(lauf.TEILE))      # erster Lauf: alles
+        vor = lambda minuten: (A.JETZT - dt.timedelta(minutes=minuten)).isoformat()
+        st = {'quellen': {t: {'letzter_erfolg': vor(10)} for t in lauf.TEILE}}
+        self.assertEqual(lauf.faellig(st, A.JETZT), [])
+        st['quellen']['kurse']['letzter_erfolg'] = vor(31)
+        st['quellen']['news']['letzter_erfolg'] = vor(50)
+        st['quellen']['fundamental']['letzter_erfolg'] = vor(21 * 60)
+        st['quellen']['insider']['letzter_erfolg'] = None                 # noch nie geklappt
+        st['quellen']['fred']['letzter_erfolg'] = 'kaputt'
+        self.assertEqual(lauf.faellig(st, A.JETZT), ['kurse', 'fundamental', 'kalender', 'fred', 'insider'])
+
     def test_aufruf(self):
         self.assertEqual(lauf.main(['gibt-es-nicht']), 2)
         import os

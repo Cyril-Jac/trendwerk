@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Trendwerk-Kern: ein Lauf der Datenpipeline.
 Aufruf:  python -m module.kern.lauf <teil> [<teil> …] [--trocken] [--titel SYM,SYM]
-Teile:   kurse fundamental kalender polymarket fred insider news   (oder «alle»)
+Teile:   kurse fundamental kalender polymarket fred insider news   (oder «alle»; «auto» nimmt, was laut kern_status.json fällig ist)
 Schlüssel: Umgebungsvariable TRENDWERK_KEY (Actions-Secret). Ohne Schlüssel läuft nur --trocken (nichts wird geschrieben,
            geladen werden dann nur die öffentlichen Benchmarks und die mit --titel genannten Symbole).
 Jeder Teil schreibt seine Datei kern_<teil>.json ins Gedächtnis (Tabelle tw_dateien). Ein Fehler in einem Teil stoppt die anderen nicht;
@@ -16,6 +16,25 @@ from .gedaechtnis import Gedaechtnis, GedaechtnisFehler, groesse, MAX_DATEI
 from .quellen import edgar, fred, polymarket, rss, yahoo
 
 TEILE = ('kurse', 'fundamental', 'kalender', 'polymarket', 'fred', 'insider', 'news')
+# Abstand in Minuten seit dem letzten Erfolg, ab dem ein Teil wieder fällig ist. Der Zeitplan in GitHub Actions weckt nur;
+# was läuft, entscheidet der Stand im Gedächtnis. Fällt ein Lauf aus, holt der nächste alles nach.
+ABSTAND = {'kurse': 25, 'news': 55, 'polymarket': 110, 'fred': 600, 'fundamental': 1200, 'insider': 1200, 'kalender': 600}
+
+
+def faellig(status, jetzt):
+    quellen = (status or {}).get('quellen') or {}
+    out = []
+    for t in TEILE:
+        zuletzt = (quellen.get(t) or {}).get('letzter_erfolg')
+        try:
+            alter = (jetzt - dt.datetime.fromisoformat(zuletzt)).total_seconds() / 60
+        except Exception:
+            alter = None
+        if alter is None or alter >= ABSTAND[t]:
+            out.append(t)
+    if 'fundamental' in out and 'kalender' not in out:
+        out.append('kalender')   # neue Zahlentermine gleich übernehmen
+    return [t for t in TEILE if t in out]
 
 
 class Kontext:
@@ -262,7 +281,8 @@ def main(argv=None):
     teile = [a for a in argv if not a.startswith('--')]
     if 'alle' in teile:
         teile = list(TEILE)
-    if not teile or any(t not in TEILE for t in teile):
+    auto = teile == ['auto']
+    if not teile or (not auto and any(t not in TEILE for t in teile)):
         print(__doc__)
         return 2
     g = Gedaechtnis(trocken=trocken)
@@ -271,6 +291,11 @@ def main(argv=None):
         return 3
     from .netz import Netz
     k = Kontext(g, Netz(), extra_titel=extra)
+    if auto:
+        teile = faellig(k.alt('kern_status.json', {}), k.jetzt)
+        if not teile:
+            print('ERGEBNIS: nichts fällig, alle Quellen sind frisch.')
+            return 0
     print(f"Trendwerk-Kern {VERSION}: {', '.join(teile)}{' (trocken)' if trocken else ''}")
     try:
         ergebnisse, dazu = lauf(teile, k, 'kern-' + '-'.join(teile)[:40])
