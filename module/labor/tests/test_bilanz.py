@@ -137,3 +137,11 @@ def test_leere_bilanz():
     b = B.auswerten([], {}, 'WELT', TAG0)
     assert b['raete'] == [] and b['summe']['laufend']['n'] == 0 and 'Noch kein Rat' in b['text']
     assert B.festhalten(None, None, None, TAG0) == []
+
+
+def test_am_tag_des_rats_noch_kein_wert(reihen):
+    r = B.festhalten([], vorlage(TAG0, 'AKTIE', 'HEBEL'), POS, TAG0)
+    e = B.wert_bis(r[0], reihen, 'WELT', TAG0)
+    assert e['wert_chf'] is None and e['start'] is True
+    b = B.auswerten(r, reihen, 'WELT', TAG0)
+    assert b['summe']['laufend']['n'] == 0 and 'beginnt mit dem nächsten Handelstag' in b['text']
