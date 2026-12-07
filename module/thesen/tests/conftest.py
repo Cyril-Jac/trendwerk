@@ -4,13 +4,13 @@ from pathlib import Path
 import pytest
 
 ORT = Path(__file__).resolve().parent
-sys.path.insert(0, str(ORT.parents[1]))   # Ordner module/ → Paket «thesen»
+sys.path.insert(0, str(ORT.parents[2]))   # Stamm des Repos → Paket «module.thesen»
 
 
 @pytest.fixture
 def beispiel():
     """Erfundene These (Formatvorlage), bereits wie nach dem Einbauen ergänzt."""
-    from thesen import modell
+    from module.thesen import modell
     t = json.loads((ORT.parent / 'beispiele' / 'these_beispiel.json').read_text(encoding='utf-8'))
     t.pop('_hinweis')
     _, t = modell.einbauen(None, t, '2026-03-02', naechste_zahlen='2026-04-23')

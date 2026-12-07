@@ -1,6 +1,6 @@
 import copy, json
 
-from thesen import lauf, modell, qualitaet, quellen
+from module.thesen import lauf, modell, qualitaet, quellen
 
 
 def test_beispiel_besteht_die_qualitaetspruefung(beispiel):
@@ -104,11 +104,11 @@ def test_ganzer_ablauf_einbauen_pruefen_alarm(beispiel):
     assert stand['titel']['BSP.X']['status'] == 'intakt' and stand['zahlen'] == {'BSP.X': '2026-04-23'}
     v = stand['vergleich']['vergleiche'][0]
     assert v['kandidat']['sym'] == 'KAN.X' and v['urteil'] == 'klar_staerker' and v['haltedauer_offen'] and v['frei_ab'] == '2026-08-01'
-    assert [m['status'] for m in neu] == ['vergleich'] and g.geschrieben[-1] == ('thesen-pruefer', ['thesen_inbox.json', 'thesen_stand.json'])
+    assert [m['regel'] for m in neu] == ['vergleich'] and g.geschrieben[-1] == ('thesen-pruefer', ['thesen_inbox.json', 'thesen_stand.json'])
 
     stand, inbox, neu = lauf.pruefen(g, '2026-03-27', '2026-03-27T20:00:00+00:00', hole=netz(77.0))
-    assert stand['titel']['BSP.X']['status'] == 'verletzt' and [m['id'] for m in neu] == ['thesen:BSP.X:verletzt:2026-03-27']
-    assert len(inbox['meldungen']) == 2 and inbox['meldungen'][0]['stufe'] == 'wichtig'
+    assert stand['titel']['BSP.X']['status'] == 'verletzt' and [m['id'] for m in neu] == ['thesen:verletzt:BSP.X:2026-03-27']
+    assert len(inbox['alarme']) == 2 and inbox['alarme'][0]['stufe'] == 'krit'
     assert any(x['art'] == 'these' and x['sym'] == 'BSP.X' for x in lauf.offen(g, '2026-03-27'))
     _, _, neu = lauf.pruefen(g, '2026-03-28', '2026-03-28T20:00:00+00:00', hole=netz(77.0))
     assert neu == []                                    # nichts doppelt

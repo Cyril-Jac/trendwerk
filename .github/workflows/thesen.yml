@@ -41,7 +41,6 @@ jobs:
         with:
           python-version: "3.12"
       - name: Thesen prüfen
-        working-directory: module
         env:
           TRENDWERK_KEY: ${{ secrets.TRENDWERK_KEY }}
-        run: python -m thesen.lauf pruefen ${{ inputs.trocken && '--trocken' || '' }}
+        run: python -m module.thesen.lauf pruefen ${{ inputs.trocken && '--trocken' || '' }}

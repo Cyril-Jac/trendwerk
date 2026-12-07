@@ -1,6 +1,6 @@
 import copy
 
-from thesen import modell, vergleich
+from module.thesen import modell, vergleich
 
 
 def kandidat(beispiel, p_gut=45, p_mittel=40, p_schlecht=15, sym='KAN.X'):
@@ -20,7 +20,7 @@ def test_klar_staerker_und_haltedauer(beispiel):
     assert v['urteil'] == 'klar_staerker' and v['vorsprung'] == 7.0
     assert v['haltedauer_offen'] and any('Mindesthaltedauer' in g for g in v['gruende'])
     m = vergleich.meldung(v, '2026-03-27T20:00:00+00:00')
-    assert m['stufe'] == 'hinweis' and 'Haltedauer' in m['text']
+    assert m['stufe'] == 'info' and m['regel'] == 'vergleich' and 'Haltedauer' in m['text']
     v = vergleich.vergleiche(k, 'intakt', schwach, 'intakt', '2026-07-01', frei_ab='2026-06-01')
     assert not v['haltedauer_offen']
 

@@ -242,11 +242,12 @@ def auftraege(these, ergebnis):
 
 
 TITEL = {'verletzt': 'These verletzt', 'erfuellt': 'These erfüllt', 'beobachten': 'These beobachten', 'intakt': 'These wieder intakt'}
-STUFE = {'verletzt': 'wichtig', 'erfuellt': 'hinweis', 'beobachten': 'hinweis', 'intakt': 'info'}
+STUFE = {'verletzt': 'krit', 'erfuellt': 'warn', 'beobachten': 'warn', 'intakt': 'info'}   # Stufen wie in der Inbox des Kerns
 
 
 def alarm(these, ergebnis, vorher, jetzt):
-    """Meldung für die Inbox, wenn sich der Zustand geändert hat. Teil B meldet nur «verletzt» nicht: Kandidaten laufen über den Vergleich."""
+    """Alarm für die Inbox, wenn sich der Zustand geändert hat, im Format des Kerns: {id, zeit, modul, regel, stufe, titel, text, sym, ziel}.
+    Die id ist für denselben Anlass immer gleich. Teil B meldet hier nichts: Kandidaten laufen über den Vergleich."""
     neu, alt = ergebnis['status'], (vorher or {}).get('status')
     if neu == alt or neu == 'keine_these':
         return None
@@ -258,18 +259,18 @@ def alarm(these, ergebnis, vorher, jetzt):
         return None
     sym = these.get('sym')
     text = '; '.join(ergebnis['gruende'][:2]) or ('Kein Kriterium mehr nah oder fällig.' if neu == 'intakt' else '')
-    return {'id': f"thesen:{sym}:{neu}:{ergebnis['seit']}", 'modul': 'thesen', 'zeit': jetzt, 'stufe': STUFE[neu], 'sym': sym, 'name': these.get('name'),
-            'titel': f"{these.get('name') or sym}: {TITEL[neu]}", 'text': text, 'ziel': f'#thesen/{sym}', 'status': neu}
+    return {'id': f"thesen:{neu}:{sym}:{ergebnis['seit']}", 'zeit': jetzt, 'modul': 'thesen', 'regel': neu, 'stufe': STUFE[neu],
+            'titel': f"{these.get('name') or sym}: {TITEL[neu]}"[:120], 'text': text[:400], 'sym': sym, 'ziel': f'#thesen/{sym}'}
 
 
 def inbox_fortschreiben(inbox, meldungen, jetzt, behalten=120):
-    """Hängt neue Meldungen an die Inbox (keine doppelte id), neueste zuerst."""
-    alt = (inbox or {}).get('meldungen') if isinstance(inbox, dict) else None
+    """Hängt neue Alarme an die Inbox des Moduls (keine doppelte id), neueste zuerst. Format wie kern_inbox.json: {stand, alarme}."""
+    alt = (inbox or {}).get('alarme') if isinstance(inbox, dict) else None
     alt = [m for m in (alt or []) if isinstance(m, dict) and m.get('id')]
     bekannt = {m['id'] for m in alt}
     neu = [m for m in meldungen if m and m['id'] not in bekannt]
     alle = sorted(neu + alt, key=lambda m: str(m.get('zeit') or ''), reverse=True)[:behalten]
-    return {'schema': modell.SCHEMA, 'modul': 'thesen', 'stand': jetzt, 'meldungen': alle}, neu
+    return {'stand': jetzt, 'modul': 'thesen', 'alarme': alle}, neu
 
 
 def lauf(bestand_a, bestand_b, daten, heute, stand_alt=None, jetzt=None):

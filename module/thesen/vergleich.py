@@ -88,7 +88,7 @@ def meldung(v, jetzt):
     if v['urteil'] != 'klar_staerker':
         return None
     k, d = v['kandidat'], v['depot']
-    return {'id': f"thesen:vergleich:{k['sym']}:{d['sym']}:f{k.get('fassung')}", 'modul': 'thesen', 'zeit': jetzt, 'stufe': 'hinweis', 'sym': k['sym'], 'name': k.get('name'),
-            'titel': f"{k.get('name') or k['sym']}: These klar stärker als {d.get('name') or d['sym']}",
+    return {'id': f"thesen:vergleich:{k['sym']}:{d['sym']}:f{k.get('fassung')}", 'zeit': jetzt, 'modul': 'thesen', 'regel': 'vergleich', 'stufe': 'info', 'sym': k['sym'],
+            'titel': f"{k.get('name') or k['sym']}: These klar stärker als {d.get('name') or d['sym']}"[:120],
             'text': f"Stärke {v['staerke_kandidat']:+.1f} gegen {v['staerke_depot']:+.1f} Punkte." + (f" Haltedauer im Depot läuft bis {v['frei_ab']}." if v['haltedauer_offen'] else ''),
-            'ziel': f"#thesen/{k['sym']}", 'status': 'vergleich'}
+            'ziel': f"#thesen/{k['sym']}"}

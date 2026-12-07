@@ -92,7 +92,7 @@ Deutsch in Schweizer Schreibweise (ss, echte Umlaute); Schlüssel und feste Wert
 `sicherheit_pct` (50 bis 90) sagt, wie gut die Quellenlage deine These trägt. Ein vollständiges, erfundenes Beispiel liegt in `beispiele/these_beispiel.json`.
 
 ## 10. Qualitätsprüfung (macht der Lauf, nicht du)
-`python3 -m thesen.lauf qualitaet <datei> <sigma6>` prüft: Format, jede Zahl belegt, Gegenthese mit Beleg, Szenarien hergeleitet und nicht
+`python3 -m module.thesen.lauf qualitaet <datei> <sigma6>` prüft: Format, jede Zahl belegt, Gegenthese mit Beleg, Szenarien hergeleitet und nicht
 am Kursziel, Spanne, Kriterien maschinell prüfbar, Märkte widerspruchsfrei, nichts vom Anleger im Text, Änderung begründet. Fehler gehen
 einmal an dich zurück; bleibt ein Fehler, wird die These nicht eingebaut und die letzte Fassung gilt weiter.
 
@@ -108,8 +108,8 @@ Ein Kriterium vom Typ `frist` oder `manuell` ist fällig. Prüfe mit datierten Q
 die These als neue Fassung mit dem nachgeführten Kriterium (`erfuellt`, `geprueft`, `beleg`) und der Begründung in `aenderung`.
 
 ## Für den Lauf: Ablauf je Etappe
-1. `cd module && TRENDWERK_KEY=<K> python3 -m thesen.lauf offen` listet die Aufgaben (Checks zuerst, dann Depot, dann Radar).
+1. `TRENDWERK_KEY=<K> python3 -m module.thesen.lauf offen` listet die Aufgaben (Checks zuerst, dann Depot, dann Radar).
 2. Je Titel einen Research-Agenten mit diesem Brief und den Angaben oben starten; Ergebnis nach `neu/these_<sym>.json`.
-3. `python3 -m thesen.lauf qualitaet neu/these_<sym>.json <sigma6>`; Fehler einmal zurück an den Agenten.
-4. `TRENDWERK_KEY=<K> python3 -m thesen.lauf einbauen neu/these_<sym>.json` bzw. `… check neu/check_<sym>.json`. Der Schlüssel steht nur in der Befehlszeile.
-5. Der Prüfer (GitHub Action «Thesen-Prüfer») rechnet Zustand, Vergleich und Inbox am Abend neu; von Hand: `… python3 -m thesen.lauf pruefen`.
+3. `python3 -m module.thesen.lauf qualitaet neu/these_<sym>.json <sigma6>`; Fehler einmal zurück an den Agenten.
+4. `TRENDWERK_KEY=<K> python3 -m module.thesen.lauf einbauen neu/these_<sym>.json` bzw. `… check neu/check_<sym>.json`. Der Schlüssel steht nur in der Befehlszeile.
+5. Der Prüfer (GitHub Action «Thesen-Prüfer») rechnet Zustand, Vergleich und Inbox am Abend neu; von Hand: `… python3 -m module.thesen.lauf pruefen`.

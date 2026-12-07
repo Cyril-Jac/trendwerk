@@ -1,6 +1,6 @@
 import copy
 
-from thesen import modell, pruefer
+from module.thesen import modell, pruefer
 
 H = '2026-03-27'   # ein Freitag, vor Verfall (16.04.) und vor den Zahlen (23.04.)
 
@@ -107,14 +107,14 @@ def test_lauf_alarm_nur_bei_wechsel_und_ohne_doppel(beispiel, kurse):
     assert m1 == [] and stand1['zaehler']['intakt'] == 1          # erste Prüfung, intakt: keine Meldung
     kurse.append(['2026-03-30', 77.0])
     stand2, m2, auf = pruefer.lauf(bestand, None, daten(kurse), '2026-03-30', stand1, '2026-03-30T20:00:00+00:00')
-    assert len(m2) == 1 and m2[0]['stufe'] == 'wichtig' and m2[0]['id'] == 'thesen:BSP.X:verletzt:2026-03-30'
+    assert len(m2) == 1 and m2[0]['stufe'] == 'krit' and m2[0]['id'] == 'thesen:verletzt:BSP.X:2026-03-30'
     assert m2[0]['ziel'] == '#thesen/BSP.X' and any(a['art'] == 'these' for a in auf)
     inbox, neu = pruefer.inbox_fortschreiben(None, m2, '2026-03-30T20:00:00+00:00')
     assert len(neu) == 1
     stand3, m3, _ = pruefer.lauf(bestand, None, daten(kurse), '2026-03-31', stand2, '2026-03-31T20:00:00+00:00')
     assert m3 == [] and stand3['titel']['BSP.X']['seit'] == '2026-03-30'     # gleicher Zustand: «seit» bleibt, keine neue Meldung
     inbox, neu = pruefer.inbox_fortschreiben(inbox, m2, '2026-03-31T20:00:00+00:00')
-    assert neu == [] and len(inbox['meldungen']) == 1
+    assert neu == [] and len(inbox['alarme']) == 1
 
 
 def test_teil_b_meldet_nicht(beispiel, kurse):
@@ -122,3 +122,12 @@ def test_teil_b_meldet_nicht(beispiel, kurse):
     kurse[-1][1] = 70.0
     _, m, _ = pruefer.lauf(None, {'thesen': {'BSP.X': {'aktuell': beispiel}}}, daten(kurse), H, {'titel': {'BSP.X': {'status': 'intakt'}}})
     assert m == []
+
+
+def test_alarm_hat_das_format_der_kern_inbox(beispiel, kurse):
+    import re
+    kurse[-1][1] = 70.0
+    r = pruefer.pruefe_these(beispiel, daten(kurse), H, {'status': 'intakt'})
+    a = pruefer.alarm(beispiel, r, {'status': 'intakt'}, '2026-03-27T20:00:00+00:00')
+    assert re.match(r'^[a-z0-9-]{2,24}:[A-Za-z0-9_.:^=\-]{1,120}$', a['id']) and a['stufe'] in ('krit', 'warn', 'info')
+    assert set(a) == {'id', 'zeit', 'modul', 'regel', 'stufe', 'titel', 'text', 'sym', 'ziel'} and a['modul'] == 'thesen'

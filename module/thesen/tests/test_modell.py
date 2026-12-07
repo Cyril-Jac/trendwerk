@@ -1,6 +1,6 @@
 import copy
 
-from thesen import modell
+from module.thesen import modell
 
 
 def test_beispiel_ist_gueltig(beispiel):

@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 """Trendwerk-Modul «thesen»: Befehle.
 
-  python3 -m thesen.lauf pruefen [--trocken]            Prüfer (GitHub Action): Thesen aus dem Gedächtnis lesen, gegen neue Daten prüfen,
+  python3 -m module.thesen.lauf pruefen [--trocken]            Prüfer (GitHub Action): Thesen aus dem Gedächtnis lesen, gegen neue Daten prüfen,
                                                         thesen_stand.json und thesen_inbox.json zurückschreiben
-  python3 -m thesen.lauf offen                          Was der Wochenlauf recherchieren soll (Titel ohne These, verfallen, verletzt, Check fällig)
-  python3 -m thesen.lauf qualitaet <datei> [sigma6]     Qualitätsprüfung einer oder mehrerer Thesen eines Research-Agenten (Ausgang 1 bei Fehlern)
-  python3 -m thesen.lauf einbauen <datei> [--trocken]   Geprüfte Thesen als neue Fassung ins Gedächtnis legen (thesen.json / thesen_b.json)
-  python3 -m thesen.lauf check <datei> [--trocken]      Ergebnis eines Thesen-Checks nach Quartalszahlen ablegen
-Schlüssel: Umgebungsvariable TRENDWERK_KEY (oder TW_KEY). Aufruf aus dem Ordner module/."""
+  python3 -m module.thesen.lauf offen                          Was der Wochenlauf recherchieren soll (Titel ohne These, verfallen, verletzt, Check fällig)
+  python3 -m module.thesen.lauf qualitaet <datei> [sigma6]     Qualitätsprüfung einer oder mehrerer Thesen eines Research-Agenten (Ausgang 1 bei Fehlern)
+  python3 -m module.thesen.lauf einbauen <datei> [--trocken]   Geprüfte Thesen als neue Fassung ins Gedächtnis legen (thesen.json / thesen_b.json)
+  python3 -m module.thesen.lauf check <datei> [--trocken]      Ergebnis eines Thesen-Checks nach Quartalszahlen ablegen
+Schlüssel: Umgebungsvariable TRENDWERK_KEY (oder TW_KEY). Aufruf aus dem Stamm des Repos."""
 import datetime as dt
 import json
 import sys
