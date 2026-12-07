@@ -2,7 +2,7 @@
 import datetime as dt
 
 from werk import kursbild, quellen
-from werk.kurse import aus_ezb, aus_stooq, aus_yahoo, ezb_chf, gegenpruefen, leer, stooq, stooq_symbol, umsatz_median, zusammenfuehren
+from werk.kurse import aus_ezb, aus_ezb_xml, aus_stooq, aus_yahoo, ezb_chf, gegenpruefen, leer, stooq, stooq_symbol, umsatz_median, zusammenfuehren
 from werk.lauf import anlaesse_fuer, festhalten
 from werk.pruefen import pruefen, zahlen_in
 from werk.tests import attrappen as A
@@ -120,3 +120,11 @@ def test_ezb_kreuzkurse_und_stooq_ohne_schluessel():
     assert aus_ezb("<html>Fehler</html>") == {}
     assert stooq("MSFT", schluessel=None) == (None, "schluessel_fehlt")
     assert stooq("ROG.SW", schluessel="x") == (None, "nicht_gefuehrt")
+
+
+def test_ezb_xml():
+    xml = ('<?xml version="1.0" encoding="UTF-8"?><gesmes:Envelope xmlns:gesmes="http://www.gesmes.org/xml/2002-08-01" '
+           'xmlns="http://www.ecb.int/vocabulary/2002-08-01/eurofxref"><Cube><Cube time="2026-12-07">'
+           '<Cube currency="USD" rate="1.0865"/><Cube currency="CHF" rate="0.9300"/></Cube></Cube></gesmes:Envelope>')
+    assert aus_ezb_xml(xml) == {"USD": {"2026-12-07": 1.0865}, "CHF": {"2026-12-07": 0.93}}
+    assert aus_ezb_xml("kein xml") == {}

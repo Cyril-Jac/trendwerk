@@ -53,7 +53,10 @@ class Kurse:
     def _ezb(self, s: str) -> dict | None:
         if self.ezb_kurse is None:
             seit = (dt.date.today() - dt.timedelta(days=21)).isoformat()
-            self.ezb_kurse = ezb(["EUR", "USD", "GBP", "JPY", "HKD", "SEK", "NOK", "DKK", "CAD", "AUD"], seit, sitzung=self.s)
+            self.ezb_kurse, grund = ezb(["EUR", "USD", "GBP", "JPY", "HKD", "SEK", "NOK", "DKK", "CAD", "AUD"], seit, sitzung=self.s)
+            if grund != "ok":
+                log(f"EZB: {grund}")
+                self.quellen["ezb_devisen"]["grund"] = grund
         if not self.ezb_kurse:
             self.quellen["ezb_devisen"]["status"] = "keine_antwort"
             return None
