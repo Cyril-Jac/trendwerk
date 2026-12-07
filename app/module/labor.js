@@ -81,7 +81,7 @@
     const status = x.befolgt_am ? `<span class="pill gut">befolgt ${datum(x.befolgt_am)}</span>` : x.richtung ? `<span class="pill neutral">nicht befolgt</span>` : "";
     const vergleich = x.vergleich === "cash" ? "Bargeld" : "Weltindex";
     const fristen = ["1M", "3M", "6M"].map((h) => { const e = (x.h || {})[h] || {}; return e.offen ? `${h.replace("M", " M.")}: ab ${datum(e.faellig)}` : `${h.replace("M", " M.")}: <b class="${ton(e.wert_chf)}">${chf(e.wert_chf)}</b>`; }).join(" · ");
-    const wert = x.richtung ? `<b class="num ${ton(l.wert_chf)}">${chf(l.wert_chf)}</b>` : `<span class="klein leise">ohne Richtung</span>`;
+    const wert = !x.richtung ? `<span class="klein leise">ohne Richtung</span>` : l.start ? `<span class="klein leise">ab morgen</span>` : `<b class="num ${ton(l.wert_chf)}">${chf(l.wert_chf)}</b>`;
     return `<div class="karte lb-rat">
       <div class="zeile" style="padding-top:0"><div><b>${esc(x.name)}</b> <span class="pill ${ak}">${esc(at)}</span>${x.cfd ? ' <span class="pill neutral">CFD</span>' : ""}
         <div class="klein leise">Rat vom ${datum(x.datum)}${x.offen ? ", gilt noch" : x.zurueckgezogen ? `, bis ${datum(x.zurueckgezogen)}` : ""} · ${status}</div></div>${wert}</div>

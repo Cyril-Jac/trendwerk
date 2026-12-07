@@ -118,6 +118,9 @@ def wert_bis(r, reihen, welt, bis):
          'vergleich_pct': round(rb * 100, 2) if rb is not None else None}
     if fx_fehlt:
         e['fx_fehlt'] = True
+    if tage == 0:  # am Tag des Rats gibt es noch keinen Verlauf; nur Kosten zu zählen hiesse, jeder Rat läge zuerst falsch
+        e.update({'wert_chf': None, 'start': True})
+        return e
     if rt is None or rb is None or not r.get('wert_chf') or r['richtung'] == 0:
         e['wert_chf'] = None
         if rt is None or rb is None:
@@ -173,7 +176,7 @@ def auswerten(raete, reihen, welt, heute):
     if not liste:
         text = 'Noch kein Rat festgehalten. Die Bilanz beginnt mit dem nächsten Lauf nach einer Entscheidvorlage.'
     elif not lauf['n']:
-        text = f"{len(liste)} Ratschläge seit {tag_ch(erster)} festgehalten, noch ohne Kursverlauf."
+        text = f"{len(liste)} Ratschläge seit {tag_ch(erster)} festgehalten. Die Bewertung beginnt mit dem nächsten Handelstag."
     else:
         text = (f"{len(gerichtet)} Ratschläge mit Richtung seit {tag_ch(erster)}: zusammen {chf(lauf['wert_chf'])} "
                 f"gegenüber Nichtstun, {lauf['richtig']} von {lauf['n']} lagen bisher richtig.")
