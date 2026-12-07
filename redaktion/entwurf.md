@@ -2,19 +2,21 @@
 
 Die Vorlage legt `python3 -m werk.redaktion start` an. Felder, die es bei einer Art nicht braucht, bleiben leer oder fehlen.
 
+Alle Symbole, Namen, Themen und Zahlen im Beispiel sind Platzhalter. Sie sagen nichts darüber, welche Titel oder Themen in Frage kommen; die Auswahl ergibt sich allein aus Recherche und Statut.
+
 ```json
 {
   "art": "ausgabe",
-  "dachzeile": "Halbleiter",
-  "titel": "Der Engpass wandert vom Chip zur Steckdose",
+  "dachzeile": "<Thema der Ausgabe>",
+  "titel": "<Schlagzeile in ganzen Wörtern>",
   "lead": "Zwei bis vier Sätze, die das Wichtigste der Ausgabe sagen.",
   "abschnitte": [
-    {"titel": "Was sich seit Freitag geändert hat", "text": "Fliesstext mit Belegen [F1] und Kursen [D:KURS:ROG.SW:2026-12-07]. Absätze mit Leerzeile."},
+    {"titel": "Was sich seit Freitag geändert hat", "text": "Fliesstext mit Belegen [F1] und Kursen [D:KURS:SYMBOL:2026-12-07]. Absätze mit Leerzeile."},
     {"titel": "Unsere offenen Calls", "text": "…"},
     {"titel": "Der beste Kandidat", "text": "…"}
   ],
   "diesmal_nichts": false,
-  "bester_kandidat": {"symbol": "ROG.SW", "name": "Roche Holding", "kaufen": true,
+  "bester_kandidat": {"symbol": "SYMBOL", "name": "<Name>", "kaufen": true,
                       "begruendung": "Mindestens zwei Sätze, warum ja oder nein, mit Belegen [F4]."},
   "haltungen": [
     {"call": "C-0001", "haltung": "bleibt", "begruendung": "Mindestens zwei Sätze mit Belegen.", "aenderung": {}},
@@ -23,18 +25,18 @@ Die Vorlage legt `python3 -m werk.redaktion start` an. Felder, die es bei einer 
   ],
   "calls": [
     {
-      "lokal": "N1", "art": "kauf", "symbol": "ROG.SW", "name": "Roche Holding", "waehrung": "CHF",
+      "lokal": "N1", "art": "kauf", "symbol": "SYMBOL", "name": "<Name>", "waehrung": "<Währung>",
       "ausfuehrung": {"typ": "limit", "limit": 255.0, "gueltig_bis": "2026-12-19"},
       "these": "Ganze Sätze: warum dieser Titel, warum jetzt [F4] [F5].",
       "fahrplan": [
-        {"ereignis": "Zulassung des Wirkstoffs in der EU", "erwartet_bis": "2027-01-28", "pruefung": "Medienmitteilung der Europäischen Arzneimittel-Agentur"}
+        {"ereignis": "<Konkretes, prüfbares Ereignis>", "erwartet_bis": "2027-01-28", "pruefung": "<Wo man es nachprüft, z. B. Medienmitteilung oder Behördenentscheid>"}
       ],
       "outperformance_ab": "2027-03-31",
       "horizont_bis": "2027-09-30",
-      "ausstieg": {"plan": "Raus, wenn …", "kursziel": 310.0, "stopp": 225.0, "signale": ["Studie verfehlt den primären Endpunkt"]},
+      "ausstieg": {"plan": "Raus, wenn …", "kursziel": 310.0, "stopp": 225.0, "signale": ["<Konkretes Signal, das die These widerlegt>"]},
       "scheitern": "Angenommen, der Call ist in einem Jahr gescheitert: am wahrscheinlichsten, weil …",
       "einsatz": "normal", "ueberzeugung": "mittel", "faktenlage": "belegt",
-      "benchmark_thema": "IXJ",
+      "benchmark_thema": "THEMEN-ETF",
       "fakten": ["F4", "F5"]
     }
   ],

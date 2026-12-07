@@ -3,7 +3,7 @@ Die Auskunft beantwortet Cyrils Fragen zur Zeitung und erstellt Anfrage-Analysen
 
     TW_AK=<Schlüssel> python3 -m werk.auskunft offen                 offene Fragen und Anfragen (Exit 3: nichts zu tun)
     TW_AK=<Schlüssel> python3 -m werk.auskunft kontext call C-0003   Ausgabe/Call samt Fakten als Kontext
-    TW_AK=<Schlüssel> python3 -m werk.auskunft kurse MSFT            Kursbild (wie bei der Redaktion)
+    TW_AK=<Schlüssel> python3 -m werk.auskunft kurse SYMBOL          Kursbild (wie bei der Redaktion)
     TW_AK=<Schlüssel> python3 -m werk.auskunft antwort <id> antwort.json      {antwort, quellen:[{titel,url,datum}]}
     TW_AK=<Schlüssel> python3 -m werk.auskunft anfrage <id> anfrage.json      {ergebnis:{…}, prognose:{…}}
     TW_AK=<Schlüssel> python3 -m werk.auskunft fehler frage|anfrage <id> "Grund"
