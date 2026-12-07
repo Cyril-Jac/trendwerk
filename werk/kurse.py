@@ -192,16 +192,55 @@ def ezb_chf(eur_kurse: dict[str, dict[str, float]], waehrung: str) -> dict:
     return r
 
 
-def ezb(waehrungen, seit: str, sitzung=None) -> dict[str, dict[str, float]]:
-    """Holt die EZB-Referenzkurse (frei, ohne Schlüssel) für CHF und die angefragten Währungen."""
-    import requests
-    ws = sorted({w.upper() for w in waehrungen if w and w.upper() not in ("EUR",)} | {"CHF"})
+EZB_XML = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml"
+
+
+def aus_ezb_xml(text: str) -> dict[str, dict[str, float]]:
+    """EZB-Referenzkurse als XML (eurofxref, letzte 90 Tage) → {Währung: {Datum: Kurs}}."""
     try:
-        r = (sitzung or requests).get(EZB_URL.format(w="+".join(ws)), params={"format": "csvdata", "startPeriod": seit},
-                                      headers=KOPF, timeout=30)
-        return aus_ezb(r.text) if r.status_code == 200 else {}
+        from defusedxml import ElementTree as ET
+        wurzel = ET.fromstring(text)
     except Exception:
         return {}
+    aus: dict[str, dict[str, float]] = {}
+    for tag in wurzel.iter():
+        d = tag.get("time")
+        if not d:
+            continue
+        for k in tag:
+            w, v = k.get("currency"), _zahl(k.get("rate"))
+            if w and v:
+                aus.setdefault(w, {})[d[:10]] = v
+    return aus
+
+
+def ezb(waehrungen, seit: str, sitzung=None) -> tuple[dict[str, dict[str, float]], str]:
+    """EZB-Referenzkurse (frei, ohne Schlüssel) für CHF und die angefragten Währungen: zuerst die Daten-API,
+    sonst die XML-Datei der letzten 90 Tage. Rückgabe: (Kurse, Grund)."""
+    import requests
+    s = sitzung or requests
+    ws = sorted({w.upper() for w in waehrungen if w and w.upper() != "EUR"} | {"CHF"})
+    gruende = []
+    for i in range(2):
+        try:
+            r = s.get(EZB_URL.format(w="+".join(ws)), params={"format": "csvdata", "startPeriod": seit},
+                      headers={**KOPF, "Accept": "text/csv"}, timeout=45)
+            k = aus_ezb(r.text) if r.status_code == 200 else {}
+            if k.get("CHF"):
+                return k, "ok"
+            gruende.append(f"api {r.status_code}")
+        except Exception as e:
+            gruende.append(f"api {type(e).__name__}")
+        time.sleep(2 * (i + 1))
+    try:
+        r = s.get(EZB_XML, headers=KOPF, timeout=45)
+        k = aus_ezb_xml(r.text) if r.status_code == 200 else {}
+        if k.get("CHF"):
+            return {w: {d: v for d, v in reihe.items() if d >= seit} for w, reihe in k.items() if w in ws}, "ok"
+        gruende.append(f"xml {r.status_code}")
+    except Exception as e:
+        gruende.append(f"xml {type(e).__name__}")
+    return {}, "keine_antwort (" + ", ".join(gruende) + ")"
 
 
 def gegenpruefen(erst: dict, zweit: dict | None, tage: int = 5) -> dict[str, float]:
