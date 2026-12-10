@@ -15,7 +15,7 @@ WURZEL = Path(__file__).resolve().parents[2]
 BILDER = Path(__file__).parent / "bilder"
 ERGEBNIS = Path(__file__).parent / "ergebnis"
 AXE = WURZEL / "node_modules" / "axe-core" / "axe.min.js"
-SEITEN = ["", "calls", "call/C-0001", "call/C-0003", "depot", "zeugnis", "betrieb", "ausgabe/E-2026-12-08"]
+SEITEN = ["", "calls", "call/C-0001", "call/C-0003", "depot", "duell", "betrieb", "ausgabe/E-2026-12-08"]
 TOLERANZ = 0.02      # Anteil abweichender Bildpunkte
 
 

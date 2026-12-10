@@ -4,8 +4,9 @@ const Z0 = zahl(0), Z1 = zahl(1), Z2 = zahl(2);
 export function chf(x, stellen = 0) {
     if (x == null || !isFinite(x))
         return "–";
-    return `${(stellen === 2 ? Z2 : Z0).format(x)} CHF`;
+    return `${x < 0 ? "−" : ""}${(stellen === 2 ? Z2 : Z0).format(Math.abs(x))} CHF`;
 }
+export function quellen(n) { return n === 1 ? "Die Quelle" : `Alle ${n} Quellen`; }
 export function chfDiff(x) {
     if (x == null || !isFinite(x))
         return "–";

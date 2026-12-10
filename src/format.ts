@@ -5,8 +5,9 @@ const Z0 = zahl(0), Z1 = zahl(1), Z2 = zahl(2);
 
 export function chf(x: number | null | undefined, stellen = 0): string {
   if (x == null || !isFinite(x)) return "–";
-  return `${(stellen === 2 ? Z2 : Z0).format(x)} CHF`;
+  return `${x < 0 ? "−" : ""}${(stellen === 2 ? Z2 : Z0).format(Math.abs(x))} CHF`;
 }
+export function quellen(n: number): string { return n === 1 ? "Die Quelle" : `Alle ${n} Quellen`; }
 export function chfDiff(x: number | null | undefined): string {
   if (x == null || !isFinite(x)) return "–";
   return `${x > 0.5 ? "+" : x < -0.5 ? "−" : "±"}${Z0.format(Math.abs(x))} CHF`;

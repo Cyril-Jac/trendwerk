@@ -1,33 +1,60 @@
-// Zeugnis: Wie gut ist der Autor – gegen die Welt, nach Horizont, im Vierfeld, nach Überzeugung und Faktenlage,
-// mit Halluzinations- und Lähmungsrate. Dazu «du gegen den Autor» und das Zeugnis der Anfrage-Analysen.
+// Duell: du gegen den Autor (je Idee gegen die Welt), dann die Bilanz des Autors – nach Horizont, im Vierfeld,
+// nach Überzeugung und Faktenlage, mit Halluzinations- und Lähmungsrate – und das Zeugnis der Anfrage-Analysen.
 import { useState } from "preact/hooks";
-import { useApp, zeugnis as zeugnisVon } from "../kontext.js";
+import { depot as depotVon, duell, useApp, zeugnis as zeugnisVon } from "../kontext.js";
 import { zuordnungSetzen } from "../daten.js";
-import { anteil, datum, pct } from "../format.js";
+import { anteil, chfDiff, datum, pct } from "../format.js";
 import { Hinweis, Kennzahl, Leer, Segmente, Veraenderung } from "../ui.js";
 import type { Block, Vergleich, Zeugnis as Z } from "../typen.js";
 
-export function Zeugnis() {
+export function Duell() {
   const { daten } = useApp();
   const za = zeugnisVon(daten);
   const [teil, setTeil] = useState<"probe" | "offiziell">(za && za.offiziell.n_calls > 0 ? "offiziell" : "probe");
-  const v = daten.stand.vergleich as Vergleich | undefined;
+  const du = duell(daten);
+  const d = depotVon(daten);
   const anf = daten.stand.zeugnis_anfragen as Z | undefined;
-  if (!za) return <Leer titel="Das Zeugnis entsteht nach dem ersten Abendlauf.">Es misst jeden Call ab der nächsten Eröffnung nach seiner Veröffentlichung.</Leer>;
-  const z = za[teil];
+  const a = du?.autor.mittel_relativ_welt, m = du?.du.mittel_relativ_welt;
+  const vorne = a == null || m == null ? null : a > m ? "autor" : m > a ? "du" : null;
+  const r1 = (x: number) => Math.round(x * 1000) / 10;   // wie angezeigt, damit die Differenz zu den Zahlen passt
+  const abstand = a != null && m != null ? Math.abs(r1(a) - r1(m)) : null;
+  const z = za ? za[teil] : null;
   return (
-    <div class="spalte" style="max-width:52rem">
-      <div class="seitentitel"><h1>Zeugnis</h1><span class="meta">Stand {datum(z.stand)}</span></div>
-      <Segmente<"probe" | "offiziell"> etikett="Zeitraum" wert={teil} setzen={setTeil} optionen={[["offiziell", "Ab Statut 1.0"], ["probe", "Probebetrieb"]]} />
-      <div style="margin-top:16px"><Autor z={z} /></div>
+    <div class="spalte weit">
+      <div class="seitentitel"><h1>Duell</h1><span class="meta">{du ? `Stand ${datum(du.stand)}` : ""}</span></div>
+      {du ? <>
+        <p class="vorspann">Du gegen den Autor: im Mittel je Idee gegen den Welt-ETF über dasselbe Zeitfenster, nach Kosten, seit {datum(du.seit)}.</p>
+        <div class="duell-tafel">
+          <div class={`duell-seite${vorne === "autor" ? " vorne" : ""}`}>
+            <span class="kapital">Autor{vorne === "autor" ? " · vorne" : ""}</span>
+            <span class="duell-zahl"><Veraenderung x={a} /></span>
+            <span class="meta">{du.autor.n} {du.autor.n === 1 ? "Call" : "Calls"} · Treffer {anteil(du.autor.trefferquote)}</span>
+          </div>
+          <div class={`duell-seite${vorne === "du" ? " vorne" : ""}`}>
+            <span class="kapital">Du{vorne === "du" ? " · vorne" : ""}</span>
+            <span class="duell-zahl"><Veraenderung x={m} /></span>
+            <span class="meta">{du.du.n} {du.du.n === 1 ? "Kauf" : "Käufe"} · Treffer {anteil(du.du.trefferquote)}</span>
+          </div>
+        </div>
+        <p class="duell-urteil">{vorne && abstand != null
+          ? `${vorne === "autor" ? "Der Autor liegt" : "Du liegst"} ${abstand.toLocaleString("de-CH", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} Prozentpunkte vorne.`
+          : "Noch kein Vorsprung messbar."}
+          {d?.verlauf.differenz_chf.welt != null && ` Dein ganzes Depot steht gegen ein Schattendepot im Welt-ETF bei ${chfDiff(d.verlauf.differenz_chf.welt)}.`}</p>
+        <DuGegenAutor v={du.v} />
+      </> : <p class="meta">Der Vergleich entsteht im nächsten Abendlauf.</p>}
+
       <hr class="trenner" />
-      <DuGegenAutor v={v} />
+      <h2 class="abschnitt-titel">Bilanz des Autors</h2>
+      {z ? <>
+        <Segmente<"probe" | "offiziell"> etikett="Zeitraum" wert={teil} setzen={setTeil} optionen={[["offiziell", "Offiziell (ab Statut 1.0)"], ["probe", "Probebetrieb"]]} />
+        <div class="abstand-o"><Autor z={z} /></div>
+      </> : <Leer titel="Die Bilanz entsteht nach dem ersten Abendlauf.">Sie misst jeden Call ab der nächsten Eröffnung nach seiner Veröffentlichung.</Leer>}
       <hr class="trenner" />
       <section aria-labelledby="anf-z">
-        <h2 id="anf-z">Anfrage-Analysen</h2>
+        <h2 id="anf-z" class="abschnitt-titel">Anfrage-Analysen</h2>
         {anf && anf.n_calls ? <BlockKarte z={anf} /> : <p class="meta">Noch keine gemessene Anfrage-Analyse.</p>}
       </section>
-      <p class="meta" style="margin-top:28px">{za.methode}</p>
+      {za && <p class="meta abstand-o">{za.methode}</p>}
     </div>
   );
 }
@@ -38,16 +65,16 @@ function Autor({ z }: { z: Z }) {
   return (
     <section aria-label="Bilanz des Autors">
       {z.zwischenstand && <Hinweis>Zwischenstand: Für ein Urteil braucht es mindestens {z.schwelle.geschlossen} abgeschlossene Calls und {z.schwelle.tage} Tage. Bisher {z.geschlossen.n} abgeschlossen, {z.tage} Tage.</Hinweis>}
-      <div class="karte" style="margin-top:12px">
+      <div class="karte abstand-o">
         <div class="kennzahlen">
-          <Kennzahl gross wert={<Veraenderung x={z.alle.mittel_relativ_welt} />} etikett="im Mittel gegen die Welt, nach Kosten" />
-          <Kennzahl wert={anteil(z.alle.trefferquote)} etikett={`Trefferquote (${z.alle.n} ausgeführt)`} />
-          <Kennzahl wert={<Veraenderung x={z.alle.einsatzgewichtet_relativ_welt} />} etikett="nach Einsatz gewichtet" />
-          <Kennzahl wert={`${z.n_calls}`} etikett={`Calls seit ${datum(z.seit)}`} />
+          <Kennzahl gross wert={<Veraenderung x={z.alle.mittel_relativ_welt} />} etikett="Je Call gegen die Welt" zusatz="im Mittel, nach Kosten" />
+          <Kennzahl wert={<Veraenderung x={z.alle.einsatzgewichtet_relativ_welt} />} etikett="Nach Einsatz gewichtet" zusatz="grosse Calls zählen mehr" />
+          <Kennzahl wert={anteil(z.alle.trefferquote)} etikett="Trefferquote" zusatz={`${z.alle.n} ausgeführt`} />
+          <Kennzahl wert={`${z.n_calls}`} etikett="Calls" zusatz={`seit ${datum(z.seit)}`} />
         </div>
       </div>
 
-      <h2 style="margin:28px 0 10px">Nach Horizont</h2>
+      <h3 class="abstand-o">Nach Horizont</h3>
       <div class="tabelle-huelle" tabIndex={0} role="region" aria-label="Tabelle, seitlich verschiebbar"><table>
         <caption>Vorsprung im Mittel gegen Welt und Thema. Horizonte: kaufen und halten ab Einstieg, vor Kosten; Ausstieg: nach Kosten.</caption>
         <thead><tr><th>Horizont</th><th class="n">n</th><th class="n">Treffer</th><th class="n">Welt</th><th class="n">Thema</th></tr></thead>
@@ -57,8 +84,8 @@ function Autor({ z }: { z: Z }) {
         </tbody>
       </table></div>
 
-      <h2 style="margin:28px 0 10px">Vierfeld</h2>
-      <p class="meta" style="margin-top:-4px">Abgeschlossene Calls: Kurs gegen die Welt × Begründung laut Fahrplan (Urteil des Faktenprüfers).</p>
+      <h3 class="abstand-o">Vierfeld</h3>
+      <p class="meta">Abgeschlossene Calls: Kurs gegen die Welt × Begründung laut Fahrplan (Urteil des Faktenprüfers).</p>
       <div class="vierfeld" role="table" aria-label="Vierfeld">
         <div role="row" style="display:contents"><span /><span class="kopf" role="columnheader">Begründung richtig</span><span class="kopf" role="columnheader">Begründung falsch</span></div>
         <div role="row" style="display:contents"><span class="seite" role="rowheader">Kurs richtig</span>
@@ -68,21 +95,21 @@ function Autor({ z }: { z: Z }) {
       </div>
       {z.vierfeld.ohne_urteil > 0 && <p class="meta">{z.vierfeld.ohne_urteil} abgeschlossene Calls noch ohne Fahrplan-Urteil.</p>}
 
-      <h2 style="margin:28px 0 10px">Kalibrierung</h2>
+      <h3 class="abstand-o">Kalibrierung</h3>
       <div class="raster zwei">
         <Kalibrierung titel="Nach Überzeugung" daten={z.nach_ueberzeugung} reihenfolge={["hoch", "mittel", "niedrig"]} />
         <Kalibrierung titel="Nach Faktenlage" daten={z.nach_faktenlage} reihenfolge={["belegt", "teilweise", "spekulation"]} />
       </div>
       <p class="meta">Gut kalibriert heisst: hohe Überzeugung hat öfter recht als niedrige.</p>
 
-      <h2 style="margin:28px 0 10px">Handwerk</h2>
+      <h3 class="abstand-o">Handwerk</h3>
       <div class="karte"><div class="kennzahlen">
         <Kennzahl wert={anteil(q.halluzinationsrate)} etikett={`Halluzinationsrate (${q.aussagen_gestrichen} von ${q.aussagen_geprueft} Aussagen beanstandet)`} />
         <Kennzahl wert={anteil(q.laehmungsrate)} etikett={`Lähmungsrate (${q.haltungen_fehlend} von ${q.haltungen_noetig} Haltungen fehlen)`} />
         <Kennzahl wert={anteil(q.kandidat_klar_quote)} etikett="klares Ja oder Nein zum besten Kandidaten" />
         <Kennzahl wert={anteil(q.diesmal_nichts_quote)} etikett="Ausgaben mit «diesmal nichts»" />
       </div></div>
-      {z.nicht_ausgefuehrt.n > 0 && <p class="meta" style="margin-top:12px">{z.nicht_ausgefuehrt.n} Calls nicht ausgeführt; ein Marktkauf hätte im Mittel {pct(z.nicht_ausgefuehrt.mittel_verpasst_relativ_welt)} gegen die Welt gebracht.</p>}
+      {z.nicht_ausgefuehrt.n > 0 && <p class="meta">{z.nicht_ausgefuehrt.n} Calls nicht ausgeführt; ein Marktkauf hätte im Mittel {pct(z.nicht_ausgefuehrt.mittel_verpasst_relativ_welt)} gegen die Welt gebracht.</p>}
     </section>
   );
 }
@@ -90,8 +117,8 @@ function Autor({ z }: { z: Z }) {
 function Kalibrierung({ titel, daten, reihenfolge }: { titel: string; daten: Record<string, Block>; reihenfolge: string[] }) {
   return (
     <div class="karte">
-      <h3 style="font-family:var(--sans);font-size:var(--t-ui);margin-bottom:12px">{titel}</h3>
-      <table style="font-size:var(--t-meta)">
+      <h4 class="kapital">{titel}</h4>
+      <table>
         <thead><tr><th>Stufe</th><th class="n">n</th><th class="n">Treffer</th><th class="n">Welt</th></tr></thead>
         <tbody>{reihenfolge.map((k) => { const b = daten[k] || { n: 0, trefferquote: null, mittel_relativ_welt: null }; return <tr key={k}><td>{k}</td><td class="n">{b.n}</td><td class="n">{anteil(b.trefferquote)}</td><td class="n"><Veraenderung x={b.mittel_relativ_welt} /></td></tr>; })}</tbody>
       </table>
@@ -108,10 +135,9 @@ function BlockKarte({ z }: { z: Z }) {
   </div></div>;
 }
 
-function DuGegenAutor({ v }: { v?: Vergleich }) {
+function DuGegenAutor({ v }: { v: Vergleich }) {
   const { daten, setzeDaten } = useApp();
   const [meldung, setMeldung] = useState("");
-  if (!v) return <section><h2>Du gegen den Autor</h2><p class="meta">Der Vergleich entsteht im nächsten Abendlauf.</p></section>;
   const zeile = (t: string, g: { n: number; mittel_relativ_welt: number | null; trefferquote: number | null }, extra?: string) => (
     <tr><td>{t}{extra && <div class="meta">{extra}</div>}</td><td class="n">{g.n}</td><td class="n">{anteil(g.trefferquote)}</td><td class="n"><Veraenderung x={g.mittel_relativ_welt} /></td></tr>
   );
@@ -121,9 +147,9 @@ function DuGegenAutor({ v }: { v?: Vergleich }) {
   };
   return (
     <section aria-labelledby="dga">
-      <h2 id="dga">Du gegen den Autor</h2>
-      <p class="meta" style="margin-top:4px">Deine Käufe seit {datum(v.seit)} gegen den Welt-ETF über dasselbe Zeitfenster, mit Saxo-Beträgen. Gefolgt heisst: Kauf desselben Titels innert 14 Tagen nach einem Call.</p>
-      <div class="tabelle-huelle" tabIndex={0} role="region" aria-label="Tabelle, seitlich verschiebbar" style="margin-top:12px"><table>
+      <h3 id="dga" class="abstand-o">Aufschlüsselung</h3>
+      <p class="meta">Deine Käufe seit {datum(v.seit)} gegen den Welt-ETF über dasselbe Zeitfenster, mit Saxo-Beträgen. Gefolgt heisst: Kauf desselben Titels innert 14 Tagen nach einem Call.</p>
+      <div class="tabelle-huelle" tabIndex={0} role="region" aria-label="Tabelle, seitlich verschiebbar"><table>
         <thead><tr><th>Gruppe</th><th class="n">n</th><th class="n">Treffer</th><th class="n">Welt</th></tr></thead>
         <tbody>
           {zeile("Deine eigenen Ideen", v.eigene_ideen)}
@@ -133,7 +159,7 @@ function DuGegenAutor({ v }: { v?: Vergleich }) {
         </tbody>
       </table></div>
       {v.lose.length > 0 && (
-        <details class="mehr" style="margin-top:8px">
+        <details class="mehr">
           <summary>Deine Käufe einzeln ({v.lose.length})</summary>
           <ul class="liste-schlicht">
             {v.lose.map((l) => (

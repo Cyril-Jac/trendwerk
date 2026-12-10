@@ -1,8 +1,8 @@
-// Service Worker von Trendwerk 3: Hülle (HTML, Skripte, Stil, Schriften) für unterwegs zwischenspeichern.
+// Service Worker von Trendwerk 3.1: Hülle (HTML, Skripte, Stil, Schriften) für unterwegs zwischenspeichern.
 // Daten kommen nie aus diesem Speicher (die App hält den letzten Stand selbst und zeigt sein Alter).
-const VERSION = "trendwerk-3.0.0";
+const VERSION = "trendwerk-3.1.0";
 const HUELLE = [
-  "./", "index.html", "manifest.webmanifest", "styles/app.css?v=3.0.0", "app/main.js?v=3.0.0",
+  "./", "index.html", "manifest.webmanifest", "styles/app.css?v=3.1.0", "app/main.js?v=3.1.0",
   "vendor/supabase.js", "vendor/preact/preact.module.js", "vendor/preact/hooks.module.js", "vendor/preact/jsxRuntime.module.js",
   "fonts/newsreader-opsz.woff2", "fonts/plex-sans-400.woff2", "fonts/plex-sans-500.woff2", "fonts/plex-sans-600.woff2",
   "icons/icon-192.png",

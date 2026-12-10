@@ -32,6 +32,9 @@ function inline(s, b, oeffnen, schluessel) {
                 aus.push(_jsx("a", { href: `#/call/${id}`, children: id }, k));
             else {
                 const n = b ? b.nummer(id) : 0;
+                const vor = aus[aus.length - 1];
+                if (typeof vor === "string")
+                    aus[aus.length - 1] = vor.replace(/\s+$/, "");
                 aus.push(_jsx("button", { type: "button", class: "beleg", onClick: () => oeffnen(id), "aria-label": `Quelle ${n}`, children: n || "Q" }, k));
             }
         }

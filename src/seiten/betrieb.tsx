@@ -42,20 +42,20 @@ export function Betrieb() {
       <div class="seitentitel"><h1>Betrieb</h1><button class="knopf leise" onClick={() => neuLaden()}>Neu laden</button></div>
 
       {vorschlaege.map((s) => (
-        <div key={s.version} style="margin-bottom:16px">
+        <div key={s.version} class="abschnitt">
           <Hinweis achtung>Der Ombudsmann schlägt Statut {s.version} vor: {s.begruendung}
-            <div class="knopfreihe" style="margin-top:8px"><button class="knopf" onClick={() => setStatut(s)}>Vorschlag lesen und entscheiden</button></div>
+            <div class="knopfreihe"><button class="knopf" onClick={() => setStatut(s)}>Vorschlag lesen und entscheiden</button></div>
           </Hinweis>
         </div>
       ))}
 
       <section aria-labelledby="laeufe">
-        <h2 id="laeufe" style="font-size:var(--t-h3);margin-bottom:6px">Läufe</h2>
-        <p class="meta" style="margin-top:0">Redaktion Mo, Mi, Fr ab 4:47; Eilmeldung an Börsentagen um 23:53; Auskunft um 7:41, 12:41, 18:41 und 21:41; Werk nach US-Börsenschluss.</p>
+        <h2 id="laeufe" class="abschnitt-titel">Läufe</h2>
+        <p class="meta">Redaktion Mo, Mi, Fr ab 4:47; Eilmeldung an Börsentagen um 23:53; Auskunft um 7:41, 12:41, 18:41 und 21:41; Werk nach US-Börsenschluss.</p>
         <ul class="liste-schlicht">
           {daten.laeufe.map((l) => (
             <li key={l.id}>
-              <div class="zeile"><strong style="font-weight:500">{LAUF[l.art] || l.art}</strong><span class="marke">{STATUS[l.status] || l.status}</span></div>
+              <div class="zeile"><strong>{LAUF[l.art] || l.art}</strong><span class={`marke${l.status === "fehler" ? " verlust" : l.status === "teilweise" ? " achtung" : ""}`}>{STATUS[l.status] || l.status}</span></div>
               <div class="meta">{wann(l.start_at)}{l.ende_at ? ` bis ${wann(l.ende_at).replace(/^.*, /, "")}` : ""}{l.text ? `; ${l.text}` : ""}</div>
               {tokensSumme(l.tokens) > 0 && <div class="meta">Gemessene Tokens: {Object.entries(l.tokens).map(([r, t]) => `${r} ${Number(t).toLocaleString("de-CH")}`).join(", ")}</div>}
             </li>
@@ -66,26 +66,26 @@ export function Betrieb() {
 
       <hr class="trenner" />
       <section aria-labelledby="statut">
-        <h2 id="statut" style="font-size:var(--t-h3)">Statut</h2>
-        {inKraft ? <p>In Kraft: Fassung {inKraft.version}{inKraft.version.startsWith("0.") ? " (Probebetrieb)" : ""}, seit {datum(inKraft.entschieden_at || inKraft.vorgeschlagen_at)}. <button class="knopf leise" style="min-height:36px" onClick={() => setStatut(inKraft)}>Lesen</button></p> : <p class="meta">Kein Statut in Kraft.</p>}
+        <h2 id="statut" class="abschnitt-titel">Statut</h2>
+        {inKraft ? <p>In Kraft: Fassung {inKraft.version}{inKraft.version.startsWith("0.") ? " (Probebetrieb)" : ""}, seit {datum(inKraft.entschieden_at || inKraft.vorgeschlagen_at)}. <button class="knopf leise klein" onClick={() => setStatut(inKraft)}>Lesen</button></p> : <p class="meta">Kein Statut in Kraft.</p>}
       </section>
 
       <hr class="trenner" />
       <section aria-labelledby="dq">
-        <h2 id="dq" style="font-size:var(--t-h3)">Datenqualität</h2>
+        <h2 id="dq" class="abschnitt-titel">Datenqualität</h2>
         {dq ? <p>Stand {datum(dq.stand)}: {dq.reihen} Kursreihen, {dq.gegengeprueft} mit Zweitquelle geprüft, {dq.abweichung_ueber_2_prozent} mit Abweichung über 2 %, {dq.ohne_yahoo} ohne Antwort von Yahoo.</p> : <p class="meta">Noch kein Werk-Lauf.</p>}
         {dq?.quellen ? <p class="meta">Zweitquellen: Devisen gegen die Referenzkurse der EZB ({quelleText(dq.quellen.ezb_devisen)}), Aktien und ETF gegen Stooq ({quelleText(dq.quellen.stooq_aktien)}).</p> : null}
       </section>
 
       <hr class="trenner" />
       <section aria-labelledby="einst">
-        <h2 id="einst" style="font-size:var(--t-h3)">Einsatz in der Ordermaske</h2>
-        <p class="meta" style="margin-top:4px">Der Autor nennt den Einsatz in Worten, weil er dein Depot nicht kennt. Hier legst du fest, welcher Betrag die Ordermaske vorschlägt.</p>
-        <form onSubmit={speichern} style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;align-items:end">
+        <h2 id="einst" class="abschnitt-titel">Einsatz in der Ordermaske</h2>
+        <p class="meta">Der Autor nennt den Einsatz in Worten, weil er dein Depot nicht kennt. Hier legst du fest, welcher Betrag die Ordermaske vorschlägt.</p>
+        <form onSubmit={speichern} class="felder drei">
           {(["klein", "normal", "gross"] as const).map((k) => (
             <label class="feld" key={k}>{k} (CHF)<input inputMode="numeric" value={e[k]} onInput={(x) => setE({ ...e, [k]: (x.target as HTMLInputElement).value })} /></label>
           ))}
-          <button class="knopf" type="submit" style="grid-column:1/-1;justify-self:start">Speichern</button>
+          <button class="knopf" type="submit">Speichern</button>
         </form>
         {meldung && <p class="meta" role="status">{meldung}</p>}
         <p class="meta">Aktuell: klein {chf(einsatz.klein)}, normal {chf(einsatz.normal)}, gross {chf(einsatz.gross)}.</p>
@@ -93,7 +93,7 @@ export function Betrieb() {
 
       <hr class="trenner" />
       <section>
-        <p class="meta">Daten geladen {wann(daten.geladen)}. Trendwerk 3.</p>
+        <p class="meta">Daten geladen {wann(daten.geladen)}. Trendwerk 3.1.</p>
         {!TEST && <button class="knopf leise" onClick={async () => { try { await client().auth.signOut(); } catch { /* offline */ } vergessen(); location.reload(); }}>Abmelden</button>}
       </section>
 
@@ -112,7 +112,7 @@ function StatutBlatt({ s, zu }: { s: Statut; zu: () => void }) {
   return (
     <Blatt titel={`Statut ${s.version}`} zu={zu}>
       {s.status === "vorgeschlagen" && <Hinweis achtung>Vorschlag des Ombudsmanns. Er tritt nur mit deinem Ja in Kraft und gilt ab der nächsten Ausgabe.</Hinweis>}
-      <div class="statut-text" style="margin-top:12px">{s.text}</div>
+      <div class="statut-text">{s.text}</div>
       {s.status === "vorgeschlagen" && (
         <div class="knopfreihe"><button class="knopf" onClick={() => entscheiden(true)}>Ja, in Kraft setzen</button><button class="knopf leise" onClick={() => entscheiden(false)}>Ablehnen</button></div>
       )}

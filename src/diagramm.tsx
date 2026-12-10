@@ -52,15 +52,15 @@ export function Diagramm({ titel, reihen, beschreibung }: { titel: string; reihe
 
   return (
     <figure class="diagramm">
-      <div class="zeile" style="margin-bottom:6px">
+      <div class="zeile">
         <figcaption class="meta">{titel}</figcaption>
-        <button type="button" class="knopf leise" style="min-height:32px;padding:0 12px;font-size:var(--t-meta)" onClick={() => setTabelle(!tabelle)} aria-pressed={tabelle ? "true" : "false"}>
+        <button type="button" class="knopf leise klein" onClick={() => setTabelle(!tabelle)} aria-pressed={tabelle ? "true" : "false"}>
           {tabelle ? "Diagramm" : "Tabelle"}
         </button>
       </div>
       {r.length > 1 && (
         <ul class="legende">
-          {r.map((s, i) => <li key={s.name}><svg viewBox="0 0 22 8" aria-hidden="true"><line class={`linie s${i + 1}`} x1="1" y1="4" x2="21" y2="4" /></svg>{s.name} <strong style="color:var(--tinte);font-weight:500">{pct(s.punkte[s.punkte.length - 1].v)}</strong></li>)}
+          {r.map((s, i) => <li key={s.name}><svg viewBox="0 0 22 8" aria-hidden="true"><line class={`linie s${i + 1}`} x1="1" y1="4" x2="21" y2="4" /></svg>{s.name} <strong>{pct(s.punkte[s.punkte.length - 1].v)}</strong></li>)}
         </ul>
       )}
       {tabelle ? (
@@ -70,7 +70,7 @@ export function Diagramm({ titel, reihen, beschreibung }: { titel: string; reihe
           <tbody>{tage.slice().reverse().slice(0, 60).map((d) => <tr key={d}><td>{datum(d)}</td>{r.map((s) => <td class="n" key={s.name}>{pct(wertAm(s, d))}</td>)}</tr>)}</tbody>
         </table></div>
       ) : (
-        <div style="position:relative" ref={huelle}>
+        <div class="diagramm-flaeche" ref={huelle}>
           <svg ref={ref} viewBox={`0 0 ${B} ${H}`} role="img" aria-label={`${titel}. ${beschreibung || ""} Mit den Pfeiltasten durch die Tage gehen.`}
             tabIndex={0} onPointerMove={bewegen as unknown as (e: Event) => void} onPointerLeave={() => setZeiger(null)} onKeyDown={taste as unknown as (e: Event) => void}
             onFocus={() => setZeiger(tage.length - 1)} onBlur={() => setZeiger(null)}>
@@ -81,7 +81,7 @@ export function Diagramm({ titel, reihen, beschreibung }: { titel: string; reihe
               <text x={L} y={H - 8}>{datum(tage[0])}</text>
               <text x={B - R} y={H - 8} text-anchor="end">{datum(tage[tage.length - 1])}</text>
             </g>
-            {r.map((s, i) => <path key={s.name} class={`linie s${i + 1}`} d={pfad(s.punkte)} />)}
+            {r.map((s, i) => <path key={s.name} class={`linie s${i + 1}`} d={pfad(s.punkte)} pathLength={i === 0 ? 1 : undefined} />)}
             {!schmal && r.map((s, i) => (
               <text key={s.name} class="etikett" x={B - R + 8} y={etikettY[i] + 4}>{s.name.length > 14 ? s.name.slice(0, 13) + "…" : s.name} {pct(s.punkte[s.punkte.length - 1].v)}</text>
             ))}

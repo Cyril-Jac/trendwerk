@@ -45,16 +45,16 @@ export function Anmeldung({ fertig, meldung }: { fertig: () => void; meldung?: s
       <div class="karte">
         <h1>Trendwerk</h1>
         {modus === "passwort" ? (
-          <form onSubmit={mitPasswort} style="display:grid;gap:12px" autoComplete="on">
-            <p class="meta" style="margin:0">Gleiches Konto wie im Cockpit. Auf dem iPhone füllt der Schlüsselbund alles aus.</p>
+          <form onSubmit={mitPasswort} class="felder" autoComplete="on">
+            <p class="meta">Gleiches Konto wie im Cockpit. Auf dem iPhone füllt der Schlüsselbund alles aus.</p>
             <label class="feld">E-Mail<input type="email" name="email" autoComplete="username" value={mail} onInput={(e) => setMail((e.target as HTMLInputElement).value)} /></label>
             <label class="feld">Passwort<input type="password" name="password" autoComplete="current-password" value={pw} onInput={(e) => setPw((e.target as HTMLInputElement).value)} /></label>
             <button class="knopf" type="submit" disabled={laeuft}>Anmelden</button>
             <button type="button" class="knopf leise" onClick={() => { setModus("code"); setFehler(""); }}>Code aufs Handy</button>
           </form>
         ) : (
-          <div style="display:grid;gap:12px">
-            <p class="meta" style="margin:0">Der Code kommt als Push aufs Handy und heisst dort «Cockpit-Code». Er gilt auch hier.</p>
+          <div class="felder">
+            <p class="meta">Der Code kommt als Push aufs Handy und heisst dort «Cockpit-Code». Er gilt auch hier.</p>
             {schritt === 1 ? <button class="knopf" onClick={codeSchicken} disabled={laeuft}>Code schicken</button> : (
               <>
                 <label class="feld">Code<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code}
@@ -66,7 +66,7 @@ export function Anmeldung({ fertig, meldung }: { fertig: () => void; meldung?: s
           </div>
         )}
         <p class="fehler-text" role="alert">{fehler}</p>
-        <p class="meta" style="margin:0">Privat. Du bleibst danach angemeldet.</p>
+        <p class="meta">Privat. Du bleibst danach angemeldet.</p>
       </div>
     </main>
   );

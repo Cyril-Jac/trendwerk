@@ -1,7 +1,8 @@
-// Bausteine der Oberfläche: Zeichen, Abzeichen, Zahlen, Zustände, Blatt (Dialog), Segmente, Gewichte, Lebenslauf eines Calls.
+// Bausteine der Oberfläche: Zeichen, Zahlen, Etiketten, Zustände, Blatt (ziehbarer Dialog), Segmente, Gewichte,
+// Kursleiter (Stopp – Einstieg – Schluss – Ziel) und Zeitleiste eines Calls.
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef } from "preact/hooks";
-import { datum, pct, richtung, URTEIL } from "./format.js";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { datum, kurs, pct, richtung, URTEIL } from "./format.js";
 import type { CallVoll } from "./typen.js";
 
 // ------------------------------------------------------------------ Zeichen (24er Raster, Strich)
@@ -9,17 +10,14 @@ const PFADE: Record<string, string> = {
   zeitung: "M5 4h11a1 1 0 0 1 1 1v14a1 1 0 0 0 2 0V8h1v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1zM8 8h6M8 12h6M8 16h4",
   calls: "M4 19V5m0 14h16M8 15l3-4 3 2 5-6",
   depot: "M4 7h16v12H4zM4 7l2-3h12l2 3M9 12h6",
-  zeugnis: "M6 3h9l4 4v14H6zM14 3v5h5M9 13l2 2 4-4",
+  duell: "M12 4v16M8 20h8M4 8h16M4 8l-2.5 6a2.5 2.5 0 0 0 5 0zM20 8l-2.5 6a2.5 2.5 0 0 0 5 0z",
   zahnrad: "M12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6zm7.4 3a7.4 7.4 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-2-1.2L14.5 3h-5l-.4 2.6a7.5 7.5 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 2 1.2l.4 2.6h5l.4-2.6a7.5 7.5 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z",
   frage: "M4 5h16v11H9l-5 4zM9.5 9a2.5 2.5 0 0 1 4.6 1.3c0 1.7-2.1 1.7-2.1 3M12 15.5v.01",
   schliessen: "M6 6l12 12M18 6L6 18",
-  zurueck: "M15 5l-7 7 7 7",
   info: "M12 8v.01M11 11h1v6h1M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z",
   warnung: "M12 3l10 18H2zM12 10v4M12 17v.01",
   senden: "M4 12l16-8-6 16-2-7z",
   order: "M5 4h14v16H5zM8 8h8M8 12h8M8 16h5",
-  aktualisieren: "M20 11a8 8 0 0 0-14.9-4M4 4v4h4M4 13a8 8 0 0 0 14.9 4M20 20v-4h-4",
-  suche: "M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14zM20 20l-4-4",
 };
 export function Zeichen({ n, titel }: { n: string; titel?: string }) {
   return (
@@ -30,43 +28,37 @@ export function Zeichen({ n, titel }: { n: string; titel?: string }) {
   );
 }
 
-// ------------------------------------------------------------------ Zahlen und Abzeichen
-export function Veraenderung({ x, gross }: { x: number | null | undefined; gross?: boolean }) {
-  const r = richtung(x);
-  return <span class={`${r ? "zahl-" + r : ""}${gross ? " gross" : ""}`}>{pct(x)}</span>;
+// ------------------------------------------------------------------ Zahlen und Etiketten
+/** Veränderung mit Vorzeichen; Farbe nur, wenn die Richtung Gewinn oder Verlust bedeutet (neutral: entgangene Gewinne u. ä.). */
+export function Veraenderung({ x, neutral }: { x: number | null | undefined; neutral?: boolean }) {
+  const r = neutral ? "" : richtung(x);
+  return <span class={r ? "zahl-" + r : undefined}>{pct(x)}</span>;
 }
 
 export function Art({ art }: { art: "kauf" | "warnung" }) {
   return <span class={`art ${art}`}>{art === "kauf" ? "Kauf" : "Warnung"}</span>;
 }
 
-export function Ueberzeugung({ w }: { w: string }) {
-  const n = w === "hoch" ? 3 : w === "mittel" ? 2 : 1;
-  return (
-    <span class="stufen" title="Überzeugung des Autors">
-      <span aria-hidden="true">{[1, 2, 3].map((i) => <i key={i} class={i <= n ? "an" : ""} />)}</span>
-      Überzeugung {w}
-    </span>
-  );
+export function Merkmale({ c }: { c: { ueberzeugung: string; faktenlage: string; einsatz: string } }) {
+  const fakten = ({ belegt: "Fakten belegt", teilweise: "Fakten teilweise belegt", spekulation: "spekulativ" } as Record<string, string>)[c.faktenlage] || `Fakten ${c.faktenlage}`;
+  return <p class="merkmale">Überzeugung {c.ueberzeugung} · {fakten} · Einsatz {c.einsatz}</p>;
 }
 
-export function Faktenlage({ w }: { w: string }) {
-  const kreis = w === "belegt" ? <circle cx="6" cy="6" r="5" fill="currentColor" />
-    : w === "teilweise" ? <><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" /><path d="M6 1.5a4.5 4.5 0 0 1 0 9z" fill="currentColor" /></>
-    : <circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-dasharray="2 2" />;
-  return <span class="lage-zeichen" title="Faktenlage"><svg viewBox="0 0 12 12" aria-hidden="true">{kreis}</svg>Fakten {w}</span>;
+export function Kennzahl({ wert, etikett, gross, zusatz }: { wert: ComponentChildren; etikett: string; gross?: boolean; zusatz?: ComponentChildren }) {
+  return <div class="kennzahl"><span class="etikett">{etikett}</span><span class={`wert${gross ? " gross" : ""}`}>{wert}</span>{zusatz && <span class="zusatz">{zusatz}</span>}</div>;
 }
 
-export function Kennzahl({ wert, etikett, gross }: { wert: ComponentChildren; etikett: string; gross?: boolean }) {
-  return <div class="kennzahl"><span class={`wert${gross ? " gross" : ""}`}>{wert}</span><span class="etikett">{etikett}</span></div>;
+const HALTUNGSKLASSE: Record<string, string> = { raus: " verlust", aendert: " achtung", bedingung_erfuellt: " akzent", bedingung_faellt: " achtung" };
+export function Haltungsmarke({ h, text }: { h: string; text: string }) {
+  return <span class={`marke${HALTUNGSKLASSE[h] || ""}`}>{text}</span>;
 }
 
 // ------------------------------------------------------------------ Zustände
 export function Leer({ titel, children, aktion }: { titel: string; children?: ComponentChildren; aktion?: ComponentChildren }) {
-  return <div class="leer"><h3>{titel}</h3>{children && <p>{children}</p>}{aktion && <div class="knopfreihe" style="justify-content:center">{aktion}</div>}</div>;
+  return <div class="leer"><h3>{titel}</h3>{children && <p>{children}</p>}{aktion && <div class="knopfreihe">{aktion}</div>}</div>;
 }
 export function Skelett({ h = 18, b = "100%" }: { h?: number; b?: string }) {
-  return <div class="skelett" style={`height:${h}px;width:${b};margin:8px 0`} aria-hidden="true" />;
+  return <div class="skelett" style={`height:${h}px;width:${b}`} aria-hidden="true" />;
 }
 export function Laden() {
   return <div role="status" aria-live="polite"><span class="unsichtbar">Wird geladen</span><Skelett h={44} b="40%" /><Skelett h={28} /><Skelett /><Skelett /><Skelett b="70%" /></div>;
@@ -75,20 +67,23 @@ export function Hinweis({ achtung, children }: { achtung?: boolean; children: Co
   return <div class={`hinweis${achtung ? " achtung" : ""}`} role={achtung ? "note" : undefined}><Zeichen n={achtung ? "warnung" : "info"} /><div>{children}</div></div>;
 }
 
-// ------------------------------------------------------------------ Blatt (Dialog)
+// ------------------------------------------------------------------ Blatt (Dialog, nach unten ziehen schliesst)
 export function Blatt({ titel, zu, children }: { titel: string; zu: () => void; children: ComponentChildren }) {
   const ref = useRef<HTMLDivElement>(null);
+  const start = useRef<number | null>(null);
+  const [dy, setDy] = useState(0);
   useEffect(() => {
     const vorher = document.activeElement as HTMLElement | null;
     const el = ref.current!;
     const fokusierbar = () => Array.from(el.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])")).filter((x) => !x.hasAttribute("disabled"));
-    (fokusierbar()[1] || fokusierbar()[0] || el).focus();
+    // Fokus aufs Blatt selbst: kein Eingabefeld, sonst klappt auf dem iPhone sofort die Tastatur auf.
+    el.focus({ preventScroll: true });
     const taste = (e: KeyboardEvent) => {
       if (e.key === "Escape") { e.preventDefault(); zu(); }
       if (e.key === "Tab") {
         const f = fokusierbar();
         if (!f.length) return;
-        if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+        if (e.shiftKey && (document.activeElement === f[0] || document.activeElement === el)) { e.preventDefault(); f[f.length - 1].focus(); }
         else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
       }
     };
@@ -96,10 +91,15 @@ export function Blatt({ titel, zu, children }: { titel: string; zu: () => void; 
     document.body.style.overflow = "hidden";
     return () => { document.removeEventListener("keydown", taste); document.body.style.overflow = ""; vorher?.focus?.(); };
   }, []);
+  const runter = (e: PointerEvent) => { start.current = e.clientY; (e.currentTarget as Element).setPointerCapture(e.pointerId); };
+  const ziehen = (e: PointerEvent) => { if (start.current != null) setDy(Math.max(0, e.clientY - start.current)); };
+  const los = () => { if (start.current == null) return; start.current = null; if (dy > 90) zu(); else setDy(0); };
   return (
     <div class="schleier" onClick={(e) => { if (e.target === e.currentTarget) zu(); }}>
-      <div class="blatt" role="dialog" aria-modal="true" aria-label={titel} ref={ref} tabIndex={-1}>
-        <div class="blatt-griff" aria-hidden="true" />
+      <div class={`blatt${start.current != null ? " zieht" : ""}`} role="dialog" aria-modal="true" aria-label={titel} ref={ref} tabIndex={-1}
+        style={dy ? `transform:translateY(${dy}px)` : undefined}>
+        <div class="blatt-griff" aria-hidden="true" onPointerDown={runter as unknown as (e: Event) => void}
+          onPointerMove={ziehen as unknown as (e: Event) => void} onPointerUp={los} onPointerCancel={los} />
         <div class="blatt-kopf"><h2>{titel}</h2><button class="knopf-symbol" onClick={zu} aria-label="Schliessen"><Zeichen n="schliessen" /></button></div>
         {children}
       </div>
@@ -107,7 +107,7 @@ export function Blatt({ titel, zu, children }: { titel: string; zu: () => void; 
   );
 }
 
-// ------------------------------------------------------------------ Segmente
+// ------------------------------------------------------------------ Segmente (Reiter mit Unterstrich)
 export function Segmente<T extends string>({ wert, optionen, setzen, etikett }: { wert: T; optionen: [T, string][]; setzen: (w: T) => void; etikett: string }) {
   return (
     <div class="segmente" role="group" aria-label={etikett}>
@@ -123,7 +123,7 @@ export function Gewichte({ teile, beschriftung }: { teile: { name: string; gewic
     <div class="gewichte" role="list" aria-label={beschriftung}>
       {teile.map((t) => (
         <div class="gewicht" role="listitem" key={t.name}>
-          <span class="name" title={t.name}>{t.name}</span>
+          <span>{t.name}</span>
           <span class="spur" aria-hidden="true"><span class={(t.gewicht || 0) > 1 ? "ueber" : ""} style={`width:${Math.max(0, ((t.gewicht || 0) / max) * 100)}%`} /></span>
           <span class="prozent">{t.gewicht == null ? "–" : `${(t.gewicht * 100).toLocaleString("de-CH", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} %`}</span>
         </div>
@@ -132,31 +132,95 @@ export function Gewichte({ teile, beschriftung }: { teile: { name: string; gewic
   );
 }
 
-// ------------------------------------------------------------------ Lebenslauf eines Calls
-export function Lebenslauf({ c }: { c: CallVoll }) {
+// ------------------------------------------------------------------ Kursleiter
+interface Leiter { stopp: number; ziel: number; ein: number; einName: string; jetzt: number; jetztName: string; w: string; plus: boolean }
+export function leiterVon(c: CallVoll): Leiter | null {
   const s = c.stand;
-  const stationen: { text: string; klasse: string; titel: string }[] = [];
-  stationen.push({ text: `Veröffentlicht ${datum(c.veroeffentlicht_at, false)}`, klasse: "erreicht", titel: "Veröffentlicht" });
-  const e = s?.einstieg;
-  stationen.push(e ? { text: `Ausgeführt ${datum(e.datum, false)}`, klasse: "erreicht", titel: "Ausgeführt" }
-    : { text: s?.zustand === "nicht_ausgefuehrt" ? "Nicht ausgeführt" : s?.zustand === "zurueckgezogen" ? "Zurückgezogen" : "Ausführung offen",
-        klasse: s?.zustand === "nicht_ausgefuehrt" || s?.zustand === "zurueckgezogen" ? "verfehlt" : "", titel: "Ausführung" });
-  const fp = s?.fahrplan?.length ? s.fahrplan : c.fahrplan.map((f, i) => ({ punkt: i, ereignis: f.ereignis, erwartet_bis: f.erwartet_bis, urteil: "offen" }));
-  for (const f of fp.slice(0, 3)) {
-    const k = f.urteil === "eingetreten" ? "eingetreten" : f.urteil === "nicht_eingetreten" ? "verfehlt" : f.urteil === "teilweise" ? "teilweise" : f.urteil === "faellig" ? "faellig" : "";
-    stationen.push({ text: `${f.ereignis.length > 28 ? f.ereignis.slice(0, 26) + "…" : f.ereignis}`, klasse: k, titel: `${f.ereignis}, bis ${datum(f.erwartet_bis)}: ${URTEIL[f.urteil] || f.urteil}` });
-  }
-  const a = s?.ausstieg;
-  stationen.push(a ? { text: `Ausstieg ${datum(a.datum, false)}`, klasse: "erreicht", titel: "Ausstieg" } : { text: `Horizont ${datum(s?.horizont_bis || c.horizont_bis, false)}`, klasse: "", titel: "Horizont" });
-  const erreicht = stationen.reduce((n, st, i) => (st.klasse && st.klasse !== "faellig" ? i : n), 0);
+  const stopp = s?.stopp ?? c.ausstieg.stopp, ziel = s?.ziel ?? c.ausstieg.kursziel;
+  const ein = s?.einstieg?.kurs ?? (c.ausfuehrung.typ === "limit" ? c.ausfuehrung.limit : null) ?? s?.hypothese?.kurs;
+  const jetzt = s?.ausstieg?.kurs ?? s?.letzter?.kurs ?? s?.hypothese?.kurs;
+  if (stopp == null || ziel == null || ein == null || jetzt == null) return null;
+  return {
+    stopp, ziel, ein, jetzt, w: c.waehrung || s?.waehrung || "",
+    einName: s?.einstieg ? "Einstieg" : c.ausfuehrung.typ === "limit" ? "Limit" : "Veröffentlichung",
+    jetztName: s?.ausstieg ? `Ausstieg ${datum(s.ausstieg.datum, false)}` : s?.letzter ? `Schluss ${datum(s.letzter.datum, false)}` : "bei Veröffentlichung",
+    plus: jetzt >= ein,
+  };
+}
+
+export function Kursleiter({ c, klein }: { c: CallVoll; klein?: boolean }) {
+  const l = leiterVon(c);
+  if (!l) return null;
+  const lo = Math.min(l.stopp, l.ein, l.jetzt), hi = Math.max(l.ziel, l.ein, l.jetzt);
+  const x = (v: number) => (hi > lo ? ((v - lo) / (hi - lo)) * 100 : 50);
+  const p = (v: number) => `${x(v).toFixed(2)}%`;
+  const a = Math.min(x(l.ein), x(l.jetzt)), b = Math.max(x(l.ein), x(l.jetzt));
+  const zumStopp = (l.stopp - l.jetzt) / l.jetzt, zumZiel = (l.ziel - l.jetzt) / l.jetzt;
+  const offen = !c.stand?.ausstieg;
+  const text = `${l.jetztName} ${kurs(l.jetzt, l.w)}; ${l.einName} ${kurs(l.ein, l.w)}; Stopp ${kurs(l.stopp, l.w)}; Ziel ${kurs(l.ziel, l.w)}.`
+    + (offen ? ` Bis zum Stopp ${pct(zumStopp)}, bis zum Ziel ${pct(zumZiel)}.` : "");
   return (
-    <div class="lebenslauf">
-      <span class="fortschritt" style={`width:calc(${(erreicht / (stationen.length - 1)) * 100}% - 12px)`} aria-hidden="true" />
-      <ol aria-label="Lebenslauf des Calls">
-        {stationen.map((st, i) => (
-          <li key={i} title={st.titel}><span class={`station ${st.klasse}`} aria-hidden="true" /><span class="station-text">{st.text}</span><span class="unsichtbar">{st.titel}</span></li>
-        ))}
-      </ol>
+    <div class={`kursleiter${klein ? " klein" : ""}`} role="img" aria-label={text}>
+      <div class="kl-oben" aria-hidden="true"><span class="kl-jetzt" style={`left:${Math.min(88, Math.max(12, x(l.jetzt))).toFixed(2)}%`}>{kurs(l.jetzt, klein ? "" : l.w)}</span></div>
+      <div class="kl-spur" aria-hidden="true">
+        {c.stand?.einstieg && <span class={`kl-strecke ${l.plus ? "plus" : "minus"}`} style={`left:${a.toFixed(2)}%;width:${(b - a).toFixed(2)}%`} />}
+        <span class="kl-strich stopp" style={`left:${p(l.stopp)}`} />
+        <span class="kl-strich einstieg" style={`left:${p(l.ein)}`} />
+        <span class="kl-strich ziel" style={`left:${p(l.ziel)}`} />
+        <span class="kl-punkt" style={`left:${p(l.jetzt)}`} />
+      </div>
+      <div class="kl-unten" aria-hidden="true">
+        <span>Stopp <b>{kurs(l.stopp)}</b>{offen && !klein && <>{pct(zumStopp)}</>}</span>
+        <span>{l.einName} <b>{kurs(l.ein)}</b>{!klein && <>{l.jetztName}</>}</span>
+        <span>Ziel <b>{kurs(l.ziel)}</b>{offen && !klein && <>{pct(zumZiel)}</>}</span>
+      </div>
     </div>
   );
+}
+
+// ------------------------------------------------------------------ Zeitleiste eines Calls (senkrecht, nach Datum)
+const PUNKT: Record<string, string> = { eingetreten: "eingetreten", nicht_eingetreten: "verfehlt", teilweise: "teilweise", faellig: "faellig" };
+export function fahrplanStand(c: CallVoll) {
+  return c.stand?.fahrplan?.length ? c.stand.fahrplan : c.fahrplan.map((f, i) => ({ punkt: i, ereignis: f.ereignis, erwartet_bis: f.erwartet_bis, urteil: "offen", begruendung: null as string | null }));
+}
+
+export function Zeitleiste({ c, ausgabeName }: { c: CallVoll; ausgabeName: string }) {
+  const s = c.stand;
+  type P = { d: string; klasse: string; titel: ComponentChildren; marke?: string; text?: string | null };
+  const p: P[] = [{ d: c.veroeffentlicht_at.slice(0, 10), klasse: "erreicht", titel: <>Veröffentlicht in {ausgabeName}</> }];
+  if (s?.einstieg) p.push({ d: s.einstieg.datum, klasse: "erreicht", titel: <>Ausgeführt zu <b>{kurs(s.einstieg.kurs, c.waehrung)}</b>{s.einstieg.art === "grenze" ? " (zur Grenze)" : " (zur Eröffnung)"}</> });
+  else if (c.ausfuehrung.typ !== "markt" && c.ausfuehrung.gueltig_bis && s?.zustand === "order_offen")
+    p.push({ d: c.ausfuehrung.gueltig_bis, klasse: "", titel: <>Order gültig bis hier</>, marke: "offen" });
+  for (const f of fahrplanStand(c)) {
+    p.push({ d: f.erwartet_bis, klasse: PUNKT[f.urteil] || "", titel: <b>{f.ereignis}</b>, marke: URTEIL[f.urteil] || f.urteil,
+      text: [c.fahrplan[f.punkt]?.pruefung ? `Erkennbar an: ${c.fahrplan[f.punkt].pruefung}` : "", f.begruendung || ""].filter(Boolean).join(". ") || null });
+  }
+  if (c.outperformance_ab) p.push({ d: c.outperformance_ab, klasse: "", titel: <>Ab hier besser als die Welt erwartet</> });
+  if (s?.ausstieg) p.push({ d: s.ausstieg.datum, klasse: "erreicht", titel: <>Ausstieg zu <b>{kurs(s.ausstieg.kurs, c.waehrung)}</b></> });
+  else p.push({ d: s?.horizont_bis || c.horizont_bis, klasse: "", titel: <>Horizont</> });
+  p.sort((a, b) => a.d.localeCompare(b.d));
+  return (
+    <ol class="zeitleiste">
+      {p.map((x, i) => (
+        <li key={i}>
+          <span class="zl-datum">{datum(x.d)}</span>
+          <span class={`zl-punkt ${x.klasse}`} aria-hidden="true" />
+          <div class="zl-text">
+            <div class="zeile"><span>{x.titel}</span>{x.marke && <span class="marke">{x.marke}</span>}</div>
+            {x.text && <div class="meta">{x.text}</div>}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Nächster offener Prüfpunkt oder die Gültigkeit einer offenen Order, für Listen. */
+export function NaechsterPunkt({ c }: { c: CallVoll }) {
+  const s = c.stand;
+  if (s?.zustand === "order_offen" && c.ausfuehrung.typ === "limit")
+    return <p class="naechster">Limit <b>{kurs(c.ausfuehrung.limit, c.waehrung)}</b> gültig bis {datum(c.ausfuehrung.gueltig_bis)}</p>;
+  if (s?.ausstieg) return null;
+  const f = fahrplanStand(c).find((x) => x.urteil === "offen" || x.urteil === "faellig");
+  return f ? <p class="naechster">Nächster Prüfpunkt {datum(f.erwartet_bis)}: <b>{f.ereignis}</b></p> : null;
 }
