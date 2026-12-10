@@ -1,4 +1,4 @@
-// Trendwerk 3 – Einstieg: Anmeldung, Daten, Navigation, Chat und Ordermaske als Blätter.
+// Trendwerk 3 – Einstieg: Anmeldung, Daten, Navigation (Heute, Calls, Depot, Duell), Chat und Ordermaske als Blätter.
 import { render } from "preact";
 import { useCallback, useEffect, useState } from "preact/hooks";
 import { client, gespeichert, laden, TEST } from "./daten.js";
@@ -9,23 +9,24 @@ import type { Daten } from "./typen.js";
 import { AusgabeSeite, Zeitung } from "./seiten/zeitung.js";
 import { CallSeite, Calls } from "./seiten/calls.js";
 import { Depot, OrderBlatt } from "./seiten/depot.js";
-import { Zeugnis } from "./seiten/zeugnis.js";
+import { Duell } from "./seiten/zeugnis.js";
 import { Betrieb } from "./seiten/betrieb.js";
 import { Chat } from "./seiten/chat.js";
 import { Anmeldung } from "./seiten/anmeldung.js";
 
 if (TEST) setzeJetzt(new Date("2026-12-09T06:40:00Z"));
 
-type Weg = { seite: "zeitung" | "ausgabe" | "calls" | "call" | "depot" | "zeugnis" | "betrieb"; id?: string };
+type Weg = { seite: "zeitung" | "ausgabe" | "calls" | "call" | "depot" | "duell" | "betrieb"; id?: string };
 function weg(): Weg {
   const t = location.hash.replace(/^#\/?/, "").split("/");
   const s = t[0] || "zeitung";
   if (s === "ausgabe" && t[1]) return { seite: "ausgabe", id: decodeURIComponent(t[1]) };
   if (s === "call" && t[1]) return { seite: "call", id: decodeURIComponent(t[1]) };
-  if (["calls", "depot", "zeugnis", "betrieb"].includes(s)) return { seite: s as Weg["seite"] };
+  if (s === "zeugnis") return { seite: "duell" };
+  if (["calls", "depot", "duell", "betrieb"].includes(s)) return { seite: s as Weg["seite"] };
   return { seite: "zeitung" };
 }
-const TITEL: Record<string, string> = { zeitung: "Zeitung", ausgabe: "Ausgabe", calls: "Calls", call: "Call", depot: "Depot", zeugnis: "Zeugnis", betrieb: "Betrieb" };
+const TITEL: Record<string, string> = { zeitung: "Heute", ausgabe: "Ausgabe", calls: "Calls", call: "Call", depot: "Depot", duell: "Duell", betrieb: "Betrieb" };
 
 function Wurzel() {
   const [angemeldet, setAngemeldet] = useState<boolean | null>(TEST ? true : null);
@@ -41,7 +42,7 @@ function Wurzel() {
     const { data } = sb.auth.onAuthStateChange((ev: string) => { if (ev === "SIGNED_OUT") { setMeldung("Abgemeldet. Bitte neu anmelden."); setAngemeldet(false); } });
     return () => data?.subscription?.unsubscribe?.();
   }, []);
-  if (angemeldet === null) return <main id="inhalt" style="padding:40px 20px"><Laden /></main>;
+  if (angemeldet === null) return <main id="inhalt"><Laden /></main>;
   if (!angemeldet) return <Anmeldung fertig={() => setAngemeldet(true)} meldung={meldung} />;
   return <Huelle />;
 }
@@ -63,7 +64,13 @@ function Huelle() {
   }, []);
   useEffect(() => {
     neuLaden();
-    const h = () => { setW(weg()); window.scrollTo(0, 0); };
+    // Seitenwechsel mit kurzer Überblendung, wo der Browser es kann und Bewegung erwünscht ist.
+    const h = () => {
+      const los = () => { setW(weg()); window.scrollTo(0, 0); };
+      const d = document as Document & { startViewTransition?: (f: () => Promise<void>) => unknown };
+      if (d.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) d.startViewTransition(() => { los(); return new Promise((r) => setTimeout(r, 0)); });
+      else los();
+    };
     const sichtbar = () => { if (document.visibilityState === "visible") neuLaden(); };
     const on = () => { setOffline(false); neuLaden(); }, off = () => setOffline(true);
     addEventListener("hashchange", h); document.addEventListener("visibilitychange", sichtbar); addEventListener("online", on); addEventListener("offline", off);
@@ -83,13 +90,14 @@ function Huelle() {
       <Kopf laedt={laedt} offline={offline} geladen={daten.geladen} />
       <Navigation seite={w.seite} />
       <main id="inhalt" tabIndex={-1}>
-        {fehler && <div class="fehlerband" role="alert"><span>{fehler}</span><button class="knopf leise" style="min-height:36px" onClick={neuLaden}>Nochmals</button></div>}
+        {fehler && <div class="fehlerband" role="alert"><span>{fehler}</span><button class="knopf leise klein" onClick={neuLaden}>Nochmals</button></div>}
+        {probe(daten) && <p class="probeband">Probebetrieb · Calls zählen im Duell getrennt</p>}
         {w.seite === "zeitung" && <Zeitung />}
-        {w.seite === "ausgabe" && <AusgabeSeite id={w.id!} />}
+        {w.seite === "ausgabe" && <AusgabeSeite key={w.id} id={w.id!} />}
         {w.seite === "calls" && <Calls />}
-        {w.seite === "call" && <CallSeite id={w.id!} />}
+        {w.seite === "call" && <CallSeite key={w.id} id={w.id!} />}
         {w.seite === "depot" && <Depot />}
-        {w.seite === "zeugnis" && <Zeugnis />}
+        {w.seite === "duell" && <Duell />}
         {w.seite === "betrieb" && <Betrieb />}
       </main>
       {chat && <Chat b={chat} zu={() => setChat(null)} />}
@@ -105,7 +113,7 @@ function Kopf({ laedt, offline, geladen }: { laedt: boolean; offline: boolean; g
       <a class="wortmarke" href="#/">Trendwerk</a>
       <span class="stand" role="status">
         <span class={`stand-punkt${offline ? " aus" : alt ? " alt" : ""}`} aria-hidden="true" />
-        {offline ? `offline, Stand ${wann(geladen)}` : laedt ? "lädt" : geladen ? `Stand ${wann(geladen)}` : ""}
+        {offline ? `offline, Stand ${wann(geladen)}` : laedt ? "lädt" : geladen ? `aktualisiert ${wann(geladen)}` : ""}
       </span>
       <a class="knopf-symbol" href="#/betrieb" aria-label="Betrieb und Einstellungen"><Zeichen n="zahnrad" /></a>
     </header>
@@ -116,12 +124,18 @@ function Navigation({ seite }: { seite: string }) {
   const p = (s: string[]) => (s.includes(seite) ? "page" : undefined);
   return (
     <nav class="leiste" aria-label="Hauptnavigation">
-      <a href="#/" aria-current={p(["zeitung", "ausgabe"])}><Zeichen n="zeitung" />Zeitung</a>
+      <a href="#/" aria-current={p(["zeitung", "ausgabe"])}><Zeichen n="zeitung" />Heute</a>
       <a href="#/calls" aria-current={p(["calls", "call"])}><Zeichen n="calls" />Calls</a>
       <a href="#/depot" aria-current={p(["depot"])}><Zeichen n="depot" />Depot</a>
-      <a href="#/zeugnis" aria-current={p(["zeugnis"])}><Zeichen n="zeugnis" />Zeugnis</a>
+      <a href="#/duell" aria-current={p(["duell"])}><Zeichen n="duell" />Duell</a>
     </nav>
   );
+}
+
+/** Probebetrieb, solange ein Statut 0.x gilt (oder ohne Statut die neueste Ausgabe als Probe markiert ist). */
+function probe(d: Daten): boolean {
+  const s = d.statut.find((x) => x.status === "in_kraft");
+  return s ? s.version.startsWith("0.") : !!d.ausgaben[0]?.probe;
 }
 
 if ("serviceWorker" in navigator && !TEST) navigator.serviceWorker.register("sw.js").catch(() => {});

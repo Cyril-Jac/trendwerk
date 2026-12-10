@@ -32,6 +32,9 @@ function inline(s, b, oeffnen, schluessel) {
                 aus.push(_jsx("a", { href: `#/call/${id}`, children: id }, k));
             else {
                 const n = b ? b.nummer(id) : 0;
+                const vor = aus[aus.length - 1];
+                if (typeof vor === "string")
+                    aus[aus.length - 1] = vor.replace(/\s+$/, "");
                 aus.push(_jsx("button", { type: "button", class: "beleg", onClick: () => oeffnen(id), "aria-label": `Quelle ${n}`, children: n || "Q" }, k));
             }
         }
@@ -49,7 +52,6 @@ export function Text({ text, belege, oeffnen, klasse = "lese" }) {
             return _jsx("p", { children: zeilen.flatMap((z, j) => j ? [_jsx("br", {}, `br${j}`), ...inline(z, belege, oeffnen, `${i}-${j}`)] : inline(z, belege, oeffnen, `${i}-${j}`)) }, i);
         }) }));
 }
-/** Text ohne Belegmarken (für Vorschauen und Vorleser). */
 export function ohneMarken(t) {
     return (t || "").replace(MARKE, "").replace(/\*\*?/g, "").replace(/\s+([.,;:])/g, "$1").trim();
 }

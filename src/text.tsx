@@ -28,6 +28,8 @@ function inline(s: string, b: Belegliste | null, oeffnen: (id: string) => void, 
       if (id.startsWith("C-")) aus.push(<a key={k} href={`#/call/${id}`}>{id}</a>);
       else {
         const n = b ? b.nummer(id) : 0;
+        const vor = aus[aus.length - 1];
+        if (typeof vor === "string") aus[aus.length - 1] = vor.replace(/\s+$/, "");
         aus.push(<button key={k} type="button" class="beleg" onClick={() => oeffnen(id)} aria-label={`Quelle ${n}`}>{n || "Q"}</button>);
       }
     }

@@ -25,11 +25,11 @@ export function gespeichert() {
 function speichern(d) { try {
     localStorage.setItem(SPEICHER, JSON.stringify(d));
 }
-catch { /* voll oder privat */ } }
+catch { } }
 export function vergessen() { try {
     localStorage.removeItem(SPEICHER);
 }
-catch { /* egal */ } }
+catch { } }
 async function q(p) {
     const { data, error } = await p;
     if (error)

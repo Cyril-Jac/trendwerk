@@ -13,7 +13,7 @@
     "rootDir": "src",
     "outDir": "app",
     "skipLibCheck": true,
-    "removeComments": false,
+    "removeComments": true,
     "newLine": "lf"
   },
   "include": ["src/**/*.ts", "src/**/*.tsx"]
