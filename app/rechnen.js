@@ -19,7 +19,6 @@ export function kosten(betragChf, waehrung, m) {
     const wechsel = inland ? 0 : betragChf * m.fx;
     return { kommission: komm, stempel, wechsel, total: komm + stempel + wechsel, mindestgebuehr: betragChf * m.kommission < min };
 }
-/** Rechnet eine Order gegen die Depot-Sicht. Ohne Depot-Sicht (null) nur Stück und Kosten. */
 export function ticket(e, m, d) {
     const fx = fxKurs(m, e.waehrung);
     if (!fx || !(e.kurs > 0) || !(e.wert > 0))
@@ -61,7 +60,6 @@ function leer(richtung) {
     return { richtung, stueck: 0, kurswert: 0, kurswertChf: 0, kosten: k, totalChf: 0, cashVorher: 0, cashNachher: 0, gewichtVorher: 0,
         gewichtNachher: 0, themaVorher: null, themaNachher: null, hinweise: [] };
 }
-/** Index-Reihe (Start = 0 %) aus Schlusskursen in CHF ab einem Startdatum. */
 export function indexReihe(punkte, ab) {
     const p = punkte.filter((x) => x.d >= ab && x.c > 0 && x.fx > 0);
     if (!p.length)

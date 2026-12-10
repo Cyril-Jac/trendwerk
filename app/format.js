@@ -1,4 +1,3 @@
-// Zahlen und Daten im Schweizer Format (12'885.70, +3.4 %, 9. Dez. 2026). Vorzeichen immer sichtbar bei Veränderungen.
 const zahl = (st, max = st) => new Intl.NumberFormat("de-CH", { minimumFractionDigits: st, maximumFractionDigits: max });
 const Z0 = zahl(0), Z1 = zahl(1), Z2 = zahl(2);
 export function chf(x, stellen = 0) {
@@ -44,7 +43,6 @@ export function richtung(x) {
 export function ganz(x) {
     return x == null ? "–" : Z0.format(x);
 }
-// «Jetzt» ist im Testmodus fest (erfundene Daten haben ein festes Datum), sonst die Uhr.
 let uhr = () => new Date();
 export function setzeJetzt(d) { uhr = d ? () => new Date(d.getTime()) : () => new Date(); }
 export function jetzt() { return uhr(); }

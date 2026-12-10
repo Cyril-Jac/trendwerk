@@ -120,7 +120,7 @@ nav.leiste a[aria-current="page"]::before { content: ""; position: absolute; top
   #app { display: grid; grid-template-columns: 216px minmax(0, 1fr); }
   .kopfleiste { grid-column: 1 / -1; }
   nav.leiste {
-    position: sticky; top: var(--kopf-h); inset: auto; align-self: start; height: calc(100vh - var(--kopf-h)); display: flex; flex-direction: column;
+    inset: auto; position: sticky; top: var(--kopf-h); align-self: start; height: calc(100vh - var(--kopf-h)); display: flex; flex-direction: column;
     gap: 2px; padding: 28px 16px; border-top: 0; border-right: 1px solid var(--linie); background: transparent;
   }
   nav.leiste a { flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 42px; padding: 0 12px; font-size: 0.75rem; }
@@ -194,7 +194,7 @@ h3 { font-size: var(--t-h3); line-height: 1.25; font-variation-settings: "opsz" 
 @media (min-width: 40rem) { .kennzahlen { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .kennzahl { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .kennzahl .wert { font: 500 clamp(1.375rem, 6vw, 1.75rem)/1.1 var(--serif); font-variation-settings: "opsz" 48; letter-spacing: -0.01em; }
-.kennzahl .wert.gross { font-size: clamp(1.875rem, 7vw, 2.375rem); font-variation-settings: "opsz" 72; white-space: nowrap; }
+.kennzahl .wert.gross { font-size: clamp(1.5rem, 6.2vw, 2.375rem); font-variation-settings: "opsz" 72; white-space: nowrap; }
 .kennzahl .zusatz { font-size: var(--t-meta); color: var(--schiefer); }
 
 /* ------------------------------------------------------------ Calls */
@@ -494,3 +494,59 @@ h4.kapital { margin: 0 0 8px; }
 @media (max-width: 63.99rem) { .heute-haupt { border-top: 3px double var(--tinte); padding-top: 18px; } }
 .positionen { border-top: 0; }
 .pos-kopf { border-bottom: 1px solid var(--tinte); }
+
+/* ------------------------------------------------------------ Diagramme 3.1 */
+.diagramm-kopf { flex-wrap: wrap; row-gap: 6px; margin-bottom: 6px; }
+.diagramm-steuer { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; }
+.zeitraum { display: inline-flex; border: 1px solid var(--linie-stark); border-radius: var(--r); overflow: hidden; }
+.zeitraum button { min-height: 34px; min-width: 44px; padding: 0 10px; border: 0; background: none; color: var(--schiefer); font: 600 var(--t-meta)/1 var(--sans); cursor: pointer; }
+.zeitraum button + button { border-left: 1px solid var(--linie-stark); }
+.zeitraum button[aria-pressed="true"] { background: var(--tinte); color: var(--papier); }
+.diagramm svg { touch-action: pan-y; cursor: crosshair; }
+.legende-flaeche { display: inline-block; width: 22px; height: 8px; background: linear-gradient(90deg, color-mix(in srgb, var(--gewinn) 30%, transparent) 50%, color-mix(in srgb, var(--verlust) 30%, transparent) 50%); }
+.vorsprung path { stroke: none; }
+.vorsprung .plus { fill: color-mix(in srgb, var(--gewinn) 18%, transparent); }
+.vorsprung .minus { fill: color-mix(in srgb, var(--verlust) 18%, transparent); }
+.marken line { stroke: var(--linie-stark); stroke-width: 1; stroke-dasharray: 2 3; }
+.marken path { fill: var(--schiefer); }
+.marken .marke-ein path { fill: var(--akzent); }
+.marken .marke-aus path { fill: var(--verlust); }
+.diagramm .endpunkt { fill: var(--serie-1); stroke: var(--papier); stroke-width: 2; }
+.karte .diagramm .endpunkt { stroke: var(--flaeche); }
+.kerzen line { stroke-width: 1; }
+.kerzen .hoch line { stroke: var(--gewinn); }
+.kerzen .hoch rect { fill: var(--papier); stroke: var(--gewinn); stroke-width: 1; }
+.kerzen .tief line { stroke: var(--verlust); }
+.kerzen .tief rect { fill: var(--verlust); }
+[class^="stufe-"] line, line[class^="stufe-"] { stroke-width: 1.25; stroke-dasharray: 6 4; }
+g[class^="stufe-"] text { font: 600 12px var(--sans); }
+.stufe-stopp line, line.stufe-stopp { stroke: var(--verlust); } g.stufe-stopp text { fill: var(--verlust); }
+.stufe-ziel line, line.stufe-ziel { stroke: var(--gewinn); } g.stufe-ziel text { fill: var(--gewinn); }
+.stufe-ein line, line.stufe-ein { stroke: var(--tinte); stroke-dasharray: 2 3; } g.stufe-ein text { fill: var(--tinte); }
+.stufe-limit line, line.stufe-limit { stroke: var(--akzent); } g.stufe-limit text { fill: var(--akzent); }
+.stufe-aus line, line.stufe-aus { stroke: var(--schiefer); stroke-dasharray: 2 3; } g.stufe-aus text { fill: var(--schiefer); }
+.tip-marke { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--linie); font-size: var(--t-meta); }
+.depotkarte { position: relative; margin-top: 12px; }
+.kachel {
+  position: absolute; display: flex; flex-direction: column; justify-content: flex-start; align-items: flex-start; gap: 3px; padding: 7px 9px; overflow: hidden;
+  border: 0; outline-offset: -2px; color: var(--tinte); text-align: left; cursor: pointer; font: 400 var(--t-meta)/1.25 var(--sans); transition: filter 120ms;
+}
+.kachel:hover { filter: brightness(0.96); }
+.kachel > span { flex-shrink: 0; max-width: 100%; }
+.kachel-name { font: 500 0.9375rem/1.2 var(--serif); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kachel.hoch .kachel-name { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.kachel.hoch .kachel-gewicht { margin-top: auto; }
+.kachel-zahl { font: 500 1.25rem/1 var(--serif); }
+.kachel-gewicht { color: var(--tinte); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.streuung .pkt-autor { fill: var(--akzent); stroke: var(--papier); stroke-width: 1.5; }
+.streuung .pkt-du { fill: var(--tinte); stroke: var(--papier); stroke-width: 1.5; }
+.legende .pkt-autor { fill: var(--akzent); } .legende .pkt-du { fill: var(--tinte); }
+.legende svg[viewBox="0 0 12 12"] { width: 12px; height: 12px; }
+.streuung .an { stroke: var(--fokus); stroke-width: 2.5; }
+.mittel line { stroke-width: 1.5; stroke-dasharray: 5 4; }
+.mittel.autor line { stroke: var(--akzent); } .mittel.du line { stroke: var(--tinte); }
+.mittel text { font: 600 12px var(--sans); } .mittel.autor text { fill: var(--akzent); } .mittel.du text { fill: var(--tinte); }
+.boersen { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: var(--t-meta); }
+.boersen li { display: inline-flex; align-items: center; gap: 6px; }
+.spanne path { fill: color-mix(in srgb, var(--serie-1) 14%, transparent); stroke: none; }
+.spanne path.schluss { fill: none; stroke: var(--serie-1); stroke-width: 2; stroke-linejoin: round; stroke-dasharray: 1; animation: zeichnen 900ms ease-out both; }

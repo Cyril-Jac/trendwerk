@@ -1,6 +1,4 @@
 import { jsx as _jsx, jsxs as _jsxs } from "preact/jsx-runtime";
-// «Frag die Auskunft»: Fragen zu einer Ausgabe, einem Call oder allgemein. Die Auskunft ist eine eigene Instanz,
-// liest Zeitung und Faktenbank und schreibt nie an die Redaktion. Antworten kommen mit der nächsten Auskunftsrunde.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useApp } from "../kontext.js";
 import { frageStellen } from "../daten.js";

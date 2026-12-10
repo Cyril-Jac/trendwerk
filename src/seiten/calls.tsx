@@ -5,7 +5,7 @@ import { ausgabeName, offen, useApp } from "../kontext.js";
 import { AUSF, ausfuehrungText, datum, GRUND, HALTUNG, kurs, pct, quellen, ZUSTAND } from "../format.js";
 import { fakten as faktenLaden, kurse as kurseLaden } from "../daten.js";
 import { belegliste, Text } from "../text.js";
-import { Diagramm, type Reihe } from "../diagramm.js";
+import { Diagramm, Kurschart, type Marke, type Reihe, type Stufe } from "../diagramm.js";
 import { Art, Haltungsmarke, Hinweis, Kennzahl, Kursleiter, Leer, Merkmale, Segmente, Veraenderung, Zeichen, Zeitleiste } from "../ui.js";
 import { CallEintrag, Quellen } from "./zeitung.js";
 import { indexReihe } from "../rechnen.js";
@@ -36,13 +36,14 @@ export function CallSeite({ id }: { id: string }) {
   const c = daten.calls.find((x) => x.id === id);
   const [quelle, setQuelle] = useState<string | null>(null);
   const [faktKarte, setFaktKarte] = useState<Map<string, Fakt>>(new Map());
-  const [reihen, setReihen] = useState<Reihe[] | null>(null);
+  const [verlauf, setVerlauf] = useState<{ reihen: Reihe[]; zeilen: Kurszeile[] } | null>(null);
+  const [sicht, setSicht] = useState<"kurs" | "vergleich">("kurs");
   const belege = useMemo(() => c ? belegliste([c.these, c.scheitern, c.ausstieg.plan, ...c.ereignisse.map((e) => String(e.daten?.begruendung || ""))]) : null, [id]);
   useEffect(() => {
     if (!c) return;
     const ids = [...new Set([...c.fakten, ...(belege?.reihenfolge || []).filter((x) => x.startsWith("F-"))])];
     faktenLaden(ids).then(setFaktKarte).catch(() => {});
-    verlaufLaden(c).then(setReihen).catch(() => setReihen([]));
+    verlaufLaden(c).then(setVerlauf).catch(() => setVerlauf({ reihen: [], zeilen: [] }));
   }, [id]);
   if (!c) return <Leer titel="Diesen Call gibt es nicht."><a href="#/calls">Zu allen Calls</a></Leer>;
   const s = c.stand, e = s?.ergebnis, a = c.ausfuehrung;
@@ -50,6 +51,20 @@ export function CallSeite({ id }: { id: string }) {
   const alleBelege = [...new Set([...(belege?.reihenfolge || []), ...c.fakten])];
   const fertig = e?.art === "realisiert";
   const kaufbar = c.art === "kauf" && offen(c);
+  const stufen: Stufe[] = [];
+  const stopp = s?.stopp ?? c.ausstieg.stopp, ziel = s?.ziel ?? c.ausstieg.kursziel;
+  if (ziel != null) stufen.push({ wert: ziel, name: "Ziel", art: "ziel" });
+  if (s?.einstieg) stufen.push({ wert: s.einstieg.kurs, name: "Einstieg", art: "ein" });
+  else if (a.typ === "limit" && a.limit != null) stufen.push({ wert: a.limit, name: "Limit", art: "limit" });
+  if (s?.ausstieg) stufen.push({ wert: s.ausstieg.kurs, name: "Ausstieg", art: "aus" });
+  if (stopp != null) stufen.push({ wert: stopp, name: "Stopp", art: "stopp" });
+  const marken: Marke[] = [{ d: c.veroeffentlicht_at.slice(0, 10), text: `Veröffentlicht in ${ausgabeName(daten, c.ausgabe_id)}` }];
+  if (s?.einstieg) marken.push({ d: s.einstieg.datum, text: `Einstieg zu ${kurs(s.einstieg.kurs, c.waehrung)}`, art: "ein" });
+  for (const h of haltungen) {
+    const ag = daten.ausgaben.find((x) => x.id === h.ausgabe_id);
+    if (ag) marken.push({ d: ag.veroeffentlicht_at.slice(0, 10), text: `${ausgabeName(daten, ag.id)}: ${HALTUNG[String(h.daten.haltung)] || String(h.daten.haltung)}` });
+  }
+  if (s?.ausstieg) marken.push({ d: s.ausstieg.datum, text: `Ausstieg zu ${kurs(s.ausstieg.kurs, c.waehrung)}`, art: "aus" });
   return (
     <div class="spalte">
       <p><a href="#/calls" class="meta">Alle Calls</a></p>
@@ -85,10 +100,14 @@ export function CallSeite({ id }: { id: string }) {
         <button class={`knopf leise${kaufbar ? " nur-zeichen" : ""}`} onClick={() => chat({ art: "call", id: c.id, titel: c.name })} aria-label="Frage zu diesem Call" title="Frage zu diesem Call"><Zeichen n="frage" /><span>Frage zu diesem Call</span></button>
       </div>
 
-      <section class="abschnitt abstand-o">
-        {reihen === null ? <p class="meta">Kurse werden geladen.</p>
-          : <Diagramm titel={s?.einstieg ? `Seit dem Einstieg am ${datum(s.einstieg.datum)}, in CHF` : "Seit der Veröffentlichung, in CHF"} reihen={reihen}
-            beschreibung={`${c.name} gegen den Welt-ETF und den Themen-ETF ${c.benchmark_thema}, Veränderung in Prozent, in Franken.`} />}
+      <section class="abschnitt abstand-o" aria-label="Verlauf">
+        <Segmente<"kurs" | "vergleich"> etikett="Ansicht des Verlaufs" wert={sicht} setzen={setSicht} optionen={[["kurs", "Kurs mit Stopp und Ziel"], ["vergleich", "Gegen Welt und Thema"]]} />
+        <div class="abstand-o">
+          {verlauf === null ? <p class="meta">Kurse werden geladen.</p>
+            : sicht === "kurs" ? <Kurschart titel={`${c.name}, Tageskurse in ${c.waehrung || "Originalwährung"}`} zeilen={verlauf.zeilen} stufen={stufen} marken={marken} waehrung={c.waehrung} />
+            : <Diagramm titel={s?.einstieg ? `Seit dem Einstieg am ${datum(s.einstieg.datum)}, in CHF` : "Seit der Veröffentlichung, in CHF"} reihen={verlauf.reihen} flaeche={[0, 2]} marken={marken}
+              beschreibung={`${c.name} gegen den Welt-ETF und den Themen-ETF ${c.benchmark_thema}, Veränderung in Prozent, in Franken. Grün: Vorsprung gegen die Welt, rot: Rückstand.`} />}
+        </div>
       </section>
 
       <section class="abschnitt"><h2>These</h2>{belege && <Text text={c.these} belege={belege} oeffnen={setQuelle} />}</section>
@@ -163,11 +182,13 @@ export function CallSeite({ id }: { id: string }) {
   );
 }
 
-async function verlaufLaden(c: CallVoll): Promise<Reihe[]> {
+async function verlaufLaden(c: CallVoll): Promise<{ reihen: Reihe[]; zeilen: Kurszeile[] }> {
   const ab = c.stand?.einstieg?.datum || c.stand?.hypothese?.datum || c.veroeffentlicht_at.slice(0, 10);
   const fxSym = (w?: string | null) => (!w || w === "CHF" ? null : `${w}CHF=X`);
   const symbole = [c.symbol, c.benchmark_welt, c.benchmark_thema];
-  const k = await kurseLaden(symbole, ab);
+  // Für die Kerzen 45 Tage Vorlauf: man sieht, wie der Kurs zum Einstieg kam
+  const vor = new Date(Date.parse(ab + "T12:00:00Z") - 45 * 864e5).toISOString().slice(0, 10);
+  const [k, kv] = await Promise.all([kurseLaden(symbole, ab), kurseLaden([c.symbol], vor)]);
   const waehrungen = new Set(symbole.map((s) => k[s]?.[0]?.waehrung).filter(Boolean) as string[]);
   const fx = await kurseLaden([...waehrungen].map(fxSym).filter(Boolean) as string[], ab);
   const umrechnen = (z: Kurszeile[]) => {
@@ -175,9 +196,9 @@ async function verlaufLaden(c: CallVoll): Promise<Reihe[]> {
     let j = 0, letzter = f[0]?.schluss || 1;
     return z.map((x) => { while (j < f.length && f[j].datum <= x.datum) letzter = f[j++].schluss; return { d: x.datum, c: x.schluss, fx: w === "CHF" || !fxSym(w) ? 1 : letzter }; });
   };
-  return [
+  return { zeilen: kv[c.symbol] || [], reihen: [
     { name: c.name, punkte: indexReihe(umrechnen(k[c.symbol] || []), ab) },
     { name: `Thema ${c.benchmark_thema}`, punkte: indexReihe(umrechnen(k[c.benchmark_thema] || []), ab) },
     { name: "Welt", punkte: indexReihe(umrechnen(k[c.benchmark_welt] || []), ab) },
-  ];
+  ] };
 }

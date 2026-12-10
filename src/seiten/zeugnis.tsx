@@ -6,6 +6,7 @@ import { zuordnungSetzen } from "../daten.js";
 import { anteil, chfDiff, datum, pct } from "../format.js";
 import { Hinweis, Kennzahl, Leer, Segmente, Veraenderung } from "../ui.js";
 import type { Block, Vergleich, Zeugnis as Z } from "../typen.js";
+import { Streuung, type Punkt } from "../karten.js";
 
 export function Duell() {
   const { daten } = useApp();
@@ -19,6 +20,10 @@ export function Duell() {
   const r1 = (x: number) => Math.round(x * 1000) / 10;   // wie angezeigt, damit die Differenz zu den Zahlen passt
   const abstand = a != null && m != null ? Math.abs(r1(a) - r1(m)) : null;
   const z = za ? za[teil] : null;
+  const punkte: Punkt[] = [
+    ...daten.calls.filter((c) => c.stand?.ergebnis?.relativ_welt != null).map((c) => ({ d: c.veroeffentlicht_at, v: c.stand!.ergebnis!.relativ_welt!, name: c.name, wer: "autor" as const })),
+    ...(du?.v.lose || []).filter((l) => l.relativ_welt != null).map((l) => ({ d: l.datum, v: l.relativ_welt!, name: l.name || l.symbol, wer: "du" as const })),
+  ];
   return (
     <div class="spalte weit">
       <div class="seitentitel"><h1>Duell</h1><span class="meta">{du ? `Stand ${datum(du.stand)}` : ""}</span></div>
@@ -40,6 +45,8 @@ export function Duell() {
           ? `${vorne === "autor" ? "Der Autor liegt" : "Du liegst"} ${abstand.toLocaleString("de-CH", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} Prozentpunkte vorne.`
           : "Noch kein Vorsprung messbar."}
           {d?.verlauf.differenz_chf.welt != null && ` Dein ganzes Depot steht gegen ein Schattendepot im Welt-ETF bei ${chfDiff(d.verlauf.differenz_chf.welt)}.`}</p>
+        <h3 class="abstand-o">Jede Idee einzeln</h3>
+        <Streuung punkte={punkte} mittel={{ autor: a ?? null, du: m ?? null }} />
         <DuGegenAutor v={du.v} />
       </> : <p class="meta">Der Vergleich entsteht im nächsten Abendlauf.</p>}
 

@@ -1,11 +1,10 @@
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "preact/jsx-runtime";
-// Duell: du gegen den Autor (je Idee gegen die Welt), dann die Bilanz des Autors – nach Horizont, im Vierfeld,
-// nach Überzeugung und Faktenlage, mit Halluzinations- und Lähmungsrate – und das Zeugnis der Anfrage-Analysen.
 import { useState } from "preact/hooks";
 import { depot as depotVon, duell, useApp, zeugnis as zeugnisVon } from "../kontext.js";
 import { zuordnungSetzen } from "../daten.js";
 import { anteil, chfDiff, datum, pct } from "../format.js";
 import { Hinweis, Kennzahl, Leer, Segmente, Veraenderung } from "../ui.js";
+import { Streuung } from "../karten.js";
 export function Duell() {
     const { daten } = useApp();
     const za = zeugnisVon(daten);
@@ -15,12 +14,16 @@ export function Duell() {
     const anf = daten.stand.zeugnis_anfragen;
     const a = du?.autor.mittel_relativ_welt, m = du?.du.mittel_relativ_welt;
     const vorne = a == null || m == null ? null : a > m ? "autor" : m > a ? "du" : null;
-    const r1 = (x) => Math.round(x * 1000) / 10; // wie angezeigt, damit die Differenz zu den Zahlen passt
+    const r1 = (x) => Math.round(x * 1000) / 10;
     const abstand = a != null && m != null ? Math.abs(r1(a) - r1(m)) : null;
     const z = za ? za[teil] : null;
+    const punkte = [
+        ...daten.calls.filter((c) => c.stand?.ergebnis?.relativ_welt != null).map((c) => ({ d: c.veroeffentlicht_at, v: c.stand.ergebnis.relativ_welt, name: c.name, wer: "autor" })),
+        ...(du?.v.lose || []).filter((l) => l.relativ_welt != null).map((l) => ({ d: l.datum, v: l.relativ_welt, name: l.name || l.symbol, wer: "du" })),
+    ];
     return (_jsxs("div", { class: "spalte weit", children: [_jsxs("div", { class: "seitentitel", children: [_jsx("h1", { children: "Duell" }), _jsx("span", { class: "meta", children: du ? `Stand ${datum(du.stand)}` : "" })] }), du ? _jsxs(_Fragment, { children: [_jsxs("p", { class: "vorspann", children: ["Du gegen den Autor: im Mittel je Idee gegen den Welt-ETF \u00FCber dasselbe Zeitfenster, nach Kosten, seit ", datum(du.seit), "."] }), _jsxs("div", { class: "duell-tafel", children: [_jsxs("div", { class: `duell-seite${vorne === "autor" ? " vorne" : ""}`, children: [_jsxs("span", { class: "kapital", children: ["Autor", vorne === "autor" ? " · vorne" : ""] }), _jsx("span", { class: "duell-zahl", children: _jsx(Veraenderung, { x: a }) }), _jsxs("span", { class: "meta", children: [du.autor.n, " ", du.autor.n === 1 ? "Call" : "Calls", " \u00B7 Treffer ", anteil(du.autor.trefferquote)] })] }), _jsxs("div", { class: `duell-seite${vorne === "du" ? " vorne" : ""}`, children: [_jsxs("span", { class: "kapital", children: ["Du", vorne === "du" ? " · vorne" : ""] }), _jsx("span", { class: "duell-zahl", children: _jsx(Veraenderung, { x: m }) }), _jsxs("span", { class: "meta", children: [du.du.n, " ", du.du.n === 1 ? "Kauf" : "Käufe", " \u00B7 Treffer ", anteil(du.du.trefferquote)] })] })] }), _jsxs("p", { class: "duell-urteil", children: [vorne && abstand != null
                                 ? `${vorne === "autor" ? "Der Autor liegt" : "Du liegst"} ${abstand.toLocaleString("de-CH", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} Prozentpunkte vorne.`
-                                : "Noch kein Vorsprung messbar.", d?.verlauf.differenz_chf.welt != null && ` Dein ganzes Depot steht gegen ein Schattendepot im Welt-ETF bei ${chfDiff(d.verlauf.differenz_chf.welt)}.`] }), _jsx(DuGegenAutor, { v: du.v })] }) : _jsx("p", { class: "meta", children: "Der Vergleich entsteht im n\u00E4chsten Abendlauf." }), _jsx("hr", { class: "trenner" }), _jsx("h2", { class: "abschnitt-titel", children: "Bilanz des Autors" }), z ? _jsxs(_Fragment, { children: [_jsx(Segmente, { etikett: "Zeitraum", wert: teil, setzen: setTeil, optionen: [["offiziell", "Offiziell (ab Statut 1.0)"], ["probe", "Probebetrieb"]] }), _jsx("div", { class: "abstand-o", children: _jsx(Autor, { z: z }) })] }) : _jsx(Leer, { titel: "Die Bilanz entsteht nach dem ersten Abendlauf.", children: "Sie misst jeden Call ab der n\u00E4chsten Er\u00F6ffnung nach seiner Ver\u00F6ffentlichung." }), _jsx("hr", { class: "trenner" }), _jsxs("section", { "aria-labelledby": "anf-z", children: [_jsx("h2", { id: "anf-z", class: "abschnitt-titel", children: "Anfrage-Analysen" }), anf && anf.n_calls ? _jsx(BlockKarte, { z: anf }) : _jsx("p", { class: "meta", children: "Noch keine gemessene Anfrage-Analyse." })] }), za && _jsx("p", { class: "meta abstand-o", children: za.methode })] }));
+                                : "Noch kein Vorsprung messbar.", d?.verlauf.differenz_chf.welt != null && ` Dein ganzes Depot steht gegen ein Schattendepot im Welt-ETF bei ${chfDiff(d.verlauf.differenz_chf.welt)}.`] }), _jsx("h3", { class: "abstand-o", children: "Jede Idee einzeln" }), _jsx(Streuung, { punkte: punkte, mittel: { autor: a ?? null, du: m ?? null } }), _jsx(DuGegenAutor, { v: du.v })] }) : _jsx("p", { class: "meta", children: "Der Vergleich entsteht im n\u00E4chsten Abendlauf." }), _jsx("hr", { class: "trenner" }), _jsx("h2", { class: "abschnitt-titel", children: "Bilanz des Autors" }), z ? _jsxs(_Fragment, { children: [_jsx(Segmente, { etikett: "Zeitraum", wert: teil, setzen: setTeil, optionen: [["offiziell", "Offiziell (ab Statut 1.0)"], ["probe", "Probebetrieb"]] }), _jsx("div", { class: "abstand-o", children: _jsx(Autor, { z: z }) })] }) : _jsx(Leer, { titel: "Die Bilanz entsteht nach dem ersten Abendlauf.", children: "Sie misst jeden Call ab der n\u00E4chsten Er\u00F6ffnung nach seiner Ver\u00F6ffentlichung." }), _jsx("hr", { class: "trenner" }), _jsxs("section", { "aria-labelledby": "anf-z", children: [_jsx("h2", { id: "anf-z", class: "abschnitt-titel", children: "Anfrage-Analysen" }), anf && anf.n_calls ? _jsx(BlockKarte, { z: anf }) : _jsx("p", { class: "meta", children: "Noch keine gemessene Anfrage-Analyse." })] }), za && _jsx("p", { class: "meta abstand-o", children: za.methode })] }));
 }
 function Autor({ z }) {
     if (!z.n_calls)

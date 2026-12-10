@@ -1,5 +1,4 @@
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "preact/jsx-runtime";
-// Anmeldung: gleiches Konto wie das Cockpit. Passwort (Schlüsselbund füllt aus) oder Code aufs Handy (ntfy «Cockpit-Code»).
 import { useState } from "preact/hooks";
 import { CFG, client } from "../daten.js";
 export function Anmeldung({ fertig, meldung }) {
@@ -18,7 +17,7 @@ export function Anmeldung({ fertig, meldung }) {
     const merken = (m) => { try {
         localStorage.setItem("tw3-email", m);
     }
-    catch { /* egal */ } };
+    catch { } };
     const mitPasswort = async (e) => {
         e.preventDefault();
         setFehler("");

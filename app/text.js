@@ -52,7 +52,6 @@ export function Text({ text, belege, oeffnen, klasse = "lese" }) {
             return _jsx("p", { children: zeilen.flatMap((z, j) => j ? [_jsx("br", {}, `br${j}`), ...inline(z, belege, oeffnen, `${i}-${j}`)] : inline(z, belege, oeffnen, `${i}-${j}`)) }, i);
         }) }));
 }
-/** Text ohne Belegmarken (für Vorschauen und Vorleser). */
 export function ohneMarken(t) {
     return (t || "").replace(MARKE, "").replace(/\*\*?/g, "").replace(/\s+([.,;:])/g, "$1").trim();
 }

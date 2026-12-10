@@ -1,7 +1,6 @@
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "preact/jsx-runtime";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { datum, kurs, pct, richtung, URTEIL } from "./format.js";
-// ------------------------------------------------------------------ Zeichen (24er Raster, Strich)
 const PFADE = {
     zeitung: "M5 4h11a1 1 0 0 1 1 1v14a1 1 0 0 0 2 0V8h1v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1zM8 8h6M8 12h6M8 16h4",
     calls: "M4 19V5m0 14h16M8 15l3-4 3 2 5-6",
@@ -18,8 +17,6 @@ const PFADE = {
 export function Zeichen({ n, titel }) {
     return (_jsxs("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.7", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": titel ? undefined : "true", role: titel ? "img" : undefined, children: [titel && _jsx("title", { children: titel }), _jsx("path", { d: PFADE[n] || "" })] }));
 }
-// ------------------------------------------------------------------ Zahlen und Etiketten
-/** Veränderung mit Vorzeichen; Farbe nur, wenn die Richtung Gewinn oder Verlust bedeutet (neutral: entgangene Gewinne u. ä.). */
 export function Veraenderung({ x, neutral }) {
     const r = neutral ? "" : richtung(x);
     return _jsx("span", { class: r ? "zahl-" + r : undefined, children: pct(x) });
@@ -38,7 +35,6 @@ const HALTUNGSKLASSE = { raus: " verlust", aendert: " achtung", bedingung_erfuel
 export function Haltungsmarke({ h, text }) {
     return _jsx("span", { class: `marke${HALTUNGSKLASSE[h] || ""}`, children: text });
 }
-// ------------------------------------------------------------------ Zustände
 export function Leer({ titel, children, aktion }) {
     return _jsxs("div", { class: "leer", children: [_jsx("h3", { children: titel }), children && _jsx("p", { children: children }), aktion && _jsx("div", { class: "knopfreihe", children: aktion })] });
 }
@@ -51,7 +47,6 @@ export function Laden() {
 export function Hinweis({ achtung, children }) {
     return _jsxs("div", { class: `hinweis${achtung ? " achtung" : ""}`, role: achtung ? "note" : undefined, children: [_jsx(Zeichen, { n: achtung ? "warnung" : "info" }), _jsx("div", { children: children })] });
 }
-// ------------------------------------------------------------------ Blatt (Dialog, nach unten ziehen schliesst)
 export function Blatt({ titel, zu, children }) {
     const ref = useRef(null);
     const start = useRef(null);
@@ -60,7 +55,6 @@ export function Blatt({ titel, zu, children }) {
         const vorher = document.activeElement;
         const el = ref.current;
         const fokusierbar = () => Array.from(el.querySelectorAll("button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])")).filter((x) => !x.hasAttribute("disabled"));
-        // Fokus aufs Blatt selbst: kein Eingabefeld, sonst klappt auf dem iPhone sofort die Tastatur auf.
         el.focus({ preventScroll: true });
         const taste = (e) => {
             if (e.key === "Escape") {
@@ -96,11 +90,9 @@ export function Blatt({ titel, zu, children }) {
     return (_jsx("div", { class: "schleier", onClick: (e) => { if (e.target === e.currentTarget)
             zu(); }, children: _jsxs("div", { class: `blatt${start.current != null ? " zieht" : ""}`, role: "dialog", "aria-modal": "true", "aria-label": titel, ref: ref, tabIndex: -1, style: dy ? `transform:translateY(${dy}px)` : undefined, children: [_jsx("div", { class: "blatt-griff", "aria-hidden": "true", onPointerDown: runter, onPointerMove: ziehen, onPointerUp: los, onPointerCancel: los }), _jsxs("div", { class: "blatt-kopf", children: [_jsx("h2", { children: titel }), _jsx("button", { class: "knopf-symbol", onClick: zu, "aria-label": "Schliessen", children: _jsx(Zeichen, { n: "schliessen" }) })] }), children] }) }));
 }
-// ------------------------------------------------------------------ Segmente (Reiter mit Unterstrich)
 export function Segmente({ wert, optionen, setzen, etikett }) {
     return (_jsx("div", { class: "segmente", role: "group", "aria-label": etikett, children: optionen.map(([w, t]) => _jsx("button", { type: "button", "aria-pressed": w === wert ? "true" : "false", onClick: () => setzen(w), children: t }, w)) }));
 }
-// ------------------------------------------------------------------ Gewichte (Balken, eine Farbe; über 100 % schraffiert)
 export function Gewichte({ teile, beschriftung }) {
     const max = Math.max(1, ...teile.map((t) => t.gewicht || 0));
     return (_jsx("div", { class: "gewichte", role: "list", "aria-label": beschriftung, children: teile.map((t) => (_jsxs("div", { class: "gewicht", role: "listitem", children: [_jsx("span", { children: t.name }), _jsx("span", { class: "spur", "aria-hidden": "true", children: _jsx("span", { class: (t.gewicht || 0) > 1 ? "ueber" : "", style: `width:${Math.max(0, ((t.gewicht || 0) / max) * 100)}%` }) }), _jsx("span", { class: "prozent", children: t.gewicht == null ? "–" : `${(t.gewicht * 100).toLocaleString("de-CH", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} %` })] }, t.name))) }));
@@ -133,7 +125,6 @@ export function Kursleiter({ c, klein }) {
         + (offen ? ` Bis zum Stopp ${pct(zumStopp)}, bis zum Ziel ${pct(zumZiel)}.` : "");
     return (_jsxs("div", { class: `kursleiter${klein ? " klein" : ""}`, role: "img", "aria-label": text, children: [_jsx("div", { class: "kl-oben", "aria-hidden": "true", children: _jsx("span", { class: "kl-jetzt", style: `left:${Math.min(88, Math.max(12, x(l.jetzt))).toFixed(2)}%`, children: kurs(l.jetzt, klein ? "" : l.w) }) }), _jsxs("div", { class: "kl-spur", "aria-hidden": "true", children: [c.stand?.einstieg && _jsx("span", { class: `kl-strecke ${l.plus ? "plus" : "minus"}`, style: `left:${a.toFixed(2)}%;width:${(b - a).toFixed(2)}%` }), _jsx("span", { class: "kl-strich stopp", style: `left:${p(l.stopp)}` }), _jsx("span", { class: "kl-strich einstieg", style: `left:${p(l.ein)}` }), _jsx("span", { class: "kl-strich ziel", style: `left:${p(l.ziel)}` }), _jsx("span", { class: "kl-punkt", style: `left:${p(l.jetzt)}` })] }), _jsxs("div", { class: "kl-unten", "aria-hidden": "true", children: [_jsxs("span", { children: ["Stopp ", _jsx("b", { children: kurs(l.stopp) }), offen && !klein && _jsx(_Fragment, { children: pct(zumStopp) })] }), _jsxs("span", { children: [l.einName, " ", _jsx("b", { children: kurs(l.ein) }), !klein && _jsx(_Fragment, { children: l.jetztName })] }), _jsxs("span", { children: ["Ziel ", _jsx("b", { children: kurs(l.ziel) }), offen && !klein && _jsx(_Fragment, { children: pct(zumZiel) })] })] })] }));
 }
-// ------------------------------------------------------------------ Zeitleiste eines Calls (senkrecht, nach Datum)
 const PUNKT = { eingetreten: "eingetreten", nicht_eingetreten: "verfehlt", teilweise: "teilweise", faellig: "faellig" };
 export function fahrplanStand(c) {
     return c.stand?.fahrplan?.length ? c.stand.fahrplan : c.fahrplan.map((f, i) => ({ punkt: i, ereignis: f.ereignis, erwartet_bis: f.erwartet_bis, urteil: "offen", begruendung: null }));
@@ -158,7 +149,6 @@ export function Zeitleiste({ c, ausgabeName }) {
     p.sort((a, b) => a.d.localeCompare(b.d));
     return (_jsx("ol", { class: "zeitleiste", children: p.map((x, i) => (_jsxs("li", { children: [_jsx("span", { class: "zl-datum", children: datum(x.d) }), _jsx("span", { class: `zl-punkt ${x.klasse}`, "aria-hidden": "true" }), _jsxs("div", { class: "zl-text", children: [_jsxs("div", { class: "zeile", children: [_jsx("span", { children: x.titel }), x.marke && _jsx("span", { class: "marke", children: x.marke })] }), x.text && _jsx("div", { class: "meta", children: x.text })] })] }, i))) }));
 }
-/** Nächster offener Prüfpunkt oder die Gültigkeit einer offenen Order, für Listen. */
 export function NaechsterPunkt({ c }) {
     const s = c.stand;
     if (s?.zustand === "order_offen" && c.ausfuehrung.typ === "limit")

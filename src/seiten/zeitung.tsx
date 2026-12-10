@@ -8,6 +8,7 @@ import { fakten as faktenLaden } from "../daten.js";
 import { belegliste, Text } from "../text.js";
 import { Art, Blatt, fahrplanStand, Haltungsmarke, Kursleiter, Leer, Merkmale, NaechsterPunkt, Veraenderung, Zeichen } from "../ui.js";
 import type { Ausgabe, CallVoll, Daten, Fakt, Markt } from "../typen.js";
+import { Boersenuhr } from "../boersenuhr.js";
 
 const ART: Record<string, string> = { ausgabe: "Ausgabe", eilmeldung: "Eilmeldung", these: "These", quartal: "Quartalsrückblick" };
 const titelzeile = (a: Ausgabe) => [ART[a.art] + (a.art === "ausgabe" || a.art === "quartal" ? ` Nr. ${a.nummer}` : ""), datumLang(a.veroeffentlicht_at)].join(" · ");
@@ -96,6 +97,7 @@ function Heute() {
   return (
     <section class="heute" aria-labelledby="heute-titel">
       <div class="heute-kopf"><h2 id="heute-titel">Heute</h2><span class="meta">{datumLang(heuteIso())}</span></div>
+      <Boersenuhr />
       <p class="heute-entscheid">{e.satz}</p>
       <ul class="heute-punkte">
         {e.punkte.map((p) => <li key={p}>{p}</li>)}

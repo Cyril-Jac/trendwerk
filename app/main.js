@@ -1,5 +1,4 @@
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "preact/jsx-runtime";
-// Trendwerk 3 – Einstieg: Anmeldung, Daten, Navigation (Heute, Calls, Depot, Duell), Chat und Ordermaske als Blätter.
 import { render } from "preact";
 import { useCallback, useEffect, useState } from "preact/hooks";
 import { client, gespeichert, laden, TEST } from "./daten.js";
@@ -79,7 +78,6 @@ function Huelle() {
     }, []);
     useEffect(() => {
         neuLaden();
-        // Seitenwechsel mit kurzer Überblendung, wo der Browser es kann und Bewegung erwünscht ist.
         const h = () => {
             const los = () => { setW(weg()); window.scrollTo(0, 0); };
             const d = document;
@@ -112,7 +110,6 @@ function Navigation({ seite }) {
     const p = (s) => (s.includes(seite) ? "page" : undefined);
     return (_jsxs("nav", { class: "leiste", "aria-label": "Hauptnavigation", children: [_jsxs("a", { href: "#/", "aria-current": p(["zeitung", "ausgabe"]), children: [_jsx(Zeichen, { n: "zeitung" }), "Heute"] }), _jsxs("a", { href: "#/calls", "aria-current": p(["calls", "call"]), children: [_jsx(Zeichen, { n: "calls" }), "Calls"] }), _jsxs("a", { href: "#/depot", "aria-current": p(["depot"]), children: [_jsx(Zeichen, { n: "depot" }), "Depot"] }), _jsxs("a", { href: "#/duell", "aria-current": p(["duell"]), children: [_jsx(Zeichen, { n: "duell" }), "Duell"] })] }));
 }
-/** Probebetrieb, solange ein Statut 0.x gilt (oder ohne Statut die neueste Ausgabe als Probe markiert ist). */
 function probe(d) {
     const s = d.statut.find((x) => x.status === "in_kraft");
     return s ? s.version.startsWith("0.") : !!d.ausgaben[0]?.probe;

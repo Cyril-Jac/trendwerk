@@ -6,6 +6,7 @@ import { anfrageStellen, instrumentSetzen, kurse as kurseLaden } from "../daten.
 import { anteil, chf, chfDiff, datum, kurs, pct, wann } from "../format.js";
 import { fxKurs, ticket } from "../rechnen.js";
 import { Diagramm } from "../diagramm.js";
+import { DepotKarte } from "../karten.js";
 import { Blatt, Gewichte, Hinweis, Kennzahl, Leer, Segmente, Veraenderung, Zeichen } from "../ui.js";
 import type { Anfrage, CallVoll, Position } from "../typen.js";
 
@@ -39,9 +40,15 @@ export function Depot() {
         </div>
       </section>
 
+      <section class="karte abstand-o" aria-labelledby="karte-titel">
+        <h2 id="karte-titel" class="abschnitt-titel">Depot-Karte</h2>
+        <p class="meta">Fläche = Engagement, Farbe = Gewinn/Verlust seit Kauf. Antippen öffnet die Position.</p>
+        <DepotKarte positionen={d.positionen} oeffnen={setPos} />
+      </section>
+
       <div class="raster zwei abstand-o">
         <section class="karte" aria-label="Verlauf gegen Welt und Kern">
-          <Diagramm titel={`Seit ${datum(v.seit)}, in CHF`} reihen={reihen}
+          <Diagramm titel={`Seit ${datum(v.seit)}, in CHF`} reihen={reihen} flaeche={[0, 1]}
             beschreibung="Zeitgewichtete Rendite des Depots gegen zwei Schattendepots mit denselben Ein- und Auszahlungen: Welt-ETF und Kern (2× MSCI USA)." />
           <p class="meta">Mehrwert gegenüber dem Schattendepot Welt {chfDiff(v.differenz_chf.welt)}, gegenüber dem Kern {chfDiff(v.differenz_chf.kern)}.</p>
         </section>
