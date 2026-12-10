@@ -22,19 +22,25 @@ function entscheid(d) {
     const haupt = neu.find((a) => a.art === "ausgabe") || neu[0];
     const ids = new Set(neu.map((a) => a.id));
     const kaeufe = d.calls.filter((c) => ids.has(c.ausgabe_id) && c.art === "kauf" && offen(c));
-    const haltungen = neu.flatMap((a) => a.haltungen || []);
-    const raus = haltungen.filter((h) => h.haltung === "raus").map((h) => callVon(d, h.call)?.name || h.call);
+    const gesehen = new Set();
+    const haltungen = neu.flatMap((a) => a.haltungen || []).filter((h) => !gesehen.has(h.call) && !!gesehen.add(h.call));
+    const istKauf = (id) => callVon(d, id)?.art !== "warnung";
+    const raus = haltungen.filter((h) => h.haltung === "raus" && istKauf(h.call)).map((h) => callVon(d, h.call)?.name || h.call);
+    const zurueck = haltungen.filter((h) => h.haltung === "raus" && !istKauf(h.call)).map((h) => callVon(d, h.call)?.name || h.call);
     const anders = haltungen.filter((h) => h.haltung !== "bleibt" && h.haltung !== "raus");
+    const nRaus = raus.length + zurueck.length;
     const bleibt = haltungen.filter((h) => h.haltung === "bleibt").length;
     const satz = kaeufe.length ? `Neuer Kauf: ${kaeufe.map((c) => c.name).join(", ")}`
         : raus.length ? `Verkaufen: ${raus.join(", ")}`
             : haupt?.bester_kandidat?.kaufen ? `Kaufen: ${haupt.bester_kandidat.name}` : "Kein neuer Kauf";
     const punkte = [];
     if (haltungen.length) {
-        punkte.push(anders.length || raus.length
-            ? `Haltungen: ${bleibt} bleiben${raus.length ? `, ${raus.length} raus` : ""}${anders.length ? `, ${anders.length} geändert` : ""}`
+        punkte.push(anders.length || nRaus
+            ? `Haltungen: ${bleibt} bleiben${nRaus ? `, ${nRaus} raus` : ""}${anders.length ? `, ${anders.length} geändert` : ""}`
             : bleibt === 1 ? "Der offene Call bleibt wie er ist" : `Alle ${bleibt} offenen Calls bleiben, wie sie sind`);
     }
+    if (zurueck.length)
+        punkte.push(`Warnung zurückgenommen: ${zurueck.join(", ")}`);
     const k = haupt?.bester_kandidat;
     if (k && !k.kaufen)
         punkte.push(`Bester Kandidat ${k.name}: nicht jetzt`);
@@ -78,6 +84,8 @@ export function AusgabeSeite({ id }) {
     const wischen = (e) => {
         const s = start.current, t = e.changedTouches[0];
         start.current = null;
+        if (e.target.closest?.(".blatt"))
+            return;
         if (!s || !t || Math.abs(t.clientY - s.y) > 50)
             return;
         const ziel = t.clientX - s.x > 80 ? daten.ausgaben[i - 1] : t.clientX - s.x < -80 ? daten.ausgaben[i + 1] : null;

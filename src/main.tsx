@@ -93,9 +93,9 @@ function Huelle() {
         {fehler && <div class="fehlerband" role="alert"><span>{fehler}</span><button class="knopf leise klein" onClick={neuLaden}>Nochmals</button></div>}
         {probe(daten) && <p class="probeband">Probebetrieb · Calls zählen im Duell getrennt</p>}
         {w.seite === "zeitung" && <Zeitung />}
-        {w.seite === "ausgabe" && <AusgabeSeite id={w.id!} />}
+        {w.seite === "ausgabe" && <AusgabeSeite key={w.id} id={w.id!} />}
         {w.seite === "calls" && <Calls />}
-        {w.seite === "call" && <CallSeite id={w.id!} />}
+        {w.seite === "call" && <CallSeite key={w.id} id={w.id!} />}
         {w.seite === "depot" && <Depot />}
         {w.seite === "duell" && <Duell />}
         {w.seite === "betrieb" && <Betrieb />}

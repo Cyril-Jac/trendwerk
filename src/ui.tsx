@@ -135,6 +135,7 @@ export function Gewichte({ teile, beschriftung }: { teile: { name: string; gewic
 // ------------------------------------------------------------------ Kursleiter
 interface Leiter { stopp: number; ziel: number; ein: number; einName: string; jetzt: number; jetztName: string; w: string; plus: boolean }
 export function leiterVon(c: CallVoll): Leiter | null {
+  if (c.art === "warnung") return null;   // Stopp und Ziel gelten bei Warnungen nicht (das Werk führt sie nicht aus)
   const s = c.stand;
   const stopp = s?.stopp ?? c.ausstieg.stopp, ziel = s?.ziel ?? c.ausstieg.kursziel;
   const ein = s?.einstieg?.kurs ?? (c.ausfuehrung.typ === "limit" ? c.ausfuehrung.limit : null) ?? s?.hypothese?.kurs;
@@ -151,7 +152,7 @@ export function leiterVon(c: CallVoll): Leiter | null {
 export function Kursleiter({ c, klein }: { c: CallVoll; klein?: boolean }) {
   const l = leiterVon(c);
   if (!l) return null;
-  const lo = Math.min(l.stopp, l.ein, l.jetzt), hi = Math.max(l.ziel, l.ein, l.jetzt);
+  const lo = Math.min(l.stopp, l.ziel, l.ein, l.jetzt), hi = Math.max(l.stopp, l.ziel, l.ein, l.jetzt);
   const x = (v: number) => (hi > lo ? ((v - lo) / (hi - lo)) * 100 : 50);
   const p = (v: number) => `${x(v).toFixed(2)}%`;
   const a = Math.min(x(l.ein), x(l.jetzt)), b = Math.max(x(l.ein), x(l.jetzt));

@@ -16,12 +16,13 @@ export function Duell() {
   const d = depotVon(daten);
   const anf = daten.stand.zeugnis_anfragen as Z | undefined;
   const a = du?.autor.mittel_relativ_welt, m = du?.du.mittel_relativ_welt;
-  const vorne = a == null || m == null ? null : a > m ? "autor" : m > a ? "du" : null;
   const r1 = (x: number) => Math.round(x * 1000) / 10;   // wie angezeigt, damit die Differenz zu den Zahlen passt
   const abstand = a != null && m != null ? Math.abs(r1(a) - r1(m)) : null;
+  const vorne = a == null || m == null ? null : r1(a) > r1(m) ? "autor" : r1(m) > r1(a) ? "du" : null;
   const z = za ? za[teil] : null;
   const punkte: Punkt[] = [
-    ...daten.calls.filter((c) => c.stand?.ergebnis?.relativ_welt != null).map((c) => ({ d: c.veroeffentlicht_at, v: c.stand!.ergebnis!.relativ_welt!, name: c.name, wer: "autor" as const })),
+    // wie das Werk: nur ausgeführte Calls ab Beginn des Vergleichs
+    ...daten.calls.filter((c) => c.stand?.einstieg && c.stand.ergebnis?.relativ_welt != null && c.veroeffentlicht_at.slice(0, 10) >= (du?.seit || "")).map((c) => ({ d: c.veroeffentlicht_at, v: c.stand!.ergebnis!.relativ_welt!, name: c.name, wer: "autor" as const })),
     ...(du?.v.lose || []).filter((l) => l.relativ_welt != null).map((l) => ({ d: l.datum, v: l.relativ_welt!, name: l.name || l.symbol, wer: "du" as const })),
   ];
   return (
@@ -111,10 +112,10 @@ function Autor({ z }: { z: Z }) {
 
       <h3 class="abstand-o">Handwerk</h3>
       <div class="karte"><div class="kennzahlen">
-        <Kennzahl wert={anteil(q.halluzinationsrate)} etikett={`Halluzinationsrate (${q.aussagen_gestrichen} von ${q.aussagen_geprueft} Aussagen beanstandet)`} />
-        <Kennzahl wert={anteil(q.laehmungsrate)} etikett={`Lähmungsrate (${q.haltungen_fehlend} von ${q.haltungen_noetig} Haltungen fehlen)`} />
-        <Kennzahl wert={anteil(q.kandidat_klar_quote)} etikett="klares Ja oder Nein zum besten Kandidaten" />
-        <Kennzahl wert={anteil(q.diesmal_nichts_quote)} etikett="Ausgaben mit «diesmal nichts»" />
+        <Kennzahl wert={anteil(q.halluzinationsrate)} etikett="Halluzinationsrate" zusatz={`${q.aussagen_gestrichen} von ${q.aussagen_geprueft} Aussagen beanstandet`} />
+        <Kennzahl wert={anteil(q.laehmungsrate)} etikett="Lähmungsrate" zusatz={`${q.haltungen_fehlend} von ${q.haltungen_noetig} Haltungen fehlen`} />
+        <Kennzahl wert={anteil(q.kandidat_klar_quote)} etikett="Klarer Entscheid" zusatz="Ja oder Nein zum besten Kandidaten" />
+        <Kennzahl wert={anteil(q.diesmal_nichts_quote)} etikett="Diesmal nichts" zusatz="Anteil der Ausgaben" />
       </div></div>
       {z.nicht_ausgefuehrt.n > 0 && <p class="meta">{z.nicht_ausgefuehrt.n} Calls nicht ausgeführt; ein Marktkauf hätte im Mittel {pct(z.nicht_ausgefuehrt.mittel_verpasst_relativ_welt)} gegen die Welt gebracht.</p>}
     </section>
@@ -138,7 +139,7 @@ function BlockKarte({ z }: { z: Z }) {
     <Kennzahl wert={<Veraenderung x={z.alle.mittel_relativ_welt} />} etikett="im Mittel gegen die Welt" />
     <Kennzahl wert={anteil(z.alle.trefferquote)} etikett={`Trefferquote (${z.alle.n})`} />
     <Kennzahl wert={`${z.n_calls}`} etikett="gemessene Analysen" />
-    <Kennzahl wert={z.zwischenstand ? "Zwischenstand" : "Urteil"} etikett="Aussagekraft" />
+    <Kennzahl wert={z.zwischenstand ? "vorläufig" : "Urteil"} etikett="Aussagekraft" />
   </div></div>;
 }
 

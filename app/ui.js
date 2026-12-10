@@ -98,6 +98,8 @@ export function Gewichte({ teile, beschriftung }) {
     return (_jsx("div", { class: "gewichte", role: "list", "aria-label": beschriftung, children: teile.map((t) => (_jsxs("div", { class: "gewicht", role: "listitem", children: [_jsx("span", { children: t.name }), _jsx("span", { class: "spur", "aria-hidden": "true", children: _jsx("span", { class: (t.gewicht || 0) > 1 ? "ueber" : "", style: `width:${Math.max(0, ((t.gewicht || 0) / max) * 100)}%` }) }), _jsx("span", { class: "prozent", children: t.gewicht == null ? "–" : `${(t.gewicht * 100).toLocaleString("de-CH", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} %` })] }, t.name))) }));
 }
 export function leiterVon(c) {
+    if (c.art === "warnung")
+        return null;
     const s = c.stand;
     const stopp = s?.stopp ?? c.ausstieg.stopp, ziel = s?.ziel ?? c.ausstieg.kursziel;
     const ein = s?.einstieg?.kurs ?? (c.ausfuehrung.typ === "limit" ? c.ausfuehrung.limit : null) ?? s?.hypothese?.kurs;
@@ -115,7 +117,7 @@ export function Kursleiter({ c, klein }) {
     const l = leiterVon(c);
     if (!l)
         return null;
-    const lo = Math.min(l.stopp, l.ein, l.jetzt), hi = Math.max(l.ziel, l.ein, l.jetzt);
+    const lo = Math.min(l.stopp, l.ziel, l.ein, l.jetzt), hi = Math.max(l.stopp, l.ziel, l.ein, l.jetzt);
     const x = (v) => (hi > lo ? ((v - lo) / (hi - lo)) * 100 : 50);
     const p = (v) => `${x(v).toFixed(2)}%`;
     const a = Math.min(x(l.ein), x(l.jetzt)), b = Math.max(x(l.ein), x(l.jetzt));

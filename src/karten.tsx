@@ -45,7 +45,7 @@ export function DepotKarte({ positionen, oeffnen }: { positionen: Position[]; oe
         return (
           <button key={p.saxo} type="button" class={`kachel${h > 130 ? " hoch" : ""}`} onClick={() => oeffnen(p)} title={`${p.name}: ${pct(p.gewicht)} des Depots, ${pct(g)}`}
             aria-label={`${p.name}, Gewicht ${pct(p.gewicht, false)}, Gewinn oder Verlust ${pct(g)}`}
-            style={`left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;width:${(w - 2).toFixed(1)}px;height:${(h - 2).toFixed(1)}px;background:${farbe}`}>
+            style={`left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;width:${Math.max(0, w - 2).toFixed(1)}px;height:${Math.max(0, h - 2).toFixed(1)}px;background:${farbe}`}>
             {stufe > 0 && <><span class="kachel-name">{p.name}</span><span class="kachel-zahl">{pct(g)}</span></>}
             {stufe > 1 && <span class="kachel-gewicht">{pct(p.gewicht, false)} des Depots</span>}
           </button>
@@ -61,7 +61,7 @@ export function Streuung({ punkte, mittel }: { punkte: Punkt[]; mittel: { autor:
   const [huelle, B] = useBreite(null);
   const [aktiv, setAktiv] = useState<number | null>(null);
   if (punkte.length < 2) return null;
-  const L = 50, R = B < 480 ? 12 : 92, O = 12, U = 30, H = Math.round(Math.min(300, Math.max(220, B * 0.5)));
+  const L = 60, R = B < 480 ? 12 : 92, O = 12, U = 30, H = Math.round(Math.min(300, Math.max(220, B * 0.5)));
   const t = punkte.map((p) => Date.parse(p.d.slice(0, 10)));
   const a0 = Math.min(...t), a1 = Math.max(...t, a0 + 864e5), pad = (a1 - a0) * 0.05;
   const t0 = a0 - pad, t1 = a1 + pad;   // Rand, damit Punkte am Anfang und Ende nicht abgeschnitten werden

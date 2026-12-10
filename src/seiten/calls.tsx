@@ -37,7 +37,8 @@ export function CallSeite({ id }: { id: string }) {
   const [quelle, setQuelle] = useState<string | null>(null);
   const [faktKarte, setFaktKarte] = useState<Map<string, Fakt>>(new Map());
   const [verlauf, setVerlauf] = useState<{ reihen: Reihe[]; zeilen: Kurszeile[] } | null>(null);
-  const [sicht, setSicht] = useState<"kurs" | "vergleich">("kurs");
+  const mitStufen = !!c && c.art === "kauf" && (c.stand?.stopp ?? c.ausstieg.stopp ?? c.stand?.ziel ?? c.ausstieg.kursziel) != null;
+  const [sicht, setSicht] = useState<"kurs" | "vergleich">(mitStufen ? "kurs" : "vergleich");
   const belege = useMemo(() => c ? belegliste([c.these, c.scheitern, c.ausstieg.plan, ...c.ereignisse.map((e) => String(e.daten?.begruendung || ""))]) : null, [id]);
   useEffect(() => {
     if (!c) return;
@@ -53,11 +54,11 @@ export function CallSeite({ id }: { id: string }) {
   const kaufbar = c.art === "kauf" && offen(c);
   const stufen: Stufe[] = [];
   const stopp = s?.stopp ?? c.ausstieg.stopp, ziel = s?.ziel ?? c.ausstieg.kursziel;
-  if (ziel != null) stufen.push({ wert: ziel, name: "Ziel", art: "ziel" });
+  if (ziel != null && c.art === "kauf") stufen.push({ wert: ziel, name: "Ziel", art: "ziel" });
   if (s?.einstieg) stufen.push({ wert: s.einstieg.kurs, name: "Einstieg", art: "ein" });
   else if (a.typ === "limit" && a.limit != null) stufen.push({ wert: a.limit, name: "Limit", art: "limit" });
   if (s?.ausstieg) stufen.push({ wert: s.ausstieg.kurs, name: "Ausstieg", art: "aus" });
-  if (stopp != null) stufen.push({ wert: stopp, name: "Stopp", art: "stopp" });
+  if (stopp != null && c.art === "kauf") stufen.push({ wert: stopp, name: "Stopp", art: "stopp" });
   const marken: Marke[] = [{ d: c.veroeffentlicht_at.slice(0, 10), text: `Veröffentlicht in ${ausgabeName(daten, c.ausgabe_id)}` }];
   if (s?.einstieg) marken.push({ d: s.einstieg.datum, text: `Einstieg zu ${kurs(s.einstieg.kurs, c.waehrung)}`, art: "ein" });
   for (const h of haltungen) {
@@ -101,12 +102,12 @@ export function CallSeite({ id }: { id: string }) {
       </div>
 
       <section class="abschnitt abstand-o" aria-label="Verlauf">
-        <Segmente<"kurs" | "vergleich"> etikett="Ansicht des Verlaufs" wert={sicht} setzen={setSicht} optionen={[["kurs", "Kurs mit Stopp und Ziel"], ["vergleich", "Gegen Welt und Thema"]]} />
+        <Segmente<"kurs" | "vergleich"> etikett="Ansicht des Verlaufs" wert={sicht} setzen={setSicht} optionen={[["kurs", mitStufen ? "Kurs mit Stopp und Ziel" : "Kurs"], ["vergleich", "Gegen Welt und Thema"]]} />
         <div class="abstand-o">
           {verlauf === null ? <p class="meta">Kurse werden geladen.</p>
             : sicht === "kurs" ? <Kurschart titel={`${c.name}, Tageskurse in ${c.waehrung || "Originalwährung"}`} zeilen={verlauf.zeilen} stufen={stufen} marken={marken} waehrung={c.waehrung} />
-            : <Diagramm titel={s?.einstieg ? `Seit dem Einstieg am ${datum(s.einstieg.datum)}, in CHF` : "Seit der Veröffentlichung, in CHF"} reihen={verlauf.reihen} flaeche={[0, 2]} marken={marken}
-              beschreibung={`${c.name} gegen den Welt-ETF und den Themen-ETF ${c.benchmark_thema}, Veränderung in Prozent, in Franken. Grün: Vorsprung gegen die Welt, rot: Rückstand.`} />}
+            : <Diagramm titel={s?.einstieg ? `Seit dem Einstieg am ${datum(s.einstieg.datum)}, in CHF` : "Seit der Veröffentlichung, in CHF"} reihen={verlauf.reihen} flaeche={c.art === "warnung" ? [2, 0] : [0, 2]} flaecheText={c.art === "warnung" ? "Warnung liegt richtig (grün) oder falsch (rot)" : undefined} marken={marken}
+              beschreibung={`${c.name} gegen den Welt-ETF und den Themen-ETF ${c.benchmark_thema}, Veränderung in Prozent, in Franken. ${c.art === "warnung" ? "Grün: Titel schwächer als die Welt, die Warnung liegt richtig." : "Grün: Vorsprung gegen die Welt, rot: Rückstand."}`} />}
         </div>
       </section>
 
@@ -122,7 +123,7 @@ export function CallSeite({ id }: { id: string }) {
         <h2>Ausführung und Ausstieg</h2>
         <div class="tabelle-huelle" tabIndex={0} role="region" aria-label="Tabelle, seitlich verschiebbar"><table>
           <tbody>
-            <tr><th>Ausführung</th><td>{AUSF[a.typ]}: {ausfuehrungText(a, c.waehrung)}</td></tr>
+            <tr><th>Ausführung</th><td>{a.typ === "limit" ? "" : `${AUSF[a.typ]}: `}{ausfuehrungText(a, c.waehrung)}</td></tr>
             <tr><th>Einstieg</th><td>{s?.einstieg ? `${kurs(s.einstieg.kurs, c.waehrung)} am ${datum(s.einstieg.datum)} (${s.einstieg.art === "grenze" ? "zur Grenze" : "zur Eröffnung"})` : ZUSTAND[s?.zustand || "wartet"]}</td></tr>
             {s?.letzter && !s.ausstieg && <tr><th>Schluss</th><td>{kurs(s.letzter.kurs, c.waehrung)} am {datum(s.letzter.datum)}</td></tr>}
             <tr><th>Stopp</th><td>{kurs(s?.stopp ?? c.ausstieg.stopp, c.waehrung)}</td></tr>

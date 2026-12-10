@@ -88,14 +88,14 @@ function useZeiger(n: number, x0: number, breite: number, B: number) {
 /** Marken unten an der Zeitachse: Dreieck je Ereignis, feine Linie durchs Bild. */
 function Marken({ marken, x, tage, O: oben, H }: { marken: Marke[]; x: (d: string) => number; tage: string[]; O: number; H: number }) {
   return <g class="marken" aria-hidden="true">{marken.map((m, i) => {
-    const d = tage.find((t) => t >= m.d.slice(0, 10)); if (!d) return null;
+    const d = m.d.slice(0, 10) < tage[0] ? null : tage.find((t) => t >= m.d.slice(0, 10)); if (!d) return null;
     const px = x(d), y = H - U + 6;
     return <g key={i} class={`marke-${m.art || "haltung"}`}><line x1={px} x2={px} y1={oben} y2={H - U} /><path d={`M${px - 5},${y + 8}L${px},${y}L${px + 5},${y + 8}Z`} /></g>;
   })}</g>;
 }
 function markenAm(marken: Marke[] | undefined, tage: string[], i: number): Marke[] {
   if (!marken) return [];
-  return marken.filter((m) => tage.find((t) => t >= m.d.slice(0, 10)) === tage[i]);
+  return marken.filter((m) => m.d.slice(0, 10) >= tage[0] && tage.find((t) => t >= m.d.slice(0, 10)) === tage[i]);
 }
 
 function Kopf({ titel, tabelle, setTabelle, kinder }: { titel: string; tabelle: boolean; setTabelle: (b: boolean) => void; kinder?: ComponentChildren }) {
@@ -113,7 +113,7 @@ function Tip({ x, B, children }: { x: number; B: number; children: ComponentChil
 }
 
 // ------------------------------------------------------------------ Renditen
-export function Diagramm({ titel, reihen, beschreibung, flaeche, marken }: { titel: string; reihen: Reihe[]; beschreibung?: string; flaeche?: [number, number]; marken?: Marke[] }) {
+export function Diagramm({ titel, reihen, beschreibung, flaeche, flaecheText, marken }: { titel: string; reihen: Reihe[]; beschreibung?: string; flaeche?: [number, number]; flaecheText?: string; marken?: Marke[] }) {
   const [tabelle, setTabelle] = useState(false);
   const [zr, setZr] = useState<Zeitraum>("alle");
   const [huelle, B] = useBreite(tabelle);
@@ -143,7 +143,7 @@ export function Diagramm({ titel, reihen, beschreibung, flaeche, marken }: { tit
   const wertAm = (s: Reihe, d: string) => { let w: number | null = null; for (const p of s.punkte) { if (p.d <= d) w = p.v; } return w; };
   const zd = z != null ? tage[z] : null;
   const [fi, fj] = flaeche || [-1, -1];
-  const a = r[fi], b = r[fj];
+  const a = r.find((s) => s.name === reihen[fi]?.name), b = r.find((s) => s.name === reihen[fj]?.name);
   const bPunkte = b ? b.punkte.map((q) => `${x(q.d).toFixed(1)},${y(q.v).toFixed(1)}`).join(" L") : "";
   const x0 = b ? x(b.punkte[0].d) : 0, x1 = b ? x(b.punkte[b.punkte.length - 1].d) : 0;
   const letzte = r[0].punkte[r[0].punkte.length - 1];
@@ -153,7 +153,7 @@ export function Diagramm({ titel, reihen, beschreibung, flaeche, marken }: { tit
       <Kopf titel={titel} tabelle={tabelle} setTabelle={setTabelle} kinder={<ZeitraumWahl tage={alleTage} wert={zr} setzen={setZr} />} />
       <ul class="legende">
         {r.map((s, i) => <li key={s.name}><svg viewBox="0 0 22 8" aria-hidden="true"><line class={`linie s${i + 1}`} x1="1" y1="4" x2="21" y2="4" /></svg>{s.name} <strong>{pct(s.punkte[s.punkte.length - 1].v)}</strong></li>)}
-        {a && b && <li><span class="legende-flaeche" aria-hidden="true" />Vorsprung gegen {b.name.split(" ")[0]}</li>}
+        {a && b && <li><span class="legende-flaeche" aria-hidden="true" />{flaecheText || `Vorsprung gegen ${b.name.split(" ")[0]}`}</li>}
       </ul>
       {tabelle ? (
         <div class="tabelle-huelle" tabIndex={0} role="region" aria-label="Tabelle, seitlich verschiebbar"><table>
@@ -271,7 +271,7 @@ export function Kurschart({ titel, zeilen, stufen, marken, waehrung }: { titel: 
           {q && <Tip x={xi(z!)} B={B}>
             <div class="meta">{datum(q.datum)}</div>
             <div><strong>{kurs(q.schluss, waehrung)}</strong> Schluss</div>
-            <div class="meta">Eröffnung {kurs(q.eroeffnung)} · Hoch {kurs(q.hoch)} · Tief {kurs(q.tief)}</div>
+            <div class="meta">Hoch {kurs(q.hoch)} · Tief {kurs(q.tief)}</div>
             {markenAm(marken, tage, z!).map((m, i) => <div key={i} class="tip-marke">{m.text}</div>)}
           </Tip>}
         </div>

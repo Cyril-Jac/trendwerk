@@ -33,7 +33,7 @@ function Betrag({ x }) {
 }
 function callZu(calls, p) {
     const k = (x) => x.split(/[.:]/)[0].toUpperCase();
-    return calls.slice().reverse().find((c) => (p.yahoo && c.symbol === p.yahoo) || k(c.symbol) === k(p.saxo));
+    return calls.slice().reverse().find((c) => p.yahoo ? c.symbol === p.yahoo : k(c.symbol) === k(p.saxo));
 }
 function PositionBlatt({ p, zu }) {
     const { daten, order, setzeDaten } = useApp();

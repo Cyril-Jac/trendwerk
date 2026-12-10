@@ -98,7 +98,7 @@ function Betrag({ x }: { x: number | null | undefined }) {
 /** Call zum selben Titel wie eine Position (Yahoo-Symbol, sonst Saxo-Kürzel vor dem Doppelpunkt). */
 function callZu(calls: CallVoll[], p: Position): CallVoll | undefined {
   const k = (x: string) => x.split(/[.:]/)[0].toUpperCase();
-  return calls.slice().reverse().find((c) => (p.yahoo && c.symbol === p.yahoo) || k(c.symbol) === k(p.saxo));
+  return calls.slice().reverse().find((c) => p.yahoo ? c.symbol === p.yahoo : k(c.symbol) === k(p.saxo));
 }
 
 function PositionBlatt({ p, zu }: { p: Position; zu: () => void }) {

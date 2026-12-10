@@ -50,7 +50,7 @@ export function DepotKarte({ positionen, oeffnen }) {
             const g = gv(p), st = Math.min(1, Math.abs(g) / 0.25);
             const farbe = Math.abs(g) < 0.0005 ? "var(--flaeche-2)" : `color-mix(in srgb, var(${g > 0 ? "--gewinn" : "--verlust"}) ${Math.round(10 + 30 * st)}%, var(--flaeche))`;
             const stufe = w < 76 || h < 46 ? 0 : h < 80 ? 1 : 2;
-            return (_jsxs("button", { type: "button", class: `kachel${h > 130 ? " hoch" : ""}`, onClick: () => oeffnen(p), title: `${p.name}: ${pct(p.gewicht)} des Depots, ${pct(g)}`, "aria-label": `${p.name}, Gewicht ${pct(p.gewicht, false)}, Gewinn oder Verlust ${pct(g)}`, style: `left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;width:${(w - 2).toFixed(1)}px;height:${(h - 2).toFixed(1)}px;background:${farbe}`, children: [stufe > 0 && _jsxs(_Fragment, { children: [_jsx("span", { class: "kachel-name", children: p.name }), _jsx("span", { class: "kachel-zahl", children: pct(g) })] }), stufe > 1 && _jsxs("span", { class: "kachel-gewicht", children: [pct(p.gewicht, false), " des Depots"] })] }, p.saxo));
+            return (_jsxs("button", { type: "button", class: `kachel${h > 130 ? " hoch" : ""}`, onClick: () => oeffnen(p), title: `${p.name}: ${pct(p.gewicht)} des Depots, ${pct(g)}`, "aria-label": `${p.name}, Gewicht ${pct(p.gewicht, false)}, Gewinn oder Verlust ${pct(g)}`, style: `left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;width:${Math.max(0, w - 2).toFixed(1)}px;height:${Math.max(0, h - 2).toFixed(1)}px;background:${farbe}`, children: [stufe > 0 && _jsxs(_Fragment, { children: [_jsx("span", { class: "kachel-name", children: p.name }), _jsx("span", { class: "kachel-zahl", children: pct(g) })] }), stufe > 1 && _jsxs("span", { class: "kachel-gewicht", children: [pct(p.gewicht, false), " des Depots"] })] }, p.saxo));
         }) }));
 }
 export function Streuung({ punkte, mittel }) {
@@ -58,7 +58,7 @@ export function Streuung({ punkte, mittel }) {
     const [aktiv, setAktiv] = useState(null);
     if (punkte.length < 2)
         return null;
-    const L = 50, R = B < 480 ? 12 : 92, O = 12, U = 30, H = Math.round(Math.min(300, Math.max(220, B * 0.5)));
+    const L = 60, R = B < 480 ? 12 : 92, O = 12, U = 30, H = Math.round(Math.min(300, Math.max(220, B * 0.5)));
     const t = punkte.map((p) => Date.parse(p.d.slice(0, 10)));
     const a0 = Math.min(...t), a1 = Math.max(...t, a0 + 864e5), pad = (a1 - a0) * 0.05;
     const t0 = a0 - pad, t1 = a1 + pad;

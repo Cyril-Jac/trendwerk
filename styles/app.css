@@ -191,7 +191,9 @@ h3 { font-size: var(--t-h3); line-height: 1.25; font-variation-settings: "opsz" 
 
 /* Kennzahlen: Etikett in Kapitälchen oben, Zahl gross in der Serifenschrift */
 .kennzahlen { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 16px; }
-@media (min-width: 40rem) { .kennzahlen { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 64rem) { .kennzahlen { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.blatt .kennzahlen { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.kennzahl .wert { overflow-wrap: anywhere; }
 .kennzahl { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .kennzahl .wert { font: 500 clamp(1.375rem, 6vw, 1.75rem)/1.1 var(--serif); font-variation-settings: "opsz" 48; letter-spacing: -0.01em; }
 .kennzahl .wert.gross { font-size: clamp(1.5rem, 6.2vw, 2.375rem); font-variation-settings: "opsz" 72; white-space: nowrap; }
@@ -550,3 +552,6 @@ g[class^="stufe-"] text { font: 600 12px var(--sans); }
 .boersen li { display: inline-flex; align-items: center; gap: 6px; }
 .spanne path { fill: color-mix(in srgb, var(--serie-1) 14%, transparent); stroke: none; }
 .spanne path.schluss { fill: none; stroke: var(--serie-1); stroke-width: 2; stroke-linejoin: round; stroke-dasharray: 1; animation: zeichnen 900ms ease-out both; }
+.diagramm svg:focus:not(:focus-visible) { outline: none; }
+h3.abstand-o { margin: 28px 0 8px; }
+.tip { max-width: 12rem; }
