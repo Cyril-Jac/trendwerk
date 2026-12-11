@@ -3,7 +3,7 @@
 // und offen gelegt, was Gegenleser und Faktenprüfer beigetragen haben.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { call as callVon, duell, offen, useApp } from "../kontext.js";
-import { datum, datumLang, HALTUNG, heuteIso, kurs, pct, quellen, zeit } from "../format.js";
+import { datum, datumLang, HALTUNG, heuteIso, kurs, laenge, marktName, pct, quellen, zeit } from "../format.js";
 import { fakten as faktenLaden } from "../daten.js";
 import { belegliste, Text } from "../text.js";
 import { Art, Blatt, fahrplanStand, Haltungsmarke, Kursleiter, Leer, Merkmale, NaechsterPunkt, Veraenderung, Zeichen } from "../ui.js";
@@ -139,7 +139,7 @@ function Heute() {
 
       {markt && markt.werte.length > 0 && <>
         <h3>Märkte · Schluss {datum(markt.stand, false)}</h3>
-        <ul class="zeilen maerkte">{markt.werte.slice(0, 6).map((m) => <li key={m.symbol}><span>{m.name}</span><Veraenderung x={m.d1} /></li>)}</ul>
+        <ul class="zeilen maerkte">{markt.werte.slice(0, 6).map((m) => <li key={m.symbol}><span title={m.name}>{marktName(m.symbol, m.name)}</span><Veraenderung x={m.d1} /></li>)}</ul>
       </>}
     </section>
   );
@@ -320,7 +320,7 @@ export function CallEintrag({ c }: { c: CallVoll }) {
       <div class="call-kopf">
         <div>
           <div class="etiketten"><Art art={c.art} /><span class="marke">{c.stand ? zustandKurz(c.stand.zustand) : "neu"}</span></div>
-          <h2 class="call-name">{c.name}</h2>
+          <h2 class={`call-name ${laenge(c.name)}`} title={c.name}>{c.name}</h2>
           <div class="call-symbol">{c.symbol} · seit {datum(c.veroeffentlicht_at)}</div>
         </div>
         <div class="call-ergebnis">

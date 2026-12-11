@@ -2,7 +2,7 @@
 // Verlauf gegen Welt und Thema, Horizonten, Vierfeld, Haltungen und Quellen.
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { ausgabeName, offen, useApp } from "../kontext.js";
-import { AUSF, ausfuehrungText, datum, GRUND, HALTUNG, kurs, pct, quellen, ZUSTAND } from "../format.js";
+import { AUSF, ausfuehrungText, datum, GRUND, HALTUNG, kurs, laenge, pct, quellen, ZUSTAND } from "../format.js";
 import { fakten as faktenLaden, kurse as kurseLaden } from "../daten.js";
 import { belegliste, Text } from "../text.js";
 import { Diagramm, Kurschart, type Marke, type Reihe, type Stufe } from "../diagramm.js";
@@ -71,7 +71,7 @@ export function CallSeite({ id }: { id: string }) {
       <p><a href="#/calls" class="meta">Alle Calls</a></p>
       <header class="abschnitt">
         <div class="etiketten"><Art art={c.art} /><span class="marke">{ZUSTAND[s?.zustand || "wartet"]}</span></div>
-        <h1>{c.name}</h1>
+        <h1 class={`titel-name ${laenge(c.name)}`}>{c.name}</h1>
         <p class="meta">{c.symbol} · {c.id} · veröffentlicht {datum(c.veroeffentlicht_at)} in <a class="ganz" href={`#/ausgabe/${c.ausgabe_id}`}>{ausgabeName(daten, c.ausgabe_id)}</a></p>
         <Merkmale c={c} />
         <Kursleiter c={c} />
@@ -102,7 +102,7 @@ export function CallSeite({ id }: { id: string }) {
       </div>
 
       <section class="abschnitt abstand-o" aria-label="Verlauf">
-        <Segmente<"kurs" | "vergleich"> etikett="Ansicht des Verlaufs" wert={sicht} setzen={setSicht} optionen={[["kurs", mitStufen ? "Kurs mit Stopp und Ziel" : "Kurs"], ["vergleich", "Gegen Welt und Thema"]]} />
+        <Segmente<"kurs" | "vergleich"> etikett="Ansicht des Verlaufs" wert={sicht} setzen={setSicht} optionen={[["kurs", mitStufen ? "Kurs, Stopp, Ziel" : "Kurs"], ["vergleich", "Gegen Welt und Thema"]]} />
         <div class="abstand-o">
           {verlauf === null ? <p class="meta">Kurse werden geladen.</p>
             : sicht === "kurs" ? <Kurschart titel={`${c.name}, Tageskurse in ${c.waehrung || "Originalwährung"}`} zeilen={verlauf.zeilen} stufen={stufen} marken={marken} waehrung={c.waehrung} />
@@ -144,7 +144,7 @@ export function CallSeite({ id }: { id: string }) {
         <section class="abschnitt">
           <h2>Prognosegüte nach Horizont</h2>
           <p class="meta">Kaufen und halten ab Einstieg, vor Kosten, in CHF.</p>
-          <div class="tabelle-huelle" tabIndex={0} role="region" aria-label="Tabelle, seitlich verschiebbar"><table>
+          <div class="tabelle-huelle" tabIndex={0} role="region" aria-label="Tabelle, seitlich verschiebbar"><table class="kompakt">
             <caption class="unsichtbar">Rendite des Titels, der Welt und des Themas je Horizont und Vorsprung gegen die Welt</caption>
             <thead><tr><th>Horizont</th><th class="n">Titel</th><th class="n">Welt</th><th class="n">Thema</th><th class="n">Vorsprung</th></tr></thead>
             <tbody>{s.horizonte.map((h) => <tr key={h.h}><td class="k">{h.h.replace("M", " Mt.")}</td>

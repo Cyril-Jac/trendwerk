@@ -3,7 +3,7 @@
 //   jede Kachel öffnet die Position.
 // – Streuung: jede Idee als Punkt (Datum × Vorsprung gegen die Welt), Autor gegen dich, mit beiden Mittelwerten.
 import { useState } from "preact/hooks";
-import { datum, pct } from "./format.js";
+import { datum, kurzName, pct } from "./format.js";
 import { entzerren, schoeneSchritte, useBreite } from "./diagramm.js";
 import type { Position } from "./typen.js";
 
@@ -46,7 +46,7 @@ export function DepotKarte({ positionen, oeffnen }: { positionen: Position[]; oe
           <button key={p.saxo} type="button" class={`kachel${h > 130 ? " hoch" : ""}`} onClick={() => oeffnen(p)} title={`${p.name}: ${pct(p.gewicht)} des Depots, ${pct(g)}`}
             aria-label={`${p.name}, Gewicht ${pct(p.gewicht, false)}, Gewinn oder Verlust ${pct(g)}`}
             style={`left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;width:${Math.max(0, w - 2).toFixed(1)}px;height:${Math.max(0, h - 2).toFixed(1)}px;background:${farbe}`}>
-            {stufe > 0 && <><span class="kachel-name">{p.name}</span><span class="kachel-zahl">{pct(g)}</span></>}
+            {stufe > 0 && <><span class="kachel-name">{kurzName(p.name)}</span><span class="kachel-zahl">{pct(g)}</span></>}
             {stufe > 1 && <span class="kachel-gewicht">{pct(p.gewicht, false)} des Depots</span>}
           </button>
         );

@@ -111,3 +111,17 @@ export function ausfuehrungText(a, w) {
         return `wenn der Kurs ${a.richtung === "unter" ? "unter" : "über"} ${kurs(a.kurs, w)} geht, bis ${datum(a.gueltig_bis)}`;
     return `wenn eintritt: ${a.ereignis ?? ""} (bis ${datum(a.gueltig_bis)})`;
 }
+const ZUSATZ = /\b(?:UCITS|ETF|ETC|Acc|Dist|1C|USD|EUR|CHF|Inc|Corp|Corporation|Holdings?|AG|SE|SA|S\.A|N\.?V|plc|Ltd|Limited|Company|Co|Class [A-C]|Namenaktien|Inhaberaktien|A\/S)\b\.?/gi;
+export function kurzName(name, symbol) {
+    if (!name)
+        return symbol || "";
+    const k = name.replace(/\((?:EUR|USD|CHF|GBP|Acc|Dist)\)/gi, " ").replace(ZUSATZ, " ").replace(/\s{2,}/g, " ").replace(/[\s,.–-]+$/, "").trim();
+    return k.length >= 2 ? k : name;
+}
+const MARKT = {
+    "^GSPC": "S&P 500", "^NDX": "Nasdaq-100", "^STOXX50E": "Euro Stoxx 50", "^SSMI": "SMI", "^GDAXI": "DAX", "^VIX": "Volatilität (VIX)",
+    "^TNX": "US-Zins 10 J.", "GC=F": "Gold", "CL=F": "Öl (WTI)", "EURCHF=X": "EUR/CHF", "USDCHF=X": "USD/CHF",
+    "IUSQ.DE": "Welt (ACWI)", "CL2.PA": "USA 2× (MSCI USA)",
+};
+export function marktName(symbol, name) { return MARKT[symbol] || kurzName(name, symbol); }
+export function laenge(name) { const n = (name || "").length; return n > 40 ? "sehr-lang" : n > 24 ? "lang" : ""; }
