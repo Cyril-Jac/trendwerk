@@ -18,6 +18,7 @@ const PFADE: Record<string, string> = {
   warnung: "M12 3l10 18H2zM12 10v4M12 17v.01",
   senden: "M4 12l16-8-6 16-2-7z",
   order: "M5 4h14v16H5zM8 8h8M8 12h8M8 16h5",
+  haken: "M5 12.5l4.5 4.5L19 7.5",
 };
 export function Zeichen({ n, titel }: { n: string; titel?: string }) {
   return (

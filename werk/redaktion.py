@@ -256,6 +256,9 @@ def befehl_einreichen(a):
     r = pruefe_entwurf(e, lies("lage.json", {}), kurse_laden(), lies("fakten.json", []), heute(), endgueltig=True, faktenpruefung=fp)
     t = lies("tokens.json", {"modelle": {}, "tokens": {}})
     e["kennzahlen"] = {**(e.get("kennzahlen") or {}), **r["kennzahlen"]}
+    for feld in ("kurz", "kandidaten"):   # Startseite der App: Briefing und Kandidatenliste
+        if e.get(feld):
+            e["kennzahlen"][feld] = e.pop(feld)
     e["faktenpruefung"] = {"geprueft": r["kennzahlen"].get("aussagen_geprueft", 0), "gestrichen": [
         {"satz": x.get("satz"), "grund": x.get("hinweis")} for x in (fp.get("aussagen") or []) if x.get("urteil") in ("nicht_gedeckt", "falsch")]}
     e["modelle"], e["tokens"] = t.get("modelle") or {}, t.get("tokens") or {}

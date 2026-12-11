@@ -10,7 +10,7 @@ export interface Ausgabe {
   lead?: string | null; inhalt: { abschnitte: Abschnitt[] }; diesmal_nichts: boolean; bester_kandidat?: Kandidat | null;
   haltungen: Haltung[]; gegenlesung: { einwand: string; antwort: string; geaendert?: boolean }[];
   faktenpruefung: { geprueft?: number; gestrichen?: { satz: string; grund?: string }[] };
-  kennzahlen: Record<string, number | boolean>; statut_version: string; modelle: Record<string, string>;
+  kennzahlen: Record<string, unknown>; statut_version: string; modelle: Record<string, string>;
   tokens: Record<string, number>; probe: boolean; veroeffentlicht_at: string;
 }
 

@@ -13,6 +13,7 @@ const PFADE = {
     warnung: "M12 3l10 18H2zM12 10v4M12 17v.01",
     senden: "M4 12l16-8-6 16-2-7z",
     order: "M5 4h14v16H5zM8 8h8M8 12h8M8 16h5",
+    haken: "M5 12.5l4.5 4.5L19 7.5",
 };
 export function Zeichen({ n, titel }) {
     return (_jsxs("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.7", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": titel ? undefined : "true", role: titel ? "img" : undefined, children: [titel && _jsx("title", { children: titel }), _jsx("path", { d: PFADE[n] || "" })] }));

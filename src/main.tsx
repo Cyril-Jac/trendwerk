@@ -6,7 +6,7 @@ import { AppKontext, type App, type Bezug, type Ordervorschlag } from "./kontext
 import { jetzt, setzeJetzt, wann } from "./format.js";
 import { Laden, Zeichen } from "./ui.js";
 import type { Daten } from "./typen.js";
-import { AusgabeSeite, Zeitung } from "./seiten/zeitung.js";
+import { AusgabeSeite, KapitelSeite, Zeitung } from "./seiten/zeitung.js";
 import { CallSeite, Calls } from "./seiten/calls.js";
 import { Depot, OrderBlatt } from "./seiten/depot.js";
 import { Duell } from "./seiten/zeugnis.js";
@@ -16,17 +16,18 @@ import { Anmeldung } from "./seiten/anmeldung.js";
 
 if (TEST) setzeJetzt(new Date("2026-12-09T06:40:00Z"));
 
-type Weg = { seite: "zeitung" | "ausgabe" | "calls" | "call" | "depot" | "duell" | "betrieb"; id?: string };
+type Weg = { seite: "zeitung" | "ausgabe" | "kapitel" | "calls" | "call" | "depot" | "duell" | "betrieb"; id?: string; n?: number; ganz?: boolean };
 function weg(): Weg {
   const t = location.hash.replace(/^#\/?/, "").split("/");
   const s = t[0] || "zeitung";
-  if (s === "ausgabe" && t[1]) return { seite: "ausgabe", id: decodeURIComponent(t[1]) };
+  if (s === "ausgabe" && t[1] && /^\d+$/.test(t[2] || "")) return { seite: "kapitel", id: decodeURIComponent(t[1]), n: Number(t[2]) };
+  if (s === "ausgabe" && t[1]) return { seite: "ausgabe", id: decodeURIComponent(t[1]), ganz: t[2] === "ganz" };
   if (s === "call" && t[1]) return { seite: "call", id: decodeURIComponent(t[1]) };
   if (s === "zeugnis") return { seite: "duell" };
   if (["calls", "depot", "duell", "betrieb"].includes(s)) return { seite: s as Weg["seite"] };
   return { seite: "zeitung" };
 }
-const TITEL: Record<string, string> = { zeitung: "Heute", ausgabe: "Ausgabe", calls: "Calls", call: "Call", depot: "Depot", duell: "Duell", betrieb: "Betrieb" };
+const TITEL: Record<string, string> = { zeitung: "Heute", ausgabe: "Ausgabe", kapitel: "Kapitel", calls: "Calls", call: "Call", depot: "Depot", duell: "Duell", betrieb: "Betrieb" };
 
 function Wurzel() {
   const [angemeldet, setAngemeldet] = useState<boolean | null>(TEST ? true : null);
@@ -93,7 +94,8 @@ function Huelle() {
         {fehler && <div class="fehlerband" role="alert"><span>{fehler}</span><button class="knopf leise klein" onClick={neuLaden}>Nochmals</button></div>}
         {probe(daten) && <p class="probeband">Probebetrieb · Calls zählen im Duell getrennt</p>}
         {w.seite === "zeitung" && <Zeitung />}
-        {w.seite === "ausgabe" && <AusgabeSeite key={w.id} id={w.id!} />}
+        {w.seite === "ausgabe" && <AusgabeSeite key={`${w.id}${w.ganz}`} id={w.id!} ganz={w.ganz} />}
+        {w.seite === "kapitel" && <KapitelSeite key={w.id} id={w.id!} n={w.n!} />}
         {w.seite === "calls" && <Calls />}
         {w.seite === "call" && <CallSeite key={w.id} id={w.id!} />}
         {w.seite === "depot" && <Depot />}
@@ -124,7 +126,7 @@ function Navigation({ seite }: { seite: string }) {
   const p = (s: string[]) => (s.includes(seite) ? "page" : undefined);
   return (
     <nav class="leiste" aria-label="Hauptnavigation">
-      <a href="#/" aria-current={p(["zeitung", "ausgabe"])}><Zeichen n="zeitung" />Heute</a>
+      <a href="#/" aria-current={p(["zeitung", "ausgabe", "kapitel"])}><Zeichen n="zeitung" />Heute</a>
       <a href="#/calls" aria-current={p(["calls", "call"])}><Zeichen n="calls" />Calls</a>
       <a href="#/depot" aria-current={p(["depot"])}><Zeichen n="depot" />Depot</a>
       <a href="#/duell" aria-current={p(["duell"])}><Zeichen n="duell" />Duell</a>

@@ -214,3 +214,18 @@ def test_zweitquellen_ohne_netz_und_ohne_schluessel():
     assert zq.reihe("NVDA", wichtig=True) == (None, None) and zq.reihe("RHM.DE", wichtig=True) == (None, None)
     assert zq.reihe("RO.SW") == (None, "six") and zq.stand["six"]["status"] == "keine_antwort"
     assert zq.stand["massive"]["status"] == "schluessel_fehlt" and zq.stand["eodhd"]["status"] == "schluessel_fehlt"
+
+
+def test_kurzfassung_und_kandidaten_im_entwurf():
+    """Startseite der App: kurz (1–3 Kernsätze) und kandidaten (Urteil + ein Satz) werden geprüft, fehlen nur als Hinweis."""
+    e = {"art": "ausgabe", "titel": "Titel", "abschnitte": [{"titel": "A", "text": "Text ohne Zahlen."}]}
+    r = pruefen(e, {}, {}, [], "2026-12-11")
+    assert any("kurz fehlt" in h for h in r["hinweise"]) and any("kandidaten fehlt" in h for h in r["hinweise"])
+    e2 = {**e, "kurz": ["Eins.", "Zwei.", "Drei.", "Vier."], "kandidaten": [{"name": "X", "urteil": "vielleicht", "grund": "weil"}]}
+    f = pruefen(e2, {}, {}, [], "2026-12-11")["fehler"]
+    assert any(x.startswith("kurz:") for x in f) and any(x.startswith("kandidaten:") for x in f)
+    e3 = {**e, "kurz": ["Adobe fällt durch.", "Broadcom nur bedingt.", "Kein neuer Kauf."],
+          "kandidaten": [{"name": "Costco", "symbol": "COST", "urteil": "nein", "grund": "Keine Sicherheitsmarge."}]}
+    r3 = pruefen(e3, {}, {}, [], "2026-12-11")
+    assert not [x for x in r3["fehler"] if x.startswith(("kurz", "kandidaten"))]
+    assert not [h for h in r3["hinweise"] if "fehlt:" in h and ("kurz" in h or "kandidaten" in h)]

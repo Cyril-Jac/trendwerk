@@ -41,6 +41,11 @@ def texte(e: dict) -> list[tuple[str, str]]:
         aus.append((f"{c.get('lokal')} ausstieg", (c.get("ausstieg") or {}).get("plan") or ""))
     bk = e.get("bester_kandidat") or {}
     aus.append(("bester kandidat", bk.get("begruendung") or ""))
+    for i, k in enumerate(e.get("kurz") or []):
+        aus.append((f"kurz {i + 1}", k if isinstance(k, str) else ""))
+    for k in e.get("kandidaten") or []:
+        if isinstance(k, dict):
+            aus.append((f"kandidat {k.get('name')}", k.get("grund") or ""))
     return aus
 
 
@@ -73,6 +78,26 @@ def pruefen(e: dict, lage: dict, kurse: dict, fakten: list[dict], heute: str, en
         F.append("Titel fehlt")
     if not e.get("abschnitte") or not all(_t(a.get("text")) for a in e.get("abschnitte") or []):
         F.append("Abschnitte mit Text fehlen")
+
+    # ---------- Kurzfassung und Kandidatenliste (Startseite der App: Briefing auf einem Bildschirm)
+    kurz = e.get("kurz")
+    if kurz is not None:
+        if not (isinstance(kurz, list) and 1 <= len(kurz) <= 3 and all(_t(k) and len(BELEG.sub("", k).strip()) <= 180 for k in kurz)):
+            F.append("kurz: ein bis drei Kernsätze, je höchstens 180 Zeichen (ohne Belegmarken)")
+    elif art == "ausgabe":
+        H.append("kurz fehlt: drei Kernsätze für die Startseite (sonst nimmt die App den ersten Satz jedes Abschnitts)")
+    kand = e.get("kandidaten")
+    if kand is not None:
+        if not isinstance(kand, list) or len(kand) > 12:
+            F.append("kandidaten: Liste mit höchstens 12 Einträgen")
+        else:
+            for k in kand:
+                if not (isinstance(k, dict) and _t(k.get("name")) and k.get("urteil") in ("ja", "nein", "bedingt")
+                        and _t(k.get("grund")) and len(BELEG.sub("", k["grund"]).strip()) <= 200):
+                    F.append(f"kandidaten: «{(k or {}).get('name') if isinstance(k, dict) else k}» braucht name, urteil (ja, nein, bedingt) "
+                             "und grund (ein Satz, höchstens 200 Zeichen)")
+    elif art == "ausgabe":
+        H.append("kandidaten fehlt: jeder geprüfte Titel mit Urteil und einem Satz Grund (Liste in der App)")
 
     # ---------- Belege
     lokale = {f.get("lokal"): f for f in fakten}
