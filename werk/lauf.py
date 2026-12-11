@@ -33,6 +33,27 @@ def log(text):
 
 
 # ------------------------------------------------------------------ Kurse
+_SCHLUESSEL: dict | None = None
+
+
+def quellen_schluessel() -> dict:
+    """Schlüssel der Kursquellen: zuerst aus der Umgebung (GitHub-Secret), sonst die von Cyril in der App (Betrieb)
+    hinterlegten, die nur der Werk-Lauf über die Edge Function lesen darf. Einmal je Lauf; ohne Antwort einfach ohne."""
+    global _SCHLUESSEL
+    if _SCHLUESSEL is None:
+        env = {k: os.environ.get(k) or None for k in ("MASSIVE_APIKEY", "EODHD_APIKEY", "STOOQ_APIKEY")}
+        if not (env["MASSIVE_APIKEY"] and env["EODHD_APIKEY"]):
+            try:
+                s = netz.get("werk", "schluessel")
+                env["MASSIVE_APIKEY"] = env["MASSIVE_APIKEY"] or s.get("massive")
+                env["EODHD_APIKEY"] = env["EODHD_APIKEY"] or s.get("eodhd")
+            except Exception as e:
+                log(f"Schlüssel der Kursquellen nicht lesbar ({type(e).__name__}); weiter ohne")
+        _SCHLUESSEL = {k: v for k, v in env.items() if v}
+        log("Kursquellen mit Schlüssel: " + (", ".join(k.split("_")[0].title() for k in _SCHLUESSEL) or "keine"))
+    return _SCHLUESSEL
+
+
 class Kurse:
     """Holt Reihen von Yahoo, prüft sie gegen eine unabhängige Zweitquelle (Devisen: EZB-Referenzkurse; übrige: siehe
     werk.zweitquellen – SIX, Cboe, STOXX, FRED ohne Konto, Massive/EODHD/Stooq mit Gratis-Schlüssel), ergänzt aus dem Archiv
@@ -47,7 +68,7 @@ class Kurse:
         self.fehlt: set = set()
         self.zu_schreiben: list = []
         self.ezb_kurse: dict | None = None
-        self.zq = Zweitquellen(self.s)
+        self.zq = Zweitquellen(self.s, umgebung=quellen_schluessel())
         self.zq_quelle: dict[str, str] = {}
         self.quellen = {"ezb_devisen": {"geprueft": 0, "status": "nicht_gebraucht"}}
 

@@ -19,7 +19,7 @@
 // POST /zeitung/auskunft/antwort               {id, antwort, quellen, modell}
 // POST /zeitung/auskunft/anfrage               {id, ergebnis, prognose, modell}
 // POST /zeitung/auskunft/fehler                {id, art: frage|anfrage, grund}
-// GET  /zeitung/werk/symbole | prognosen | depot | kurse?symbole=&seit=
+// GET  /zeitung/werk/symbole | prognosen | depot | schluessel | kurse?symbole=&seit=
 // POST /zeitung/werk/kurse | instrumente | daten | ereignisse | stand
 // verify_jwt = false (eigene Prüfung). Schlüssel im Header x-zeitung-key oder Authorization: Bearer.
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -625,6 +625,8 @@ Deno.serve(async (req) => {
       if (pfad === "symbole" && G) return json(await werkSymbole());
       if (pfad === "prognosen" && G) return json(await werkPrognosen());
       if (pfad === "depot" && G) return json(await werkDepot());
+      // Schlüssel der Kursquellen (Cyril hinterlegt sie in der App unter Betrieb); nur die Werk-Rolle kommt hierher
+      if (pfad === "schluessel" && G) return json({ massive: (await geheim("massive_apikey")) || null, eodhd: (await geheim("eodhd_apikey")) || null });
       if (pfad === "kurse" && G) {
         const s = symbole(url, 60);
         const seit = url.searchParams.get("seit") || "2024-01-01";

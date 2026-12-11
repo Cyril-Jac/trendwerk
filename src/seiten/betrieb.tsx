@@ -1,7 +1,8 @@
 // Betrieb: Läufe mit Modellen und gemessenen Tokens, Statut (in Kraft, Vorschläge mit Ja/Nein), Datenqualität, Einstellungen.
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { useApp } from "../kontext.js";
-import { einstellungSetzen, statutEntscheiden, vergessen, client, TEST } from "../daten.js";
+import { einstellungSetzen, quellenSchluesselSetzen, quellenSchluesselStand, statutEntscheiden, vergessen, client, TEST } from "../daten.js";
+import type { QuelleSchluessel } from "../daten.js";
 import { chf, datum, wann } from "../format.js";
 import { Blatt, Hinweis } from "../ui.js";
 import type { Statut } from "../typen.js";
@@ -101,6 +102,9 @@ export function Betrieb() {
       </section>
 
       <hr class="trenner" />
+      <QuellenSchluessel />
+
+      <hr class="trenner" />
       <section>
         <p class="meta">Daten geladen {wann(daten.geladen)}. Trendwerk 3.1.</p>
         {!TEST && <button class="knopf leise" onClick={async () => { try { await client().auth.signOut(); } catch { /* offline */ } vergessen(); location.reload(); }}>Abmelden</button>}
@@ -127,5 +131,46 @@ function StatutBlatt({ s, zu }: { s: Statut; zu: () => void }) {
       )}
       {meldung && <p class="meta" role="status">{meldung}</p>}
     </Blatt>
+  );
+}
+
+// Schlüssel für die Zweitquellen der Kurse. Eingefügt wird hier, gelesen nur vom nächtlichen Werk-Lauf;
+// die App zeigt danach nur noch, seit wann ein Schlüssel da ist.
+const SCHLUESSEL: { n: QuelleSchluessel; k: "massive" | "eodhd"; name: string; wo: string; url: string }[] = [
+  { n: "massive_apikey", k: "massive", name: "Massive (US-Aktien)", wo: "Dashboard → Keys → «Copy to Clipboard»", url: "https://massive.com/dashboard/keys" },
+  { n: "eodhd_apikey", k: "eodhd", name: "EODHD (Europa, Kanada, SMI)", wo: "Dashboard → «API token» markieren und kopieren", url: "https://eodhd.com/cp/dashboard" },
+];
+function QuellenSchluessel() {
+  const [stand, setStand] = useState<{ massive?: string | null; eodhd?: string | null } | null>(null);
+  const [wert, setWert] = useState<Record<string, string>>({});
+  const [meldung, setMeldung] = useState("");
+  useEffect(() => { quellenSchluesselStand().then(setStand).catch(() => setStand({})); }, []);
+  const speichern = async (ev: Event, n: QuelleSchluessel) => {
+    ev.preventDefault();
+    try {
+      await quellenSchluesselSetzen(n, wert[n] || "");
+      setWert({ ...wert, [n]: "" });
+      setStand(await quellenSchluesselStand());
+      setMeldung("Gespeichert. Der nächste Werk-Lauf prüft die Kurse damit.");
+    } catch (e) {
+      setMeldung((e as Error).message);
+    }
+  };
+  return (
+    <section aria-labelledby="qs">
+      <h2 id="qs" class="abschnitt-titel">Schlüssel für Kursquellen</h2>
+      <p class="meta">Zweitquellen, gegen die jeder Kurs von Yahoo geprüft wird. Den Schlüssel im Konto der Quelle kopieren und hier einfügen.</p>
+      {SCHLUESSEL.map((s) => (
+        <form key={s.n} class="felder abstand-o" onSubmit={(e) => speichern(e, s.n)}>
+          <label class="feld">{s.name}: {stand?.[s.k] ? `hinterlegt seit ${datum(stand[s.k]!)}` : "noch kein Schlüssel"}
+            <input type="password" autoComplete="off" spellcheck={false} placeholder="Schlüssel einfügen" value={wert[s.n] || ""}
+              onInput={(x) => setWert({ ...wert, [s.n]: (x.target as HTMLInputElement).value })} />
+          </label>
+          <p class="meta">Wo: <a href={s.url} target="_blank" rel="noopener noreferrer">{s.wo}</a></p>
+          <button class="knopf" type="submit" disabled={!(wert[s.n] || "").trim()}>Speichern</button>
+        </form>
+      ))}
+      {meldung && <p class="meta" role="status">{meldung}</p>}
+    </section>
   );
 }
