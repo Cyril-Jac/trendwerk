@@ -28,7 +28,7 @@ SIX_SEGMENTE = ("SwissBlueChipShares", "MidAndSmallCapsSwissShares", "ExchangeTr
 CBOE_URL = "https://cdn.cboe.com/api/global/us_indices/daily_prices/{n}_History.csv"
 CBOE = {"^GSPC": ("SPX", 1.0), "^VIX": ("VIX", 1.0), "^TNX": ("TNX", 0.1)}
 STOXX = {"^STOXX50E": "https://www.stoxx.com/document/Indices/Current/HistoricalData/h_3msx5e.txt"}
-FRED_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={id}"
+FRED_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={id}&cosd={seit}"   # cosd: nur die letzten Wochen, nicht 40 Jahre
 FRED = {"^NDX": "NASDAQ100"}
 MASSIVE_URL = "https://api.massive.com/v2/aggs/grouped/locale/us/market/stocks/{tag}"
 EODHD_URL = "https://eodhd.com/api/eod/{s}"
@@ -151,9 +151,15 @@ class Zweitquellen:
                 self.stand[q]["status"] = "schluessel_fehlt"
 
     def _get(self, url: str, **params):
-        r = self.s.get(url, params=params or None, headers=KOPF, timeout=40)
-        r.raise_for_status()
-        return r
+        letzter = None
+        for i in range(2):   # ein zweiter Versuch: ein erster Fehler ist oft nur ein Zeitüberschreiten
+            try:
+                r = self.s.get(url, params=params or None, headers=KOPF, timeout=60)
+                r.raise_for_status()
+                return r
+            except Exception as e:
+                letzter = e
+        raise letzter
 
     def _einmal(self, schluessel: str, laden):
         """Quelle einmal je Lauf laden; ein Fehler wird gemerkt und nicht wiederholt."""
@@ -162,6 +168,9 @@ class Zweitquellen:
                 self.cache[schluessel] = laden()
             except Exception as e:   # Netz, Format, Limit: Quelle fällt aus, der Lauf geht weiter
                 self.cache[schluessel] = e
+                q = schluessel.split(":")[0]
+                if q in self.stand:
+                    self.stand[q]["grund"] = f"{type(e).__name__}: {str(e)[:160]}"
         v = self.cache[schluessel]
         return None if isinstance(v, Exception) else v
 
@@ -209,7 +218,8 @@ class Zweitquellen:
                 z = _reihe(symbol, p) if p is not None else None
             elif symbol in FRED:
                 q = "fred"
-                p = self._einmal(f"fred:{symbol}", lambda: aus_fred(self._get(FRED_URL.format(id=FRED[symbol])).text))
+                seit = (self.heute - dt.timedelta(days=45)).isoformat()
+                p = self._einmal(f"fred:{symbol}", lambda: aus_fred(self._get(FRED_URL.format(id=FRED[symbol], seit=seit)).text))
                 z = _reihe(symbol, p) if p is not None else None
             elif us_titel(symbol) and self.massive_schluessel:
                 q = "massive"

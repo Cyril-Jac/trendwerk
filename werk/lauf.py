@@ -71,12 +71,14 @@ class Kurse:
         q.update({k: dict(v) for k, v in self.zq.stand.items()})
         return q
 
-    def auffaellig(self, schwelle: float = 0.5) -> list[dict]:
-        """Titel, deren Yahoo-Schluss an einem der letzten Tage mehr als «schwelle» % von der Zweitquelle abweicht."""
+    def auffaellig(self, schwelle: float = 0.5, schwelle_devisen: float = 1.5) -> list[dict]:
+        """Titel, deren Yahoo-Schluss an einem der letzten Tage mehr als «schwelle» % von der Zweitquelle abweicht.
+        Devisen haben eine höhere Schwelle: Der EZB-Referenzkurs gilt um 14:15, der Yahoo-Schluss am Abend."""
         aus = []
         for s, a in self.abw.items():
+            grenze = schwelle_devisen if s.endswith("=X") else schwelle
             for d, v in sorted(a.items()):
-                if abs(v) > schwelle:
+                if abs(v) > grenze:
                     aus.append({"symbol": s, "datum": d, "abw": round(v, 2), "quelle": self.zq_quelle.get(s, "ezb")})
         return sorted(aus, key=lambda x: -abs(x["abw"]))[:20]
 
