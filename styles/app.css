@@ -206,7 +206,13 @@ a.call-eintrag { display: block; padding: 18px 0 16px; color: inherit; text-deco
 a.call-eintrag:hover .call-name { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.15em; }
 .call-kopf { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .etiketten { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 6px; }
-.call-name { font: 500 1.375rem/1.2 var(--serif); font-variation-settings: "opsz" 32; margin: 0; }
+.call-name { font: 500 1.375rem/1.2 var(--serif); font-variation-settings: "opsz" 32; margin: 0; text-wrap: balance; overflow-wrap: anywhere; }
+.call-name.lang { font-size: 1.1875rem; }
+.call-name.sehr-lang { font-size: 1.0625rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.call-kopf > :first-child { min-width: 0; }
+.titel-name { text-wrap: balance; overflow-wrap: anywhere; hyphens: auto; }
+.titel-name.lang { font-size: clamp(1.75rem, 7vw, 2.25rem); }
+.titel-name.sehr-lang { font-size: clamp(1.5rem, 5.6vw, 1.875rem); }
 .call-symbol { font-size: var(--t-meta); color: var(--schiefer); margin-top: 2px; }
 .call-ergebnis { text-align: right; flex: 0 0 auto; max-width: 46%; }
 .call-ergebnis .wert { font: 500 1.625rem/1.1 var(--serif); font-variation-settings: "opsz" 48; }
@@ -297,6 +303,9 @@ a.call-eintrag:hover .call-name { text-decoration: underline; text-decoration-th
 .zeilen li > :first-child { color: var(--schiefer); flex: 0 0 auto; }
 .zeilen.termine li > :last-child { text-align: right; }
 .maerkte { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
+.maerkte li { min-width: 0; }
+.maerkte li > :first-child { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.maerkte li > :last-child { flex: none; }
 .archiv h2 { font-size: var(--t-h3); margin-bottom: 4px; }
 
 /* ------------------------------------------------------------ Duell */
@@ -320,6 +329,7 @@ td.n, th.n { text-align: right; white-space: nowrap; }
 td.k { white-space: nowrap; }
 table.kompakt td.n { white-space: normal; }
 table.kompakt th { white-space: normal; }
+@media (max-width: 24.5rem) { th, td { padding-left: 8px; padding-right: 8px; } }
 tbody tr:last-child td, tbody tr:last-child th { border-bottom: 0; }
 th button { background: none; border: 0; padding: 0; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; min-height: 24px; }
 

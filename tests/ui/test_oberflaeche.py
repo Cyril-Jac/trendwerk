@@ -120,6 +120,44 @@ def test_blaetter_und_tastatur(adresse, browser):
     ctx.close()
 
 
+# Echte Titel sind lang («iShares MSCI All Country World UCITS ETF USD Acc», «CBOE Interest Rate 10 Year T Note»).
+# Die Beispieldaten werden im Browser auf solche Namen umgeschrieben; keine Seite darf seitlich überlaufen.
+LANGE_NAMEN = {"Pacific Gridworks": "Amundi Leveraged MSCI USA Daily (EUR) UCITS ETF Acc",
+               "Helvetia Robotik": "iShares MSCI All Country World UCITS ETF USD Acc",
+               "Nordlicht Halbleiter": "ChinaAMC Hang Seng Biotech Index Exchange Traded Fund",
+               "Erfundener Welt-ETF": "Xtrackers MSCI World Information Technology UCITS ETF 1C",
+               "Lumen Retail": "Taiwan Semiconductor Manufacturing Company Limited ADR",
+               "Ostwind Logistik": "Compagnie Financière Richemont SA Namenaktien A",
+               "US-Zins 10 Jahre": "CBOE Interest Rate 10 Year T Note",
+               "Welt (MSCI ACWI)": "iShares MSCI All Country World UCITS ETF USD Acc"}
+
+
+@pytest.mark.parametrize("breite", [360, 390, 768, 1280])
+def test_lange_namen(adresse, browser, breite):
+    ctx = browser.new_context(viewport={"width": breite, "height": 900}, locale="de-CH", timezone_id="Europe/Zurich")
+    pg = ctx.new_page()
+
+    def umschreiben(route):
+        text = route.fetch().text()
+        for a, b in LANGE_NAMEN.items():
+            text = text.replace(a, b)
+        route.fulfill(body=text, headers={"content-type": "text/javascript; charset=utf-8"})
+    pg.route("**/app/beispiel.js*", umschreiben)
+    for s in ["", "calls", "call/C-0001", "call/C-0002", "call/C-0003", "depot", "duell"]:
+        pg.goto(f"{adresse}/index.html?test#/{s}")
+        pg.wait_for_selector("main#inhalt h1, main#inhalt .leer", timeout=10000)
+        pg.wait_for_timeout(300)
+        if s in ("calls", "call/C-0001"):
+            assert pg.evaluate("(n) => n.some((x) => document.body.innerText.includes(x.slice(0, 12)))", list(LANGE_NAMEN.values())), \
+                f"/{s}: Namen nicht ersetzt"
+        breit = pg.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        assert breit <= 1, f"/{s} läuft mit langen Namen seitlich über ({breit}px bei {breite}px)"
+        raus = pg.evaluate("""() => [...document.querySelectorAll('main .maerkte li, main .call-kopf, main header.abschnitt h1')]
+            .filter(e => e.getBoundingClientRect().right > innerWidth + 1).map(e => e.textContent.trim().slice(0, 40))""")
+        assert not raus, f"/{s}: ragt heraus {raus}"
+    ctx.close()
+
+
 def test_leistungsbudget():
     js = sum(len(gzip.compress(p.read_bytes())) for p in (WURZEL / "app").rglob("*.js"))
     js += sum(len(gzip.compress((WURZEL / "vendor" / "preact" / n).read_bytes())) for n in ("preact.module.js", "hooks.module.js", "jsxRuntime.module.js"))
