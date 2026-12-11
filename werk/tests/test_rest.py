@@ -139,3 +139,43 @@ def test_symbolsuche_und_unbekanntes_symbol(monkeypatch, tmp_path, capsys):
     kursbild.holen("redaktion", ["ALT.SW"], tmp_path)
     aus = capsys.readouterr().out
     assert "NEU.SW" in aus and "keine Kurse für ALT.SW" in aus
+
+
+def test_laufende_sitzung_ist_kein_schlusskurs():
+    """Der 10.12.2026: Werk-Lauf um 16:57 UTC, New York noch offen. Der Tagesbalken vom 10.12. darf nicht ins Archiv."""
+    from werk.kurse import NACHLAUF_S, laufender_tag
+    tz = dt.timezone.utc
+    t9 = int(dt.datetime(2026, 12, 9, 14, 30, tzinfo=tz).timestamp())
+    t10 = int(dt.datetime(2026, 12, 10, 14, 30, tzinfo=tz).timestamp())
+    start, ende = t10, int(dt.datetime(2026, 12, 10, 21, 0, tzinfo=tz).timestamp())
+    meta = {"symbol": "^GSPC", "currency": "USD", "gmtoffset": -18000,
+            "currentTradingPeriod": {"regular": {"start": start, "end": ende, "gmtoffset": -18000}}}
+    res = {"meta": meta, "timestamp": [t9, t10],
+           "indicators": {"quote": [{"open": [1, 2], "high": [1, 2], "low": [1, 2], "close": [7258.07, 7121.30], "volume": [5e9, 1e9]}]}}
+    mittag = dt.datetime(2026, 12, 10, 16, 57, tzinfo=tz).timestamp()
+    assert laufender_tag(meta, mittag) == "2026-12-10"
+    assert aus_yahoo(res, jetzt=mittag)["d"] == ["2026-12-09"]
+    # kurz nach Börsenschluss (Schlussauktion, Nachmeldungen) noch nicht, eine halbe Stunde später schon
+    assert aus_yahoo(res, jetzt=ende + 60)["d"] == ["2026-12-09"]
+    nachts = dt.datetime(2026, 12, 11, 3, 48, tzinfo=tz).timestamp()
+    assert ende + NACHLAUF_S <= nachts and aus_yahoo(res, jetzt=nachts)["d"] == ["2026-12-09", "2026-12-10"]
+    # Terminkontrakt: Sitzung beginnt am Vorabend (18:00 New York), zählt aber zum Tag des Sitzungsendes
+    fut = {"gmtoffset": -18000, "currentTradingPeriod": {"regular": {
+        "start": int(dt.datetime(2026, 12, 9, 23, 0, tzinfo=tz).timestamp()), "end": int(dt.datetime(2026, 12, 10, 22, 0, tzinfo=tz).timestamp()),
+        "gmtoffset": -18000}}}
+    assert laufender_tag(fut, mittag) == "2026-12-10"
+    # ohne Angaben zur Sitzung bleibt alles wie geliefert
+    assert laufender_tag({}, mittag) is None
+
+
+def test_kurse_ausgeschrieben_und_papier_eindeutig():
+    from werk.kurse import zahl
+    assert zahl(14918.2197) == "14'918.22" and zahl(7046.5698) == "7'046.57" and zahl(204.02) == "204.02"
+    assert zahl(0.85341) == "0.8534" and zahl(4.929) == "4.9290" and zahl(None) == "–" and zahl(-1234.5) == "-1'234.50"
+    r = leer("ROP.SW")
+    r.update({"name": "Roche Holding AG", "kurzname": "ROCHE PS", "art": "EQUITY", "boerse": "Swiss", "waehrung": "CHF",
+              "d": ["2026-12-09", "2026-12-10"], "c": [406.4, 394.5], "o": [None, None], "h": [None, None], "l": [None, None],
+              "v": [1, 1], "div": [0, 0]})
+    t = kursbild.text(kursbild.bild(r, 5e7))
+    assert "e+" not in t and "Schlusskurs 394.50 CHF vom Do 10.12.2026 [D:KURS:ROP.SW:2026-12-10]" in t
+    assert "Kurzbezeichnung «ROCHE PS»" in t and kursbild.iso_mit_tag("2026-12-10") == "2026-12-10 (Do)"

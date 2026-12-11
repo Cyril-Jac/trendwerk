@@ -23,9 +23,38 @@ KERN = "CL2.PA"           # Amundi MSCI USA Daily 2x Leveraged UCITS ETF (Paris,
 KONTEXT = ["^GSPC", "^NDX", "^STOXX50E", "^SSMI", "^VIX", "^TNX", "GC=F", "CL=F", "EURCHF=X", "USDCHF=X"]
 
 
+# Nach dem offiziellen Sitzungsende warten wir noch so lange, bis Schlussauktion und Nachmeldungen durch sind.
+NACHLAUF_S = 30 * 60
+
+
 def leer(symbol: str) -> dict:
-    return {"symbol": symbol, "waehrung": None, "name": None, "art": None, "boerse": None,
+    return {"symbol": symbol, "waehrung": None, "name": None, "kurzname": None, "art": None, "boerse": None,
             "d": [], "o": [], "h": [], "l": [], "c": [], "v": [], "div": []}
+
+
+def zahl(x) -> str:
+    """Kurs für Menschen und für die Redaktion: ausgeschrieben, Tausender mit Apostroph, nie wissenschaftlich
+    (7'046.57 statt 7047, 14'918.22 statt 1.492e+04). Unter 10 mit vier Nachkommastellen (Devisen, Renditen)."""
+    f = _zahl(x)
+    if f is None:
+        return "–"
+    return f"{f:,.{2 if abs(f) >= 10 else 4}f}".replace(",", "'")
+
+
+def laufender_tag(meta: dict, jetzt: float | None = None) -> str | None:
+    """Handelstag (Börsendatum), dessen Sitzung noch läuft oder eben erst geschlossen hat – sein Tagesbalken ist ein
+    Zwischenstand und kein Schlusskurs. Yahoo liefert die Sitzung in jeder Antwort mit (meta.currentTradingPeriod).
+    Massgeblich ist das Datum des Sitzungsendes in Börsenzeit; so stimmt es auch für Terminkontrakte, deren Sitzung
+    am Vorabend beginnt. None: keine laufende Sitzung (alle gelieferten Tage sind abgeschlossen)."""
+    reg = ((meta.get("currentTradingPeriod") or {}).get("regular") or {})
+    ende = _zahl(reg.get("end"))
+    if not ende:
+        return None
+    jetzt = time.time() if jetzt is None else jetzt
+    if jetzt >= ende + NACHLAUF_S:
+        return None
+    off = int(reg.get("gmtoffset") if reg.get("gmtoffset") is not None else (meta.get("gmtoffset") or 0))
+    return dt.datetime.fromtimestamp(int(ende) + off, dt.timezone.utc).date().isoformat()
 
 
 def _zahl(x):
@@ -36,8 +65,9 @@ def _zahl(x):
         return None
 
 
-def aus_yahoo(res: dict, symbol: str | None = None) -> dict:
-    """Antwort von Yahoo chart (chart.result[0]) → Reihe. Lokales Datum über den Börsen-Offset (gmtoffset)."""
+def aus_yahoo(res: dict, symbol: str | None = None, jetzt: float | None = None) -> dict:
+    """Antwort von Yahoo chart (chart.result[0]) → Reihe. Lokales Datum über den Börsen-Offset (gmtoffset).
+    Der Tag einer noch laufenden Sitzung fehlt absichtlich: Im Archiv stehen nur Schlusskurse abgeschlossener Tage."""
     meta = res.get("meta") or {}
     sym = symbol or meta.get("symbol")
     r = leer(sym)
@@ -46,6 +76,8 @@ def aus_yahoo(res: dict, symbol: str | None = None) -> dict:
     teiler = 100.0 if cur in ("GBp", "GBX", "ZAc", "ILA") else 1.0
     r["waehrung"] = {"GBp": "GBP", "GBX": "GBP", "ZAc": "ZAR", "ILA": "ILS"}.get(cur, cur)
     r["name"] = meta.get("longName") or meta.get("shortName") or sym
+    r["kurzname"] = meta.get("shortName")
+    laufend = laufender_tag(meta, jetzt)
     r["art"] = meta.get("instrumentType")
     r["boerse"] = meta.get("fullExchangeName") or meta.get("exchangeName")
     q = ((res.get("indicators") or {}).get("quote") or [{}])[0]
@@ -60,6 +92,8 @@ def aus_yahoo(res: dict, symbol: str | None = None) -> dict:
         if c is None or c <= 0:
             continue
         tag = dt.datetime.fromtimestamp(int(t) + off, dt.timezone.utc).date().isoformat()
+        if tag == laufend:
+            continue
 
         def wert(k):
             arr = q.get(k) or []
@@ -257,11 +291,12 @@ def gegenpruefen(erst: dict, zweit: dict | None, tage: int = 5) -> dict[str, flo
 
 
 def zeilen(reihe: dict, abw: dict[str, float] | None = None, quelle: str = "yahoo") -> list[dict]:
-    """Reihe → Zeilen für zt_kurse."""
+    """Reihe → Zeilen für zt_kurse. geholt_at wird bei jedem Überschreiben nachgeführt (sonst bliebe die erste Abfrage stehen)."""
     abw = abw or {}
+    jetzt = dt.datetime.now(dt.timezone.utc).isoformat()
     return [{"symbol": reihe["symbol"], "datum": d, "eroeffnung": reihe["o"][i], "hoch": reihe["h"][i], "tief": reihe["l"][i],
              "schluss": reihe["c"][i], "dividende": reihe["div"][i] or 0, "volumen": reihe["v"][i], "waehrung": reihe["waehrung"],
-             "quelle": quelle, "zweitquelle_abw": abw.get(d)} for i, d in enumerate(reihe["d"])]
+             "quelle": quelle, "zweitquelle_abw": abw.get(d), "geholt_at": jetzt} for i, d in enumerate(reihe["d"])]
 
 
 def aus_zeilen(symbol: str, z: list[dict]) -> dict:
@@ -319,7 +354,7 @@ def zusammenfuehren(alt: dict, neu: dict) -> dict:
         for i, d in enumerate(r["d"]):
             tage[d] = {k: r[k][i] for k in FELDER}
     aus = leer(neu["symbol"] or alt["symbol"])
-    for k in ("waehrung", "name", "art", "boerse"):
+    for k in ("waehrung", "name", "kurzname", "art", "boerse"):
         aus[k] = neu.get(k) or alt.get(k)
     for d in sorted(tage):
         aus["d"].append(d)

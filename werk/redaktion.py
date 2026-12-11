@@ -23,6 +23,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import kursbild, netz
+from .kurse import zahl
 from .pruefen import pruefen as pruefe_entwurf
 
 ORDNER = Path(os.environ.get("ARBEIT", "/tmp/redaktion"))
@@ -68,9 +69,10 @@ def lage_text(l: dict) -> str:
         m.append(f"## Markt (Stand {mk.get('stand')})\n")
         m.append("| Symbol | Name | Schluss | Datum | 1 Tag | 1 Woche | 1 Monat | seit Jahresbeginn |\n|---|---|---|---|---|---|---|---|")
         for w in mk["werte"]:
-            m.append(f"| {w['symbol']} | {w.get('name') or ''} | {w.get('schluss')} | {w.get('datum')} | {_p(w.get('d1'))} | {_p(w.get('w1'))} | "
+            m.append(f"| {w['symbol']} | {w.get('name') or ''} | {zahl(w.get('schluss'))} | {kursbild.iso_mit_tag(w.get('datum'))} | {_p(w.get('d1'))} | {_p(w.get('w1'))} | "
                      f"{_p(w.get('m1'))} | {_p(w.get('ytd'))} |")
-        m.append("Beleg im Text: [D:KURS:SYMBOL:DATUM] mit Datum aus dieser Tabelle.\n")
+        m.append("Beleg im Text: [D:KURS:SYMBOL:DATUM] mit Datum aus dieser Tabelle (JJJJ-MM-TT). "
+                 "Alle Werte sind Schlusskurse abgeschlossener Handelstage.\n")
     an = (l.get("anlaesse") or {}).get("liste") or []
     if an:
         m.append("## Anlässe seit dem letzten Lauf\n")
@@ -88,7 +90,7 @@ def lage_text(l: dict) -> str:
         m.append(f"### {c['id']} – {c.get('name')} ({c.get('symbol')}), {c.get('art')}, veröffentlicht {str(c.get('veroeffentlicht_at'))[:16]}")
         m.append(f"Zustand: {s.get('zustand') or 'noch nicht bewertet'}. Ausführung: {json.dumps(c.get('ausfuehrung'), ensure_ascii=False)}.")
         if e:
-            m.append(f"Einstieg {e.get('datum')} zu {e.get('kurs')} · letzter Schluss {(s.get('letzter') or {}).get('kurs')} "
+            m.append(f"Einstieg {e.get('datum')} zu {zahl(e.get('kurs'))} · letzter Schluss {zahl((s.get('letzter') or {}).get('kurs'))} "
                      f"am {(s.get('letzter') or {}).get('datum')} · Ergebnis nach Kosten {_p(erg.get('netto_chf'))} · gegen Welt "
                      f"{_p(erg.get('relativ_welt'))} · gegen Thema ({c.get('benchmark_thema')}) {_p(erg.get('relativ_thema'))}")
         m.append(f"Stopp {s.get('stopp', au.get('stopp'))} · Ziel {s.get('ziel', au.get('kursziel'))} · Horizont {s.get('horizont_bis') or c.get('horizont_bis')}"

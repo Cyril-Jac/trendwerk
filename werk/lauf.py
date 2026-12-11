@@ -17,7 +17,7 @@ import time
 from zoneinfo import ZoneInfo
 
 from . import ausfuehrung, bewertung, boersen, depot, kosten, netz, quellen
-from .kurse import (KERN, KONTEXT, WELT, aus_zeilen, devisen_symbol, ezb, ezb_chf, gegenpruefen, index_am, stooq, umsatz_median, yahoo,
+from .kurse import (KERN, KONTEXT, WELT, aus_zeilen, devisen_symbol, ezb, ezb_chf, gegenpruefen, index_am, stooq, umsatz_median, yahoo, zahl,
                     zeilen as kurs_zeilen, zusammenfuehren)
 
 FX_IMMER = ["EURCHF=X", "USDCHF=X", "GBPCHF=X"]
@@ -188,9 +188,9 @@ def anlaesse_fuer(c: dict, st: dict, reihe: dict | None, neu: list[dict], h: str
     if reihe and reihe["d"] and z in ("laufend", "faellig"):
         k = reihe["c"][-1]
         if st.get("stopp") and k <= st["stopp"] * 1.03:
-            aus.append({"call": c["id"], "art": "stopp_nah", "eilig": True, "text": f"Schluss {k:.4g} liegt höchstens 3 % über dem Stopp {st['stopp']:g}"})
+            aus.append({"call": c["id"], "art": "stopp_nah", "eilig": True, "text": f"Schluss {zahl(k)} liegt höchstens 3 % über dem Stopp {zahl(st['stopp'])}"})
         if st.get("ziel") and k >= st["ziel"] * 0.97:
-            aus.append({"call": c["id"], "art": "ziel_nah", "eilig": True, "text": f"Schluss {k:.4g} liegt höchstens 3 % unter dem Ziel {st['ziel']:g}"})
+            aus.append({"call": c["id"], "art": "ziel_nah", "eilig": True, "text": f"Schluss {zahl(k)} liegt höchstens 3 % unter dem Ziel {zahl(st['ziel'])}"})
         if len(reihe["c"]) > 22:
             r = [reihe["c"][i] / reihe["c"][i - 1] - 1 for i in range(len(reihe["c"]) - 21, len(reihe["c"]) - 1)]
             heute_r = reihe["c"][-1] / reihe["c"][-2] - 1
@@ -258,7 +258,7 @@ def teil_markt():
         um = umsatz_median(r, fx) if fx else None
         ok, _ = boersen.handelbar(s, um)
         b = boersen.boerse(s) or {}
-        zeilen.append({"symbol": s, "name": r.get("name"), "boerse": r.get("boerse"), "mic": b.get("mic"), "waehrung": r.get("waehrung"),
+        zeilen.append({"symbol": s, "name": r.get("name"), "kurzname": r.get("kurzname"), "boerse": r.get("boerse"), "mic": b.get("mic"), "waehrung": r.get("waehrung"),
                        "art": r.get("art"), "umsatz_chf": round(um) if um else None, "handelbar": ok, "quelle": "yahoo",
                        "hebel": 1})   # Pflichtfeld; ein gepflegter Hebel bleibt (die Edge Function behält gesetzte Werte)
     saxo_karte = {}

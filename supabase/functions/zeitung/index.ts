@@ -145,6 +145,9 @@ async function sha256(t: string) {
 }
 
 // ------------------------------------------------------------------ Kurse (Archiv, sonst frisch von Yahoo)
+const NACHLAUF_S = 30 * 60;   // nach Sitzungsende warten, bis Schlussauktion und Nachmeldungen durch sind
+// Symbole, die Recherche und Medien noch verwenden, Yahoo aber unter einem anderen Kürzel führt
+const ALIAS: Record<string, string> = { "ROG.SW": "ROP.SW" };
 const KOPF = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36" };
 async function yahoo(symbol: string, tage = 800) {
   const jetzt = Math.floor(Date.now() / 1000);
@@ -162,6 +165,13 @@ async function yahoo(symbol: string, tage = 800) {
       const teiler = ["GBp", "GBX", "ZAc", "ILA"].includes(cur) ? 100 : 1;
       const waehrung = ({ GBp: "GBP", GBX: "GBP", ZAc: "ZAR", ILA: "ILS" } as Record<string, string>)[cur] || cur;
       const tag = (t: number) => new Date((t + off) * 1000).toISOString().slice(0, 10);
+      // Tag einer noch laufenden (oder eben geschlossenen) Sitzung: Zwischenstand, kein Schlusskurs – nicht speichern.
+      // Massgeblich ist das Datum des Sitzungsendes in Börsenzeit (stimmt auch für Terminkontrakte mit Start am Vorabend).
+      const reg = meta.currentTradingPeriod?.regular || {};
+      const ende = Number(reg.end || 0);
+      const laufend = ende && jetzt < ende + NACHLAUF_S
+        ? new Date((ende + Number(reg.gmtoffset ?? off)) * 1000).toISOString().slice(0, 10) : "";
+      const geholt = new Date().toISOString();
       const div: Record<string, number> = {};
       for (const ev of Object.values(res.events?.dividends || {}) as { date: number; amount: number }[]) {
         div[tag(ev.date)] = (div[tag(ev.date)] || 0) + Number(ev.amount || 0) / teiler;
@@ -173,14 +183,15 @@ async function yahoo(symbol: string, tage = 800) {
         const c = qq.close?.[i];
         if (c == null || !(c > 0)) return;
         const d = tag(t);
+        if (d === laufend) return;
         if (gesehen.has(d)) zeilen.pop();
         gesehen.add(d);
         const n = (x: number | null) => (x == null ? null : x / teiler);
         zeilen.push({ symbol, datum: d, eroeffnung: n(qq.open?.[i]), hoch: n(qq.high?.[i]), tief: n(qq.low?.[i]), schluss: c / teiler,
-          dividende: div[d] || 0, volumen: qq.volume?.[i] ?? null, waehrung, quelle: "yahoo" });
+          dividende: div[d] || 0, volumen: qq.volume?.[i] ?? null, waehrung, quelle: "yahoo", geholt_at: geholt });
       });
-      return { waehrung, name: meta.longName || meta.shortName || symbol, boerse: meta.fullExchangeName || meta.exchangeName,
-        art: meta.instrumentType, zeilen };
+      return { waehrung, name: meta.longName || meta.shortName || symbol, kurzname: meta.shortName || null,
+        boerse: meta.fullExchangeName || meta.exchangeName, art: meta.instrumentType, zeilen };
     } catch (_) {
       await new Promise((x) => setTimeout(x, 800 * (i + 1)));
     }
@@ -210,7 +221,9 @@ async function kurseHolen(liste: string[], tage = 400) {
     let zeilen = await q<Record<string, unknown>>(SB.from("zt_kurse").select("datum,eroeffnung,hoch,tief,schluss,dividende,volumen,waehrung,zweitquelle_abw")
       .eq("symbol", s).gte("datum", seit).order("datum", { ascending: true }).limit(2000));
     const letzter = zeilen.length ? String(zeilen[zeilen.length - 1].datum) : "";
-    const alt = !letzter || (Date.now() - Date.parse(letzter)) > 4 * 86400_000;
+    // Neu fragen, sobald der letzte Tag im Archiv mehr als 30 Stunden zurückliegt: Wer nach Börsenschluss fragt
+    // (die Redaktion um 04:48), bekommt so immer den Schlusskurs des Vortags, egal wann der Werk-Lauf zuletzt lief.
+    const alt = !letzter || (Date.now() - Date.parse(letzter)) > 30 * 3600_000;
     let meta: Record<string, unknown> = (instK.get(s) as Record<string, unknown>) || {};
     let frisch = false;
     if (alt) {
@@ -221,18 +234,26 @@ async function kurseHolen(liste: string[], tage = 400) {
           if (error) throw new Error(error.message);
         }
         zeilen = y.zeilen.filter((z) => String(z.datum) >= seit);
-        meta = { ...meta, name: meta.name || y.name, waehrung: meta.waehrung || y.waehrung, boerse: meta.boerse || y.boerse, art: meta.art || y.art };
+        meta = { ...meta, name: meta.name || y.name, kurzname: meta.kurzname || y.kurzname, waehrung: meta.waehrung || y.waehrung,
+          boerse: meta.boerse || y.boerse, art: meta.art || y.art };
         frisch = true;
         if (!instK.has(s)) {
-          await SB.from("zt_instrumente").upsert({ symbol: s, name: y.name, waehrung: y.waehrung, boerse: y.boerse, art: y.art, quelle: "yahoo" },
-            { onConflict: "symbol", ignoreDuplicates: true });
+          await SB.from("zt_instrumente").upsert({ symbol: s, name: y.name, kurzname: y.kurzname, waehrung: y.waehrung, boerse: y.boerse,
+            art: y.art, quelle: "yahoo" }, { onConflict: "symbol", ignoreDuplicates: true });
+        } else if (!(instK.get(s) as Record<string, unknown>).kurzname && y.kurzname) {
+          await SB.from("zt_instrumente").update({ kurzname: y.kurzname }).eq("symbol", s);
         }
       }
     }
     const unbekannt = !zeilen.length;
-    aus[s] = { symbol: s, name: meta.name ?? null, waehrung: meta.waehrung ?? (zeilen[0]?.waehrung ?? null), boerse: meta.boerse ?? null,
+    const ersatz = ALIAS[s];
+    const hinweis = unbekannt
+      ? (ersatz ? `Yahoo führt ${s} nicht (mehr). Dasselbe Papier steht unter ${ersatz}: «kurse ${ersatz}» holen und mit ${ersatz} belegen.`
+        : "Weder Archiv noch Yahoo kennen dieses Symbol. Symbole ändern sich: mit «suche <Firmenname>» das gültige finden.")
+      : null;
+    aus[s] = { symbol: s, name: meta.name ?? null, kurzname: meta.kurzname ?? null, waehrung: meta.waehrung ?? (zeilen[0]?.waehrung ?? null), boerse: meta.boerse ?? null,
       art: meta.art ?? null, handelbar: meta.handelbar ?? null, umsatz_chf: meta.umsatz_chf ?? null, frisch_geholt: frisch,
-      ...(unbekannt ? { unbekannt: true, hinweis: "Weder Archiv noch Yahoo kennen dieses Symbol. Symbole ändern sich: mit «suche <Firmenname>» das gültige finden." } : {}),
+      ...(unbekannt ? { unbekannt: true, hinweis, ...(ersatz ? { ersatz } : {}) } : {}),
       zeilen: zeilen.map((z) => ({ d: z.datum, o: z.eroeffnung, h: z.hoch, l: z.tief, c: z.schluss, div: z.dividende, v: z.volumen,
         abw: z.zweitquelle_abw ?? null })) };
   }
