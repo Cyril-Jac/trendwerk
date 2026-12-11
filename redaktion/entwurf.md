@@ -10,10 +10,15 @@ Alle Symbole, Namen, Themen und Zahlen im Beispiel sind Platzhalter. Sie sagen n
   "dachzeile": "<Thema der Ausgabe>",
   "titel": "<Schlagzeile in ganzen Wörtern>",
   "lead": "Zwei bis vier Sätze, die das Wichtigste der Ausgabe sagen.",
+  "kurz": ["Erster Kernsatz, höchstens 180 Zeichen [F1].", "Zweiter Kernsatz.", "Dritter Kernsatz."],
   "abschnitte": [
     {"titel": "Was sich seit Freitag geändert hat", "text": "Fliesstext mit Belegen [F1] und Kursen [D:KURS:SYMBOL:2026-12-07]. Absätze mit Leerzeile."},
     {"titel": "Unsere offenen Calls", "text": "…"},
     {"titel": "Der beste Kandidat", "text": "…"}
+  ],
+  "kandidaten": [
+    {"name": "<Name>", "symbol": "SYMBOL", "urteil": "nein", "grund": "Ein Satz, warum nicht, mit Beleg [F2]."},
+    {"name": "<Name>", "symbol": "SYMBOL", "urteil": "bedingt", "grund": "Ein Satz, unter welcher Bedingung."}
   ],
   "diesmal_nichts": false,
   "bester_kandidat": {"symbol": "SYMBOL", "name": "<Name>", "kaufen": true,
@@ -46,6 +51,11 @@ Alle Symbole, Namen, Themen und Zahlen im Beispiel sind Platzhalter. Sie sagen n
   ]
 }
 ```
+
+## Kurzfassung und Kandidaten
+Die App zeigt auf der Startseite nur ein Briefing; die Ausgabe liest man kapitelweise. Darum bei jeder Ausgabe:
+- `kurz`: genau drei Kernsätze, je höchstens 180 Zeichen. Sie sagen, was sich geändert hat, was mit den offenen Calls ist und ob gekauft wird. Zahlen darin brauchen Belege wie im Text.
+- `kandidaten`: jeder geprüfte Titel mit `urteil` (`ja`, `nein`, `bedingt`) und einem Satz `grund`. Die ausführliche Prüfung steht weiter im Abschnitt; die Liste ersetzt sie nicht.
 
 ## Ausführungsarten
 - `{"typ": "markt"}` – zur nächsten Eröffnung nach der Veröffentlichung.

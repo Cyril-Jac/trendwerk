@@ -5,7 +5,7 @@ import { client, gespeichert, laden, TEST } from "./daten.js";
 import { AppKontext } from "./kontext.js";
 import { jetzt, setzeJetzt, wann } from "./format.js";
 import { Laden, Zeichen } from "./ui.js";
-import { AusgabeSeite, Zeitung } from "./seiten/zeitung.js";
+import { AusgabeSeite, KapitelSeite, Zeitung } from "./seiten/zeitung.js";
 import { CallSeite, Calls } from "./seiten/calls.js";
 import { Depot, OrderBlatt } from "./seiten/depot.js";
 import { Duell } from "./seiten/zeugnis.js";
@@ -17,8 +17,10 @@ if (TEST)
 function weg() {
     const t = location.hash.replace(/^#\/?/, "").split("/");
     const s = t[0] || "zeitung";
+    if (s === "ausgabe" && t[1] && /^\d+$/.test(t[2] || ""))
+        return { seite: "kapitel", id: decodeURIComponent(t[1]), n: Number(t[2]) };
     if (s === "ausgabe" && t[1])
-        return { seite: "ausgabe", id: decodeURIComponent(t[1]) };
+        return { seite: "ausgabe", id: decodeURIComponent(t[1]), ganz: t[2] === "ganz" };
     if (s === "call" && t[1])
         return { seite: "call", id: decodeURIComponent(t[1]) };
     if (s === "zeugnis")
@@ -27,7 +29,7 @@ function weg() {
         return { seite: s };
     return { seite: "zeitung" };
 }
-const TITEL = { zeitung: "Heute", ausgabe: "Ausgabe", calls: "Calls", call: "Call", depot: "Depot", duell: "Duell", betrieb: "Betrieb" };
+const TITEL = { zeitung: "Heute", ausgabe: "Ausgabe", kapitel: "Kapitel", calls: "Calls", call: "Call", depot: "Depot", duell: "Duell", betrieb: "Betrieb" };
 function Wurzel() {
     const [angemeldet, setAngemeldet] = useState(TEST ? true : null);
     const [meldung, setMeldung] = useState("");
@@ -100,7 +102,7 @@ function Huelle() {
         return _jsxs(_Fragment, { children: [_jsx(Kopf, { laedt: laedt, offline: offline, geladen: null }), _jsx("main", { id: "inhalt", children: fehler ? _jsxs("div", { class: "fehlerband", role: "alert", children: [fehler, _jsx("button", { class: "knopf leise", onClick: neuLaden, children: "Nochmals" })] }) : _jsx(Laden, {}) }), _jsx(Navigation, { seite: w.seite })] });
     }
     const app = { daten, offline, fehler, laedt, neuLaden, setzeDaten: (f) => setDaten((d) => (d ? f(d) : d)), chat: setChat, order: setOrder };
-    return (_jsxs(AppKontext.Provider, { value: app, children: [_jsx("a", { class: "sprung", href: "#inhalt", children: "Zum Inhalt" }), _jsx(Kopf, { laedt: laedt, offline: offline, geladen: daten.geladen }), _jsx(Navigation, { seite: w.seite }), _jsxs("main", { id: "inhalt", tabIndex: -1, children: [fehler && _jsxs("div", { class: "fehlerband", role: "alert", children: [_jsx("span", { children: fehler }), _jsx("button", { class: "knopf leise klein", onClick: neuLaden, children: "Nochmals" })] }), probe(daten) && _jsx("p", { class: "probeband", children: "Probebetrieb \u00B7 Calls z\u00E4hlen im Duell getrennt" }), w.seite === "zeitung" && _jsx(Zeitung, {}), w.seite === "ausgabe" && _jsx(AusgabeSeite, { id: w.id }, w.id), w.seite === "calls" && _jsx(Calls, {}), w.seite === "call" && _jsx(CallSeite, { id: w.id }, w.id), w.seite === "depot" && _jsx(Depot, {}), w.seite === "duell" && _jsx(Duell, {}), w.seite === "betrieb" && _jsx(Betrieb, {})] }), chat && _jsx(Chat, { b: chat, zu: () => setChat(null) }), order && _jsx(OrderBlatt, { v: order, zu: () => setOrder(null) })] }));
+    return (_jsxs(AppKontext.Provider, { value: app, children: [_jsx("a", { class: "sprung", href: "#inhalt", children: "Zum Inhalt" }), _jsx(Kopf, { laedt: laedt, offline: offline, geladen: daten.geladen }), _jsx(Navigation, { seite: w.seite }), _jsxs("main", { id: "inhalt", tabIndex: -1, children: [fehler && _jsxs("div", { class: "fehlerband", role: "alert", children: [_jsx("span", { children: fehler }), _jsx("button", { class: "knopf leise klein", onClick: neuLaden, children: "Nochmals" })] }), probe(daten) && _jsx("p", { class: "probeband", children: "Probebetrieb \u00B7 Calls z\u00E4hlen im Duell getrennt" }), w.seite === "zeitung" && _jsx(Zeitung, {}), w.seite === "ausgabe" && _jsx(AusgabeSeite, { id: w.id, ganz: w.ganz }, `${w.id}${w.ganz}`), w.seite === "kapitel" && _jsx(KapitelSeite, { id: w.id, n: w.n }, w.id), w.seite === "calls" && _jsx(Calls, {}), w.seite === "call" && _jsx(CallSeite, { id: w.id }, w.id), w.seite === "depot" && _jsx(Depot, {}), w.seite === "duell" && _jsx(Duell, {}), w.seite === "betrieb" && _jsx(Betrieb, {})] }), chat && _jsx(Chat, { b: chat, zu: () => setChat(null) }), order && _jsx(OrderBlatt, { v: order, zu: () => setOrder(null) })] }));
 }
 function Kopf({ laedt, offline, geladen }) {
     const alt = geladen ? jetzt().getTime() - Date.parse(geladen) > 6 * 3600000 : false;
@@ -108,7 +110,7 @@ function Kopf({ laedt, offline, geladen }) {
 }
 function Navigation({ seite }) {
     const p = (s) => (s.includes(seite) ? "page" : undefined);
-    return (_jsxs("nav", { class: "leiste", "aria-label": "Hauptnavigation", children: [_jsxs("a", { href: "#/", "aria-current": p(["zeitung", "ausgabe"]), children: [_jsx(Zeichen, { n: "zeitung" }), "Heute"] }), _jsxs("a", { href: "#/calls", "aria-current": p(["calls", "call"]), children: [_jsx(Zeichen, { n: "calls" }), "Calls"] }), _jsxs("a", { href: "#/depot", "aria-current": p(["depot"]), children: [_jsx(Zeichen, { n: "depot" }), "Depot"] }), _jsxs("a", { href: "#/duell", "aria-current": p(["duell"]), children: [_jsx(Zeichen, { n: "duell" }), "Duell"] })] }));
+    return (_jsxs("nav", { class: "leiste", "aria-label": "Hauptnavigation", children: [_jsxs("a", { href: "#/", "aria-current": p(["zeitung", "ausgabe", "kapitel"]), children: [_jsx(Zeichen, { n: "zeitung" }), "Heute"] }), _jsxs("a", { href: "#/calls", "aria-current": p(["calls", "call"]), children: [_jsx(Zeichen, { n: "calls" }), "Calls"] }), _jsxs("a", { href: "#/depot", "aria-current": p(["depot"]), children: [_jsx(Zeichen, { n: "depot" }), "Depot"] }), _jsxs("a", { href: "#/duell", "aria-current": p(["duell"]), children: [_jsx(Zeichen, { n: "duell" }), "Duell"] })] }));
 }
 function probe(d) {
     const s = d.statut.find((x) => x.status === "in_kraft");

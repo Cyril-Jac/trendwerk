@@ -15,7 +15,7 @@ WURZEL = Path(__file__).resolve().parents[2]
 BILDER = Path(__file__).parent / "bilder"
 ERGEBNIS = Path(__file__).parent / "ergebnis"
 AXE = WURZEL / "node_modules" / "axe-core" / "axe.min.js"
-SEITEN = ["", "calls", "call/C-0001", "call/C-0003", "depot", "duell", "betrieb", "ausgabe/E-2026-12-08"]
+SEITEN = ["", "calls", "call/C-0001", "call/C-0003", "depot", "duell", "betrieb", "ausgabe/E-2026-12-08", "ausgabe/A-2026-12-09/1", "ausgabe/A-2026-12-09/4"]
 TOLERANZ = 0.02      # Anteil abweichender Bildpunkte
 
 
@@ -114,7 +114,7 @@ def test_blaetter_und_tastatur(adresse, browser):
     pg.get_by_role("button", name="Senden").click()
     pg.wait_for_selector("text=Was würde die These brechen?")
     pg.keyboard.press("Escape")
-    pg.goto(f"{adresse}/index.html?test#/")
+    pg.goto(f"{adresse}/index.html?test#/ausgabe/A-2026-12-09/1")
     pg.get_by_role("button", name="Quelle 1").first.click()
     assert pg.get_by_role("dialog", name="Quellen").is_visible()
     ctx.close()
@@ -159,7 +159,8 @@ def test_lange_namen(adresse, browser, breite):
 
 
 def test_leistungsbudget():
-    js = sum(len(gzip.compress(p.read_bytes())) for p in (WURZEL / "app").rglob("*.js"))
+    # beispiel.js lädt nur im Testmodus (localhost mit ?test) und zählt darum nicht zum Budget der App
+    js = sum(len(gzip.compress(p.read_bytes())) for p in (WURZEL / "app").rglob("*.js") if p.name != "beispiel.js")
     js += sum(len(gzip.compress((WURZEL / "vendor" / "preact" / n).read_bytes())) for n in ("preact.module.js", "hooks.module.js", "jsxRuntime.module.js"))
     css = len(gzip.compress((WURZEL / "styles" / "app.css").read_bytes()))
     assert js <= 70_000, f"JavaScript der App {js} Bytes gzip (Budget 70 kB)"
@@ -177,3 +178,26 @@ def test_versionen_gleich():
     assert f"app/main.js?v={v}" in html and f"styles/app.css?v={v}" in html
     assert f'"trendwerk-{v}"' in sw and f"app/main.js?v={v}" in sw
     assert re.search(r"Trendwerk 3", (WURZEL / "src" / "seiten" / "betrieb.tsx").read_text(encoding="utf-8"))
+
+
+def test_startseite_kurz_und_kapitel(adresse, browser):
+    """Startseite: Briefing statt ganzer Ausgabe (höchstens drei Bildschirme bei 390 px); Kapitel per Wischen, Haken nach dem Lesen."""
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, locale="de-CH", timezone_id="Europe/Zurich", has_touch=True)
+    pg = ctx.new_page()
+    pg.goto(f"{adresse}/index.html?test#/")
+    pg.wait_for_selector(".kapitel-liste")
+    hoehe = pg.evaluate("document.documentElement.scrollHeight")
+    assert hoehe <= 3 * 844, f"Startseite {hoehe}px hoch"
+    assert pg.locator(".kernsaetze li").count() == 3
+    n = pg.locator(".kapitel-liste li").count()
+    assert n == 4   # drei Abschnitte und die Entscheide
+    pg.locator(".kapitel-liste a").first.click()
+    pg.wait_for_selector(".kapitel-titel")
+    assert "Kapitel 1 von 4" in pg.inner_text("main")
+    pg.goto(f"{adresse}/index.html?test#/ausgabe/A-2026-12-09/4")
+    pg.wait_for_selector(".kandidaten")
+    assert pg.locator(".kandidaten li").count() == 2
+    pg.goto(f"{adresse}/index.html?test#/")
+    pg.wait_for_selector(".kapitel-liste")
+    assert pg.locator(".kapitel-liste a.gelesen").count() == 2
+    ctx.close()
