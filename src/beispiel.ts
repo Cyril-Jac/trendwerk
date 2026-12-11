@@ -201,7 +201,11 @@ export function beispiel(): Daten {
     ausgaben: a, calls: callsZusammen(calls(), a, ereignisse(), st),
     stand: { zeugnis_autor: { offiziell: leerZ, probe: zeugnis, methode: "Rendite in CHF nach Saxo-Kosten.", text: zeugnis.text, _aktualisiert_at: Z("2026-12-08", "22:12") },
       zeugnis_anfragen: { ...leerZ, n_calls: 1, ausgefuehrt: 1, text: "1 Anfrage-Analyse, Zwischenstand." }, depot_analyse: depot, vergleich, kostenmodell, markt,
-      anlaesse: { stand: "2026-12-08", liste: [] }, datenqualitaet: { stand: "2026-12-08", reihen: 42, ohne_yahoo: 0, gegengeprueft: 31, abweichung_ueber_2_prozent: 0, _aktualisiert_at: Z("2026-12-08", "22:12") } },
+      anlaesse: { stand: "2026-12-08", liste: [] }, datenqualitaet: { stand: "2026-12-08", reihen: 42, ohne_yahoo: 0, gegengeprueft: 31, abweichung_ueber_2_prozent: 0,
+        quellen: { ezb_devisen: { geprueft: 5, status: "ok" }, six: { geprueft: 4, status: "ok" }, cboe: { geprueft: 3, status: "ok" },
+          stoxx: { geprueft: 1, status: "ok" }, fred: { geprueft: 1, status: "ok" }, massive: { geprueft: 0, status: "schluessel_fehlt" },
+          eodhd: { geprueft: 0, status: "schluessel_fehlt" } },
+        auffaellig: [{ symbol: "HRB.SW", datum: "2026-12-05", abw: 0.62, quelle: "six" }], _aktualisiert_at: Z("2026-12-08", "22:12") } },
     fragen: [
       { id: "q1", bezug_art: "call", bezug_id: "C-0001", frage: "Wie stark hängt die These an den Rechenzentren?", status: "beantwortet", quellen: [{ titel: "Pacific Gridworks: Quartalsbericht", url: "https://beispiel.invalid/q" }],
         antwort: "Etwa ein Drittel des Auftragseingangs kommt laut Bericht von Rechenzentren. Die These trägt auch ohne sie, weil der Ersatzbedarf alter Netze den grösseren Teil ausmacht.", gestellt_at: Z("2026-12-08", "11:02"), beantwortet_at: Z("2026-12-08", "11:41") },

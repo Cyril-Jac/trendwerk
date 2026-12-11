@@ -17,7 +17,8 @@ import time
 from zoneinfo import ZoneInfo
 
 from . import ausfuehrung, bewertung, boersen, depot, kosten, netz, quellen
-from .kurse import (KERN, KONTEXT, WELT, aus_zeilen, devisen_symbol, ezb, ezb_chf, gegenpruefen, index_am, stooq, umsatz_median, yahoo, zahl,
+from .zweitquellen import Zweitquellen
+from .kurse import (KERN, KONTEXT, WELT, aus_zeilen, devisen_symbol, ezb, ezb_chf, gegenpruefen, index_am, umsatz_median, yahoo, zahl,
                     zeilen as kurs_zeilen, zusammenfuehren)
 
 FX_IMMER = ["EURCHF=X", "USDCHF=X", "GBPCHF=X"]
@@ -33,8 +34,9 @@ def log(text):
 
 # ------------------------------------------------------------------ Kurse
 class Kurse:
-    """Holt Reihen von Yahoo, prüft sie gegen eine unabhängige Zweitquelle (Devisen: EZB-Referenzkurse; Aktien und ETF:
-    Stooq, sofern ein Schlüssel hinterlegt ist), ergänzt aus dem Archiv und schreibt neue Tage ins Archiv."""
+    """Holt Reihen von Yahoo, prüft sie gegen eine unabhängige Zweitquelle (Devisen: EZB-Referenzkurse; übrige: siehe
+    werk.zweitquellen – SIX, Cboe, STOXX, FRED ohne Konto, Massive/EODHD/Stooq mit Gratis-Schlüssel), ergänzt aus dem Archiv
+    und schreibt neue Tage ins Archiv."""
 
     def __init__(self, abdeckung: dict):
         import requests
@@ -44,11 +46,10 @@ class Kurse:
         self.abdeckung = dict(abdeckung or {})
         self.fehlt: set = set()
         self.zu_schreiben: list = []
-        self.stooq_schluessel = os.environ.get("STOOQ_APIKEY") or None
         self.ezb_kurse: dict | None = None
-        self.stooq_gruende: dict[str, int] = {}
-        self.quellen = {"ezb_devisen": {"geprueft": 0, "status": "nicht_gebraucht"},
-                        "stooq_aktien": {"geprueft": 0, "status": "nicht_gebraucht"}}
+        self.zq = Zweitquellen(self.s)
+        self.zq_quelle: dict[str, str] = {}
+        self.quellen = {"ezb_devisen": {"geprueft": 0, "status": "nicht_gebraucht"}}
 
     def _ezb(self, s: str) -> dict | None:
         if self.ezb_kurse is None:
@@ -67,10 +68,17 @@ class Kurse:
     def quellen_stand(self) -> dict:
         """Zustand der Zweitquellen für die Datenqualität (ehrlich, auch wenn eine Quelle fehlt)."""
         q = {k: dict(v) for k, v in self.quellen.items()}
-        g = self.stooq_gruende
-        if g:
-            q["stooq_aktien"]["status"] = "ok" if g.get("ok") else max(g, key=g.get)
+        q.update({k: dict(v) for k, v in self.zq.stand.items()})
         return q
+
+    def auffaellig(self, schwelle: float = 0.5) -> list[dict]:
+        """Titel, deren Yahoo-Schluss an einem der letzten Tage mehr als «schwelle» % von der Zweitquelle abweicht."""
+        aus = []
+        for s, a in self.abw.items():
+            for d, v in sorted(a.items()):
+                if abs(v) > schwelle:
+                    aus.append({"symbol": s, "datum": d, "abw": round(v, 2), "quelle": self.zq_quelle.get(s, "ezb")})
+        return sorted(aus, key=lambda x: -abs(x["abw"]))[:20]
 
     def holen(self, symbole, pruefen: set | None = None, tage: int = 800):
         for s in sorted(set(symbole) - set(self.reihen)):
@@ -83,14 +91,12 @@ class Kurse:
             if s.endswith("CHF=X"):
                 abw = gegenpruefen(r, self._ezb(s))
                 self.quellen["ezb_devisen"]["geprueft"] += 1 if abw else 0
-            elif pruefen and s in pruefen and boersen.boerse(s):
-                z, grund = stooq(s, sitzung=self.s, schluessel=self.stooq_schluessel)
-                if grund != "nicht_gefuehrt":
-                    self.stooq_gruende[grund] = self.stooq_gruende.get(grund, 0) + 1
-                abw = gegenpruefen(r, z)
-                self.quellen["stooq_aktien"]["geprueft"] += 1 if abw else 0
-                if self.stooq_schluessel:
-                    time.sleep(0.2)
+            else:
+                z, q = self.zq.reihe(s, wichtig=bool(pruefen and s in pruefen))
+                abw = gegenpruefen(r, z) if z else {}
+                if abw:
+                    self.zq.gezaehlt(q)
+                    self.zq_quelle[s] = q
             self.reihen[s], self.abw[s] = r, abw
             neu = s not in self.abdeckung
             zz = kurs_zeilen(r, abw)
@@ -318,7 +324,7 @@ def teil_markt():
         "kostenmodell": {**kosten.MODELL, "kurse_fx": fx_letzt, "stand": h},
         "kurs_abdeckung": K.abdeckung,
         "datenqualitaet": {"stand": h, "reihen": len(K.reihen), "ohne_yahoo": len(K.fehlt), "gegengeprueft": sum(1 for a in K.abw.values() if a),
-                           "abweichung_ueber_2_prozent": abw_gross, "quellen": K.quellen_stand()},
+                           "abweichung_ueber_2_prozent": abw_gross, "quellen": K.quellen_stand(), "auffaellig": K.auffaellig()},
     }
     netz.post("werk", "stand", {"stand": stand, "prognosen": prognosen})
     log(f"Bewertung: {len(eintraege)} Calls, {len(anf_eintraege)} Anfragen, {len(ereignisse)} neue Ereignisse, {len(anl)} Anlässe")

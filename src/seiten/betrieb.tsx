@@ -11,9 +11,13 @@ const LAUF: Record<string, string> = { ausgabe: "Redaktion: Ausgabe", eilmeldung
 const STATUS: Record<string, string> = { ok: "erledigt", teilweise: "teilweise", fehler: "Fehler", nichts: "nichts zu tun", laeuft: "läuft" };
 
 const QUELLE: Record<string, string> = {
-  ok: "läuft", nicht_gebraucht: "heute nicht gebraucht", schluessel_fehlt: "ohne Schlüssel, Stooq verlangt seit 2026 einen",
+  ok: "läuft", nicht_gebraucht: "heute nicht gebraucht", schluessel_fehlt: "ohne Schlüssel",
   schluessel_abgelehnt: "Schlüssel abgelehnt", tageslimit: "Tageslimit erreicht", keine_antwort: "keine Antwort", leer: "ohne Daten",
 };
+// Reihenfolge und Beschriftung der Zweitquellen (werk/zweitquellen.py); fehlende Einträge stammen aus älteren Läufen
+const QUELLEN: [string, string][] = [["ezb_devisen", "EZB (Devisen)"], ["six", "SIX (Schweiz)"], ["cboe", "Cboe (S&P 500, VIX, US-Zins)"],
+  ["stoxx", "STOXX (Euro Stoxx 50)"], ["fred", "FRED (Nasdaq-100)"], ["massive", "Massive (US-Aktien)"], ["eodhd", "EODHD (Europa, Kanada)"],
+  ["stooq", "Stooq"], ["stooq_aktien", "Stooq"]];
 
 function quelleText(q?: { geprueft?: number; status?: string }): string {
   if (!q) return "kein Stand";
@@ -27,7 +31,7 @@ export function Betrieb() {
   const inKraft = daten.statut.find((s) => s.status === "in_kraft");
   const vorschlaege = daten.statut.filter((s) => s.status === "vorgeschlagen");
   const dq = daten.stand.datenqualitaet as { stand?: string; reihen?: number; ohne_yahoo?: number; gegengeprueft?: number; abweichung_ueber_2_prozent?: number;
-    quellen?: Record<string, { geprueft?: number; status?: string }> } | undefined;
+    quellen?: Record<string, { geprueft?: number; status?: string }>; auffaellig?: { symbol: string; datum: string; abw: number; quelle: string }[] } | undefined;
   const einsatz = (daten.einstellungen.einsatz_chf as Record<string, number>) || {};
   const [e, setE] = useState({ klein: String(einsatz.klein ?? ""), normal: String(einsatz.normal ?? ""), gross: String(einsatz.gross ?? "") });
   const [meldung, setMeldung] = useState("");
@@ -74,7 +78,12 @@ export function Betrieb() {
       <section aria-labelledby="dq">
         <h2 id="dq" class="abschnitt-titel">Datenqualität</h2>
         {dq ? <p>Stand {datum(dq.stand)}: {dq.reihen} Kursreihen, {dq.gegengeprueft} mit Zweitquelle geprüft, {dq.abweichung_ueber_2_prozent} mit Abweichung über 2 %, {dq.ohne_yahoo} ohne Antwort von Yahoo.</p> : <p class="meta">Noch kein Werk-Lauf.</p>}
-        {dq?.quellen ? <p class="meta">Zweitquellen: Devisen gegen die Referenzkurse der EZB ({quelleText(dq.quellen.ezb_devisen)}), Aktien und ETF gegen Stooq ({quelleText(dq.quellen.stooq_aktien)}).</p> : null}
+        {dq?.quellen ? <ul class="zeilen abstand-o">{QUELLEN.filter(([k]) => dq.quellen![k]).map(([k, n]) =>
+          <li key={k}><span>{n}</span><span>{quelleText(dq.quellen![k])}</span></li>)}</ul> : null}
+        {dq?.auffaellig?.length ? <>
+          <h3>Abweichungen über 0.5 %</h3>
+          <ul class="zeilen">{dq.auffaellig.map((a) => <li key={a.symbol + a.datum}><span>{a.symbol} · {datum(a.datum)} · {a.quelle}</span><span>{a.abw > 0 ? "+" : ""}{a.abw.toFixed(2)} %</span></li>)}</ul>
+        </> : dq?.quellen ? <p class="meta">Keine Abweichung über 0.5 % zwischen Yahoo und den Zweitquellen.</p> : null}
       </section>
 
       <hr class="trenner" />

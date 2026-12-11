@@ -179,3 +179,37 @@ def test_kurse_ausgeschrieben_und_papier_eindeutig():
     t = kursbild.text(kursbild.bild(r, 5e7))
     assert "e+" not in t and "Schlusskurs 394.50 CHF vom Do 10.12.2026 [D:KURS:ROP.SW:2026-12-10]" in t
     assert "Kurzbezeichnung «ROCHE PS»" in t and kursbild.iso_mit_tag("2026-12-10") == "2026-12-10 (Do)"
+
+
+def test_zweitquellen_zerleger():
+    from werk import zweitquellen as Z
+    six = ("ShortName;ISIN;ValorSymbol;ValorNumber;ClosingPrice;DailyHighPrice;DailyLowPrice;LastDate\n"
+           "ROCHE GS;CH0012032048;ROP;1203204;394.5;401;393;20261210\nKAPUTT;X;;1;;;;\n")
+    assert Z.aus_six(six) == {"ROP": ("2026-12-10", 394.5)}
+    liste = {"itemList": [{"rowId": "20261209", "columnId": "SwissBlueChipShares", "file": {"url": "/x/swiss_blue_chip_shares_2026-12-09.csv"}},
+                          {"rowId": "20261210", "columnId": "SwissBlueChipShares", "file": {"url": "/x/swiss_blue_chip_shares_2026-12-10.csv"}},
+                          {"rowId": "20261211", "columnId": "SwissBlueChipShares", "file": {"url": "/x/a_2026-12-11.csv", "isPreliminary": True}},
+                          {"rowId": "20261210", "columnId": "BondsNonCHF", "file": {"url": "/x/bonds.csv"}},
+                          {"rowId": "ReferenceData", "columnId": "SwissBlueChipShares", "file": {"url": "/x/ref.csv"}}]}
+    assert Z.six_dateien(liste, tage=1) == ["swiss_blue_chip_shares_2026-12-10.csv"]
+    assert Z.aus_cboe("DATE,OPEN,HIGH,LOW,CLOSE\n12/10/2026,21.7,26.53,19.89,26.23\n") == {"2026-12-10": 26.23}
+    assert Z.aus_cboe("DATE,TNX\n12/10/2026,49.29\n", 0.1) == {"2026-12-10": 4.929}
+    assert Z.aus_stoxx("Date;Symbol;Indexvalue;\n10.12.2026;SX5E;6120.96;\n") == {"2026-12-10": 6120.96}
+    assert Z.aus_fred("observation_date,NASDAQ100\n2026-12-09,26852.44\n2026-12-10,.\n") == {"2026-12-09": 26852.44}
+    assert Z.aus_massive({"results": [{"T": "NVDA", "c": 125.57}, {"T": "X"}]}) == {"NVDA": 125.57}
+    assert Z.aus_eodhd([{"date": "2026-12-10", "close": 814.0, "adjusted_close": 810.1}]) == {"2026-12-10": 814.0}
+    assert Z.eodhd_symbol("RHM.DE") == "RHM.XETRA" and Z.eodhd_symbol("^SSMI") == "SSMI.INDX" and Z.eodhd_symbol("NVDA") is None
+    assert Z.us_titel("BRK-B") and not Z.us_titel("RO.SW") and not Z.us_titel("^GSPC") and not Z.us_titel("EURCHF=X")
+
+
+def test_zweitquellen_ohne_netz_und_ohne_schluessel():
+    """Ohne Schlüssel werden Massive, EODHD und Stooq nie gefragt; eine ausgefallene Quelle hält nichts an."""
+    from werk.zweitquellen import Zweitquellen
+
+    class Kaputt:
+        def get(self, *a, **k):
+            raise OSError("kein Netz")
+    zq = Zweitquellen(Kaputt(), umgebung={}, heute=dt.date(2026, 12, 11))
+    assert zq.reihe("NVDA", wichtig=True) == (None, None) and zq.reihe("RHM.DE", wichtig=True) == (None, None)
+    assert zq.reihe("RO.SW") == (None, "six") and zq.stand["six"]["status"] == "keine_antwort"
+    assert zq.stand["massive"]["status"] == "schluessel_fehlt" and zq.stand["eodhd"]["status"] == "schluessel_fehlt"
