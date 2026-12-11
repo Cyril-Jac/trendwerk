@@ -198,6 +198,7 @@ def test_zweitquellen_zerleger():
     assert Z.aus_fred("observation_date,NASDAQ100\n2026-12-09,26852.44\n2026-12-10,.\n") == {"2026-12-09": 26852.44}
     assert Z.aus_massive({"results": [{"T": "NVDA", "c": 125.57}, {"T": "X"}]}) == {"NVDA": 125.57}
     assert Z.aus_eodhd([{"date": "2026-12-10", "close": 814.0, "adjusted_close": 810.1}]) == {"2026-12-10": 814.0}
+    assert Z.aus_massive_reihe({"results": [{"t": 1796878800000, "c": 25980.12}]}) == {"2026-12-10": 25980.12}
     assert Z.eodhd_symbol("RHM.DE") == "RHM.XETRA" and Z.eodhd_symbol("^SSMI") == "SSMI.INDX" and Z.eodhd_symbol("NVDA") is None
     assert Z.us_titel("BRK-B") and not Z.us_titel("RO.SW") and not Z.us_titel("^GSPC") and not Z.us_titel("EURCHF=X")
 
