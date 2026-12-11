@@ -150,3 +150,17 @@ export async function statutEntscheiden(version: string, ja: boolean): Promise<v
   const { error } = await client().rpc("zt_statut_entscheiden", { v: version, ja });
   if (error) throw new Error(error.message);
 }
+
+// Schlüssel der Kursquellen: die App schreibt sie nur, lesen kann sie bloss, ob und seit wann einer hinterlegt ist.
+export type QuelleSchluessel = "massive_apikey" | "eodhd_apikey";
+export async function quellenSchluesselStand(): Promise<{ massive?: string | null; eodhd?: string | null }> {
+  if (TEST) return { massive: null, eodhd: "2026-12-11T11:00:00Z" };
+  const { data, error } = await client().rpc("zt_quellen_schluessel_stand");
+  if (error) throw new Error(error.message);
+  return (data || {}) as { massive?: string | null; eodhd?: string | null };
+}
+export async function quellenSchluesselSetzen(n: QuelleSchluessel, w: string): Promise<void> {
+  if (TEST) return;
+  const { error } = await client().rpc("zt_quellen_schluessel_setzen", { n, w });
+  if (error) throw new Error(error.message);
+}

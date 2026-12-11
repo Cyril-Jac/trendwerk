@@ -166,3 +166,18 @@ export async function statutEntscheiden(version, ja) {
     if (error)
         throw new Error(error.message);
 }
+export async function quellenSchluesselStand() {
+    if (TEST)
+        return { massive: null, eodhd: "2026-12-11T11:00:00Z" };
+    const { data, error } = await client().rpc("zt_quellen_schluessel_stand");
+    if (error)
+        throw new Error(error.message);
+    return (data || {});
+}
+export async function quellenSchluesselSetzen(n, w) {
+    if (TEST)
+        return;
+    const { error } = await client().rpc("zt_quellen_schluessel_setzen", { n, w });
+    if (error)
+        throw new Error(error.message);
+}
