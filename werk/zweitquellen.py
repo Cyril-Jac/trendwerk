@@ -31,6 +31,8 @@ STOXX = {"^STOXX50E": "https://www.stoxx.com/document/Indices/Current/Historical
 FRED_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={id}&cosd={seit}"   # cosd: nur die letzten Wochen, nicht 40 Jahre
 FRED = {"^NDX": "NASDAQ100"}
 MASSIVE_URL = "https://api.massive.com/v2/aggs/grouped/locale/us/market/stocks/{tag}"
+MASSIVE_REIHE = "https://api.massive.com/v2/aggs/ticker/{s}/range/1/day/{von}/{bis}"
+MASSIVE_INDEX = {"^NDX": "I:NDX"}   # Indices Basic (gratis); FRED antwortet GitHub-Läufern nicht zuverlässig
 EODHD_URL = "https://eodhd.com/api/eod/{s}"
 EODHD_BOERSE = {"DE": "XETRA", "AS": "AS", "PA": "PA", "TO": "TO", "BR": "BR", "MI": "MI", "MC": "MC", "L": "LSE", "CO": "CO"}
 EODHD_INDEX = {"^SSMI": "SSMI.INDX", "^GDAXI": "GDAXI.INDX"}
@@ -112,6 +114,15 @@ def aus_fred(text: str) -> dict[str, float]:
 def aus_massive(j: dict) -> dict[str, float]:
     """Massive grouped daily: {"results": [{"T": Ticker, "c": Schluss, ...}]} → {Ticker: Schluss}."""
     return {str(x["T"]): float(x["c"]) for x in (j.get("results") or []) if x.get("T") and _zahl(x.get("c"))}
+
+
+def aus_massive_reihe(j: dict) -> dict[str, float]:
+    """Massive aggs range: {"results": [{"t": ms (Mitternacht New York), "c": Schluss}]} → {Datum: Schluss}."""
+    aus = {}
+    for x in j.get("results") or []:
+        if _zahl(x.get("c")) and x.get("t"):
+            aus[dt.datetime.fromtimestamp(int(x["t"]) / 1000 - 5 * 3600, dt.timezone.utc).date().isoformat()] = float(x["c"])
+    return aus
 
 
 def aus_eodhd(j) -> dict[str, float]:
@@ -216,6 +227,12 @@ class Zweitquellen:
                 q = "stoxx"
                 p = self._einmal(f"stoxx:{symbol}", lambda: aus_stoxx(self._get(STOXX[symbol]).text))
                 z = _reihe(symbol, p) if p is not None else None
+            elif symbol in MASSIVE_INDEX and self.massive_schluessel:
+                q = "massive"
+                von = (self.heute - dt.timedelta(days=14)).isoformat()
+                p = self._einmal(f"massive:{symbol}", lambda: aus_massive_reihe(self._get(
+                    MASSIVE_REIHE.format(s=MASSIVE_INDEX[symbol], von=von, bis=self.heute.isoformat()), apiKey=self.massive_schluessel).json()))
+                z = _reihe(symbol, p) if p is not None else None
             elif symbol in FRED:
                 q = "fred"
                 seit = (self.heute - dt.timedelta(days=45)).isoformat()
@@ -227,8 +244,8 @@ class Zweitquellen:
                 z = _reihe(symbol, d.get(symbol.replace("-", "."), {})) if d is not None else None
             elif eodhd_symbol(symbol) and self.eodhd_schluessel and wichtig:
                 q = "eodhd"
-                if self.eodhd_aufrufe >= EODHD_JE_LAUF:
-                    self.stand[q]["status"] = "tageslimit"
+                if self.eodhd_aufrufe >= EODHD_JE_LAUF:   # eigene Grenze je Lauf (Gratis-Limit 20 pro Tag), kein Fehler
+                    self.stand[q]["begrenzt"] = True
                     return None, q
                 self.eodhd_aufrufe += 1
                 seit = (self.heute - dt.timedelta(days=14)).isoformat()
