@@ -5,6 +5,7 @@ import { client, gespeichert, laden, TEST } from "./daten.js";
 import { AppKontext, type App, type Bezug, type Ordervorschlag } from "./kontext.js";
 import { jetzt, setzeJetzt, wann } from "./format.js";
 import { Laden, Zeichen } from "./ui.js";
+import { neueAntworten, neueAusgabe, neueCalls } from "./lage.js";
 import type { Daten } from "./typen.js";
 import { AusgabeSeite, KapitelSeite, Zeitung } from "./seiten/zeitung.js";
 import { CallSeite, Calls } from "./seiten/calls.js";
@@ -78,9 +79,15 @@ function Huelle() {
     return () => { removeEventListener("hashchange", h); document.removeEventListener("visibilitychange", sichtbar); removeEventListener("online", on); removeEventListener("offline", off); };
   }, []);
   useEffect(() => { document.title = `${TITEL[w.seite]} – Trendwerk`; }, [w.seite]);
+  useEffect(() => {
+    // Kopf wird beim Scrollen schmaler: mehr Platz für Inhalt, die Wortmarke bleibt
+    const s = () => document.body.classList.toggle("gescrollt", scrollY > 24);
+    addEventListener("scroll", s, { passive: true }); s();
+    return () => removeEventListener("scroll", s);
+  }, []);
 
   if (!daten) {
-    return <><Kopf laedt={laedt} offline={offline} geladen={null} />
+    return <><Kopf laedt={laedt} offline={offline} geladen={null} probe={false} />
       <main id="inhalt">{fehler ? <div class="fehlerband" role="alert">{fehler}<button class="knopf leise" onClick={neuLaden}>Nochmals</button></div> : <Laden />}</main>
       <Navigation seite={w.seite} /></>;
   }
@@ -88,11 +95,10 @@ function Huelle() {
   return (
     <AppKontext.Provider value={app}>
       <a class="sprung" href="#inhalt">Zum Inhalt</a>
-      <Kopf laedt={laedt} offline={offline} geladen={daten.geladen} />
-      <Navigation seite={w.seite} />
+      <Kopf laedt={laedt} offline={offline} geladen={daten.geladen} probe={probe(daten)} />
+      <Navigation seite={w.seite} daten={daten} />
       <main id="inhalt" tabIndex={-1}>
         {fehler && <div class="fehlerband" role="alert"><span>{fehler}</span><button class="knopf leise klein" onClick={neuLaden}>Nochmals</button></div>}
-        {probe(daten) && <p class="probeband">Probebetrieb · Calls zählen im Duell getrennt</p>}
         {w.seite === "zeitung" && <Zeitung />}
         {w.seite === "ausgabe" && <AusgabeSeite key={`${w.id}${w.ganz}`} id={w.id!} ganz={w.ganz} />}
         {w.seite === "kapitel" && <KapitelSeite key={w.id} id={w.id!} n={w.n!} />}
@@ -108,26 +114,33 @@ function Huelle() {
   );
 }
 
-function Kopf({ laedt, offline, geladen }: { laedt: boolean; offline: boolean; geladen: string | null }) {
+function Kopf({ laedt, offline, geladen, probe }: { laedt: boolean; offline: boolean; geladen: string | null; probe: boolean }) {
   const alt = geladen ? jetzt().getTime() - Date.parse(geladen) > 6 * 3600_000 : false;
   return (
     <header class="kopfleiste">
       <a class="wortmarke" href="#/">Trendwerk</a>
+      {probe && <a class="probe-marke" href="#/duell" title="Probebetrieb: Calls zählen im Duell getrennt">Probe<span class="unsichtbar">betrieb: Calls zählen im Duell getrennt</span></a>}
       <span class="stand" role="status">
         <span class={`stand-punkt${offline ? " aus" : alt ? " alt" : ""}`} aria-hidden="true" />
-        {offline ? `offline, Stand ${wann(geladen)}` : laedt ? "lädt" : geladen ? `aktualisiert ${wann(geladen)}` : ""}
+        {offline ? `offline, Stand ${wann(geladen)}` : laedt ? "lädt" : geladen ? <><span class="nur-breit">aktualisiert </span>{wann(geladen)}</> : ""}
       </span>
       <a class="knopf-symbol" href="#/betrieb" aria-label="Betrieb und Einstellungen"><Zeichen n="zahnrad" /></a>
     </header>
   );
 }
 
-function Navigation({ seite }: { seite: string }) {
+function Navigation({ seite, daten }: { seite: string; daten?: Daten }) {
   const p = (s: string[]) => (s.includes(seite) ? "page" : undefined);
+  // Punkt am Reiter: ungelesene neue Ausgabe, neue Antworten der Auskunft, neue Calls seit dem letzten Besuch
+  const antworten = daten ? neueAntworten(daten.fragen) : new Set<string>();
+  const neuHeute = !!daten && ((neueAusgabe(daten.ausgaben[0]?.id) && !p(["zeitung", "ausgabe", "kapitel"]))
+    || [...antworten].some((k) => k.startsWith("ausgabe:")));
+  const neuCalls = !!daten && ([...antworten].some((k) => k.startsWith("call:")) || (neueCalls(daten.calls) > 0 && seite !== "calls"));
+  const punkt = (n: boolean) => n ? <><span class="neu-punkt" aria-hidden="true" /><span class="unsichtbar">, neu</span></> : null;
   return (
     <nav class="leiste" aria-label="Hauptnavigation">
-      <a href="#/" aria-current={p(["zeitung", "ausgabe", "kapitel"])}><Zeichen n="zeitung" />Heute</a>
-      <a href="#/calls" aria-current={p(["calls", "call"])}><Zeichen n="calls" />Calls</a>
+      <a href="#/" aria-current={p(["zeitung", "ausgabe", "kapitel"])}><Zeichen n="zeitung" />Heute{punkt(neuHeute)}</a>
+      <a href="#/calls" aria-current={p(["calls", "call"])}><Zeichen n="calls" />Calls{punkt(neuCalls)}</a>
       <a href="#/depot" aria-current={p(["depot"])}><Zeichen n="depot" />Depot</a>
       <a href="#/duell" aria-current={p(["duell"])}><Zeichen n="duell" />Duell</a>
     </nav>

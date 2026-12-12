@@ -1,5 +1,6 @@
-// Depot ohne KI: Wert, Engagement und Hebel, Verlauf gegen Welt und Kern (Schattendepots mit denselben Ein- und Auszahlungen),
-// Aufteilung nach Thema, Region, Währung, Art und Topf, Positionen, Ordermaske und Anfrage-Analysen.
+// Depot ohne KI, «Antwort zuerst»: oben eine Hauptzahl (Wert und Vorsprung gegen ein Schattendepot im Welt-ETF) mit dem
+// Gewichtsband, darunter die Positionen als kompakte Zeilen (Antippen öffnet sie), dann Verlauf gegen Welt und Kern,
+// Aufteilung nach Thema, Region, Währung, Art und Topf. Die Depot-Karte (Treemap) nur auf breiten Bildschirmen.
 import { useEffect, useState } from "preact/hooks";
 import { depot as depotVon, kostenmodell, offen, useApp, type Ordervorschlag } from "../kontext.js";
 import { anfrageStellen, instrumentSetzen, kurse as kurseLaden } from "../daten.js";
@@ -7,7 +8,7 @@ import { anteil, chf, chfDiff, datum, kurs, pct, wann } from "../format.js";
 import { fxKurs, ticket } from "../rechnen.js";
 import { Diagramm } from "../diagramm.js";
 import { DepotKarte } from "../karten.js";
-import { Blatt, Gewichte, Hinweis, Kennzahl, Leer, Segmente, Veraenderung, Zeichen } from "../ui.js";
+import { Blatt, Gewichte, Hinweis, Kennzahl, Klapp, Leer, Segmente, Veraenderung, Zeichen } from "../ui.js";
 import type { Anfrage, CallVoll, Position } from "../typen.js";
 
 type Sicht = "thema" | "region" | "waehrung" | "art" | "topf";
@@ -19,6 +20,7 @@ export function Depot() {
   const [sicht, setSicht] = useState<Sicht>("thema");
   const [sort, setSort] = useState<Sort>("gewicht");
   const [pos, setPos] = useState<Position | null>(null);
+  const breit = useBreit();
   if (!d) return <Leer titel="Die Depot-Sicht entsteht nach dem nächsten Abendlauf.">Sie rechnet nach US-Börsenschluss aus den Saxo-Daten.</Leer>;
   const v = d.verlauf;
   const reihen = [
@@ -28,25 +30,45 @@ export function Depot() {
   ];
   const liste = d.positionen.slice().sort((a, b) => sort === "name" ? a.name.localeCompare(b.name) : sort === "gv" ? b.gv_chf - a.gv_chf : Math.abs(b.engagement_chf) - Math.abs(a.engagement_chf));
   const gvChf = d.positionen.reduce((n, p) => n + (p.gv_chf || 0), 0);
+  const maxGewicht = Math.max(0.0001, ...d.positionen.map((p) => Math.abs(p.gewicht || 0)));
   return (
     <div>
       <div class="seitentitel"><h1>Depot</h1><span class="meta">Saxo-Stand {datum(d.stand)}</span></div>
-      <section class="karte" aria-label="Kennzahlen des Depots">
-        <div class="kennzahlen">
-          <Kennzahl gross wert={chf(d.depotwert_chf)} etikett="Depotwert mit Cash" zusatz={<>offene G/V <Betrag x={gvChf} /></>} />
-          <Kennzahl wert={chfDiff(v.differenz_chf.welt)} etikett="gegen Schattendepot Welt" zusatz={`seit ${datum(v.seit)}`} />
-          <Kennzahl wert={chf(d.engagement_chf)} etikett="Engagement" zusatz={`Hebel ${d.hebel == null ? "–" : d.hebel.toLocaleString("de-CH", { maximumFractionDigits: 2 }) + "×"}`} />
-          <Kennzahl wert={chf(d.cash_chf)} etikett="Cash" zusatz={`${anteil(d.cash_quote)} des Depots`} />
-        </div>
+      <section class="depot-kopf" aria-label="Depot in einer Zahl">
+        <span class="kapital">Depotwert mit Cash</span>
+        <div class="depot-wert">{chf(d.depotwert_chf)}</div>
+        <p class="depot-satz">{v.differenz_chf.welt == null ? "Der Vergleich mit dem Welt-ETF folgt nach dem nächsten Abendlauf."
+          : <><Betrag x={v.differenz_chf.welt} /> gegen ein Schattendepot im Welt-ETF seit {datum(v.seit)}, offene Gewinne und Verluste <Betrag x={gvChf} />.</>}</p>
+        <ul class="nebenzahlen">
+          <li><span class="kapital">Engagement</span>{chf(d.engagement_chf)}</li>
+          <li><span class="kapital">Hebel</span>{d.hebel == null ? "–" : d.hebel.toLocaleString("de-CH", { maximumFractionDigits: 2 }) + "×"}</li>
+          <li><span class="kapital">Cash</span>{chf(d.cash_chf)} <span class="meta">{anteil(d.cash_quote)}</span></li>
+        </ul>
+        {breit ? <DepotKarte positionen={d.positionen} oeffnen={setPos} /> : <Gewichtsband positionen={d.positionen} cash={d.cash_quote} />}
       </section>
 
-      <section class="karte abstand-o" aria-labelledby="karte-titel">
-        <h2 id="karte-titel" class="abschnitt-titel">Depot-Karte</h2>
-        <p class="meta">Fläche = Engagement, Farbe = Gewinn/Verlust seit Kauf. Antippen öffnet die Position.</p>
-        <DepotKarte positionen={d.positionen} oeffnen={setPos} />
+      <section class="abstand-gross" aria-labelledby="pos-titel">
+        <div class="zeile"><h2 id="pos-titel" class="abschnitt-titel">Positionen</h2>
+          <button class="knopf leise klein" onClick={() => order({ symbol: "", name: "" })}><Zeichen n="order" />Ordermaske</button></div>
+        <Segmente<Sort> etikett="Positionen sortieren nach" wert={sort} setzen={setSort} optionen={[["gewicht", "Gewicht"], ["gv", "Gewinn/Verlust"], ["name", "Name"]]} />
+        <ul class="positionen">
+          {liste.map((p) => {
+            const c = callZu(daten.calls, p);
+            return (
+              <li key={p.saxo}>
+                <button class="pos-zeile" onClick={() => setPos(p)}>
+                  <span class="pos-name"><b>{p.name}</b><span class="meta">{p.art}{p.hebel !== 1 ? ` ${p.hebel}×` : ""} · {p.thema}{c ? ` · ${c.id}` : ""}</span></span>
+                  <span class="pos-gewicht"><span class="spur" aria-hidden="true"><span style={`width:${(Math.abs(p.gewicht || 0) / maxGewicht * 100).toFixed(1)}%`} /></span><span class="meta">{anteil(p.gewicht)}</span></span>
+                  <span class="pos-wert meta">{chf(p.wert_chf)}</span>
+                  <span class="pos-gv"><Betrag x={p.gv_chf} /><span class="meta">{p.gv_pct == null ? "" : <Veraenderung x={p.gv_pct / 100} />}</span></span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       </section>
 
-      <div class="raster zwei abstand-o">
+      <div class="raster zwei abstand-gross">
         <section class="karte" aria-label="Verlauf gegen Welt und Kern">
           <Diagramm titel={`Seit ${datum(v.seit)}, in CHF`} reihen={reihen} flaeche={[0, 1]}
             beschreibung="Zeitgewichtete Rendite des Depots gegen zwei Schattendepots mit denselben Ein- und Auszahlungen: Welt-ETF und Kern (2× MSCI USA)." />
@@ -61,33 +83,34 @@ export function Depot() {
         </section>
       </div>
 
-      <section class="abstand-o" aria-labelledby="pos-titel">
-        <div class="zeile"><h2 id="pos-titel" class="abschnitt-titel">Positionen</h2>
-          <button class="knopf leise klein" onClick={() => order({ symbol: "", name: "" })}><Zeichen n="order" />Ordermaske</button></div>
-        <Segmente<Sort> etikett="Positionen sortieren nach" wert={sort} setzen={setSort} optionen={[["gewicht", "Gewicht"], ["gv", "Gewinn/Verlust"], ["name", "Name"]]} />
-        <div class="pos-kopf kapital abstand-o" aria-hidden="true"><span>Position</span><span>Wert</span><span>Gewicht</span><span>Gewinn/Verlust</span></div>
-        <ul class="positionen">
-          {liste.map((p) => {
-            const c = callZu(daten.calls, p);
-            return (
-              <li key={p.saxo}>
-                <div class="pos-name">
-                  <button class="knopf-text" onClick={() => setPos(p)}>{p.name}</button>
-                  <div class="meta">{p.art}{p.hebel !== 1 ? `, ${p.hebel}×` : ""} · {p.thema}{c ? ` · ${c.id}` : ""}</div>
-                </div>
-                <div class="pos-wert"><span class="kapital">Wert</span><span>{chf(p.wert_chf)}</span></div>
-                <div class="pos-wert"><span class="kapital">Gewicht</span><span>{anteil(p.gewicht)}</span></div>
-                <div class="pos-wert"><span class="kapital">Gewinn/Verlust</span><Betrag x={p.gv_chf} /><span>{p.gv_pct == null ? "" : <Veraenderung x={p.gv_pct / 100} />}</span></div>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-
       <Anfragen />
       {pos && <PositionBlatt p={pos} zu={() => setPos(null)} />}
     </div>
   );
+}
+
+/** Ein Band: jede Position mit ihrem Gewicht, dahinter das Cash. Über 100 % (Hebel) wird das Band gestaucht. */
+function Gewichtsband({ positionen, cash }: { positionen: Position[]; cash: number | null }) {
+  const teile = positionen.filter((p) => (p.gewicht || 0) > 0).sort((a, b) => (b.gewicht || 0) - (a.gewicht || 0));
+  const summe = teile.reduce((n, p) => n + (p.gewicht || 0), 0), c = Math.max(0, cash || 0);
+  const total = Math.max(1, summe + c);
+  return (
+    <figure class="gewichtsband">
+      <div class="band" role="img" aria-label={`Engagement ${anteil(summe)} des Depots in ${teile.length} Positionen, Cash ${anteil(c)}.`}>
+        {teile.map((p, i) => <span key={p.saxo} class={`b${i % 3}`} style={`width:${((p.gewicht || 0) / total * 100).toFixed(2)}%`} title={`${p.name}: ${anteil(p.gewicht)}`} />)}
+        {c > 0 && <span class="cash" style={`width:${(c / total * 100).toFixed(2)}%`} title={`Cash: ${anteil(c)}`} />}
+      </div>
+      <figcaption class="meta"><span>Positionen {anteil(summe)}</span><span>Cash {anteil(c)}</span></figcaption>
+    </figure>
+  );
+}
+
+/** Breiter Bildschirm (Laptop): dort hat die Depot-Karte Platz, auf dem Handy das Band. */
+function useBreit(): boolean {
+  const q = "(min-width: 64rem)";
+  const [b, setB] = useState(() => matchMedia(q).matches);
+  useEffect(() => { const m = matchMedia(q); const f = () => setB(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
+  return b;
 }
 
 /** Franken mit Vorzeichen und Farbe (Gewinn/Verlust). */
@@ -232,10 +255,9 @@ function Anfragen() {
     } catch (x) { setFehler((x as Error).message); }
   };
   const a = daten.anfragen.find((x) => x.id === offenId) || null;
+  const inArbeit = daten.anfragen.filter((x) => x.status === "offen").length;
   return (
-    <section aria-labelledby="anfr">
-      <hr class="trenner" />
-      <h2 id="anfr" class="abschnitt-titel">Anfrage-Analyse</h2>
+    <Klapp titel="Anfrage-Analyse" klasse="abstand-gross" vorschau={daten.anfragen.length ? `${daten.anfragen.length} ${daten.anfragen.length === 1 ? "Anfrage" : "Anfragen"}${inArbeit ? `, ${inArbeit} in Arbeit` : ""}` : "Einen Titel im Reinraum prüfen lassen"}>
       <p class="meta">Eine eigene Instanz prüft einen Titel im Reinraum: Sie erfährt nur das Symbol, nicht wer fragt oder warum. Ihr Urteil wird gemessen wie ein Call; die Redaktion sieht es nie.</p>
       <form onSubmit={stellen} class="reihe" aria-label="Anfrage stellen">
         <label class="feld"><span class="unsichtbar">Symbol</span><input placeholder="Symbol, z. B. NOVN.SW" value={symbol} onInput={(e) => setSymbol((e.target as HTMLInputElement).value)} /></label>
@@ -261,7 +283,7 @@ function Anfragen() {
         </ul>
       )}
       {a && <AnfrageBlatt a={a} zu={() => setOffenId(null)} />}
-    </section>
+    </Klapp>
   );
 }
 

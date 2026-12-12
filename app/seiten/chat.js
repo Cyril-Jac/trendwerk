@@ -4,6 +4,7 @@ import { useApp } from "../kontext.js";
 import { frageStellen } from "../daten.js";
 import { jetzt, wann } from "../format.js";
 import { Blatt, Zeichen } from "../ui.js";
+import { antwortGesehen } from "../lage.js";
 const RUNDEN = [[7, 41], [12, 41], [18, 41], [21, 41]];
 export function naechsteRunde(zeitpunkt = jetzt()) {
     const zh = new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", hour: "2-digit", minute: "2-digit", hour12: false }).format(zeitpunkt).split(":").map(Number);
@@ -19,6 +20,7 @@ export function Chat({ b, zu }) {
     const ende = useRef(null);
     const verlauf = daten.fragen.filter((f) => f.bezug_art === b.art && (f.bezug_id || null) === (b.id || null));
     useEffect(() => { ende.current?.scrollIntoView({ block: "end" }); }, [verlauf.length]);
+    useEffect(() => { antwortGesehen(`${b.art}:${b.id || ""}`, jetzt().toISOString()); }, [verlauf.filter((f) => f.status !== "offen").length]);
     const senden = async (e) => {
         e.preventDefault();
         const t = text.trim();

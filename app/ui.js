@@ -1,6 +1,7 @@
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "preact/jsx-runtime";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { datum, kurs, pct, richtung, URTEIL } from "./format.js";
+import { datum, kurs, laenge, pct, richtung, URTEIL, ZUSTAND } from "./format.js";
+import { hauptzahl } from "./lage.js";
 const PFADE = {
     zeitung: "M5 4h11a1 1 0 0 1 1 1v14a1 1 0 0 0 2 0V8h1v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1zM8 8h6M8 12h6M8 16h4",
     calls: "M4 19V5m0 14h16M8 15l3-4 3 2 5-6",
@@ -43,7 +44,11 @@ export function Skelett({ h = 18, b = "100%" }) {
     return _jsx("div", { class: "skelett", style: `height:${h}px;width:${b}`, "aria-hidden": "true" });
 }
 export function Laden() {
-    return _jsxs("div", { role: "status", "aria-live": "polite", children: [_jsx("span", { class: "unsichtbar", children: "Wird geladen" }), _jsx(Skelett, { h: 44, b: "40%" }), _jsx(Skelett, { h: 28 }), _jsx(Skelett, {}), _jsx(Skelett, {}), _jsx(Skelett, { b: "70%" })] });
+    return (_jsxs("div", { role: "status", "aria-live": "polite", class: "laden", children: [_jsx("span", { class: "unsichtbar", children: "Wird geladen" }), _jsx(Skelett, { h: 12, b: "30%" }), _jsx(Skelett, { h: 26, b: "62%" }), _jsx(Skelett, { h: 56 }), _jsx("div", { class: "abstand-gross" }), _jsx(Skelett, { h: 34, b: "88%" }), _jsx(Skelett, { h: 34, b: "70%" }), _jsx(Skelett, { b: "94%" }), _jsx(Skelett, { b: "86%" }), _jsx(Skelett, { b: "90%" }), _jsx("div", { class: "abstand-gross" }), _jsx(Skelett, { h: 40 }), _jsx(Skelett, { h: 40 }), _jsx(Skelett, { h: 40 })] }));
+}
+export function Klapp({ titel, vorschau, children, offen, beimOeffnen, klasse }) {
+    return (_jsxs("details", { class: `klapp${klasse ? " " + klasse : ""}`, open: offen, onToggle: (e) => { if (e.currentTarget.open)
+            beimOeffnen?.(); }, children: [_jsxs("summary", { children: [_jsx("h2", { children: titel }), vorschau && _jsx("span", { class: "meta", children: vorschau })] }), _jsx("div", { class: "klapp-inhalt", children: children })] }));
 }
 export function Hinweis({ achtung, children }) {
     return _jsxs("div", { class: `hinweis${achtung ? " achtung" : ""}`, role: achtung ? "note" : undefined, children: [_jsx(Zeichen, { n: achtung ? "warnung" : "info" }), _jsx("div", { children: children })] });
@@ -126,7 +131,14 @@ export function Kursleiter({ c, klein }) {
     const offen = !c.stand?.ausstieg;
     const text = `${l.jetztName} ${kurs(l.jetzt, l.w)}; ${l.einName} ${kurs(l.ein, l.w)}; Stopp ${kurs(l.stopp, l.w)}; Ziel ${kurs(l.ziel, l.w)}.`
         + (offen ? ` Bis zum Stopp ${pct(zumStopp)}, bis zum Ziel ${pct(zumZiel)}.` : "");
-    return (_jsxs("div", { class: `kursleiter${klein ? " klein" : ""}`, role: "img", "aria-label": text, children: [_jsx("div", { class: "kl-oben", "aria-hidden": "true", children: _jsx("span", { class: "kl-jetzt", style: `left:${Math.min(88, Math.max(12, x(l.jetzt))).toFixed(2)}%`, children: kurs(l.jetzt, klein ? "" : l.w) }) }), _jsxs("div", { class: "kl-spur", "aria-hidden": "true", children: [c.stand?.einstieg && _jsx("span", { class: `kl-strecke ${l.plus ? "plus" : "minus"}`, style: `left:${a.toFixed(2)}%;width:${(b - a).toFixed(2)}%` }), _jsx("span", { class: "kl-strich stopp", style: `left:${p(l.stopp)}` }), _jsx("span", { class: "kl-strich einstieg", style: `left:${p(l.ein)}` }), _jsx("span", { class: "kl-strich ziel", style: `left:${p(l.ziel)}` }), _jsx("span", { class: "kl-punkt", style: `left:${p(l.jetzt)}` })] }), _jsxs("div", { class: "kl-unten", "aria-hidden": "true", children: [_jsxs("span", { children: ["Stopp ", _jsx("b", { children: kurs(l.stopp) }), offen && !klein && _jsx(_Fragment, { children: pct(zumStopp) })] }), _jsxs("span", { children: [l.einName, " ", _jsx("b", { children: kurs(l.ein) }), !klein && _jsx(_Fragment, { children: l.jetztName })] }), _jsxs("span", { children: ["Ziel ", _jsx("b", { children: kurs(l.ziel) }), offen && !klein && _jsx(_Fragment, { children: pct(zumZiel) })] })] })] }));
+    const spur = (_jsxs("div", { class: "kl-spur", "aria-hidden": "true", children: [c.stand?.einstieg && _jsx("span", { class: `kl-strecke ${l.plus ? "plus" : "minus"}`, style: `left:${a.toFixed(2)}%;width:${(b - a).toFixed(2)}%` }), _jsx("span", { class: "kl-strich stopp", style: `left:${p(l.stopp)}` }), _jsx("span", { class: "kl-strich einstieg", style: `left:${p(l.ein)}` }), _jsx("span", { class: "kl-strich ziel", style: `left:${p(l.ziel)}` }), _jsx("span", { class: "kl-punkt", style: `left:${p(l.jetzt)}` })] }));
+    if (klein)
+        return _jsx("div", { class: "kursleiter klein", role: "img", "aria-label": text, children: spur });
+    return (_jsxs("div", { class: "kursleiter", role: "img", "aria-label": text, children: [_jsx("div", { class: "kl-oben", "aria-hidden": "true", children: _jsx("span", { class: "kl-jetzt", style: `left:${Math.min(88, Math.max(12, x(l.jetzt))).toFixed(2)}%`, children: kurs(l.jetzt, l.w) }) }), spur, _jsxs("div", { class: "kl-unten", "aria-hidden": "true", children: [_jsxs("span", { children: ["Stopp ", _jsx("b", { children: kurs(l.stopp) }), offen && _jsx(_Fragment, { children: pct(zumStopp) })] }), _jsxs("span", { children: [l.einName, " ", _jsx("b", { children: kurs(l.ein) }), l.jetztName] }), _jsxs("span", { children: ["Ziel ", _jsx("b", { children: kurs(l.ziel) }), offen && _jsx(_Fragment, { children: pct(zumZiel) })] })] })] }));
+}
+export function CallZeile({ c, neu, ohneLeiter }) {
+    const h = hauptzahl(c);
+    return (_jsxs("a", { class: "call-zeile", href: `#/call/${c.id}`, children: [_jsxs("div", { class: "call-kopf", children: [_jsxs("div", { class: "cz-links", children: [_jsxs("div", { class: "cz-name", children: [_jsx(Art, { art: c.art }), " ", _jsx("b", { class: laenge(c.name), title: c.name, children: c.name })] }), _jsxs("div", { class: "meta", children: [c.symbol, " \u00B7 ", c.stand ? ZUSTAND[c.stand.zustand] : "neu", " \u00B7 seit ", datum(c.veroeffentlicht_at, false), neu && _jsx("span", { class: "neu-text", children: " \u00B7 neue Antwort" })] })] }), _jsxs("div", { class: "cz-zahl", children: [h.text && _jsx("span", { class: `cz-wert${h.ton ? " zahl-" + h.ton : ""}`, children: h.text }), _jsx("span", { class: "meta", children: h.etikett }), h.urteil && _jsx("span", { class: `cz-urteil ${h.urteil}`, children: h.urteil === "richtig" ? "liegt richtig" : "liegt falsch" })] })] }), !ohneLeiter && _jsx(Kursleiter, { c: c, klein: true })] }));
 }
 const PUNKT = { eingetreten: "eingetreten", nicht_eingetreten: "verfehlt", teilweise: "teilweise", faellig: "faellig" };
 export function fahrplanStand(c) {

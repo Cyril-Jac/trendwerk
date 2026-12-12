@@ -9,8 +9,18 @@ export interface KandidatKurz { name: string; symbol?: string; urteil: "ja" | "n
 
 /** Sätze ohne Belegmarken. Trennt nur vor einem Grossbuchstaben, einer Ziffer oder einem Anführungszeichen,
  *  damit Dezimalzahlen (7'046.57) und Abkürzungen mitten im Satz nicht zerschnitten werden. */
+// Abkürzungen, nach denen kein Satz endet («11.4 Mrd. USD», «Nr. 4», «z. B. Nestlé»)
+const ABK = /(?:\b(?:Mrd|Mio|Tsd|Bio|Nr|bzw|ca|vgl|inkl|exkl|Dr|Prof|St|Abs|Art|Jan|Feb|Apr|Aug|Sept|Okt|Nov|Dez|resp|evtl|[zdu]|z\.\s?B|d\.\s?h|u\.\s?a)\.)$/;
 export function saetze(t: string): string[] {
-  return ohneMarken(t).replace(/([.!?])\s+(?=[A-ZÄÖÜ«"„0-9])/g, "$1\u0001").split("\u0001").map((s) => s.trim()).filter(Boolean);
+  const teile = ohneMarken(t).replace(/[ \t]{2,}/g, " ").replace(/([.!?])\s+(?=[A-ZÄÖÜ«"„0-9])/g, "$1\u0001").split("\u0001");
+  const aus: string[] = [];
+  for (const x of teile) {
+    const v = aus[aus.length - 1];
+    // nach Abkürzungen und Ordnungszahlen («7. Dez.», «die 3. Welle») geht derselbe Satz weiter
+    if (v && (ABK.test(v) || /(?:^|\s)\d{1,2}\.$/.test(v))) aus[aus.length - 1] += " " + x;
+    else aus.push(x);
+  }
+  return aus.map((s) => s.trim()).filter(Boolean);
 }
 export function kuerzen(s: string, max: number): string { return s.length > max ? s.slice(0, max - 1).trimEnd() + "…" : s; }
 export function vorschau(t: string, max = 150): string { return kuerzen(saetze(t)[0] || "", max); }

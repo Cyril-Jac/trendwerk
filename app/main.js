@@ -5,6 +5,7 @@ import { client, gespeichert, laden, TEST } from "./daten.js";
 import { AppKontext } from "./kontext.js";
 import { jetzt, setzeJetzt, wann } from "./format.js";
 import { Laden, Zeichen } from "./ui.js";
+import { neueAntworten, neueAusgabe, neueCalls } from "./lage.js";
 import { AusgabeSeite, KapitelSeite, Zeitung } from "./seiten/zeitung.js";
 import { CallSeite, Calls } from "./seiten/calls.js";
 import { Depot, OrderBlatt } from "./seiten/depot.js";
@@ -98,19 +99,30 @@ function Huelle() {
         return () => { removeEventListener("hashchange", h); document.removeEventListener("visibilitychange", sichtbar); removeEventListener("online", on); removeEventListener("offline", off); };
     }, []);
     useEffect(() => { document.title = `${TITEL[w.seite]} – Trendwerk`; }, [w.seite]);
+    useEffect(() => {
+        const s = () => document.body.classList.toggle("gescrollt", scrollY > 24);
+        addEventListener("scroll", s, { passive: true });
+        s();
+        return () => removeEventListener("scroll", s);
+    }, []);
     if (!daten) {
-        return _jsxs(_Fragment, { children: [_jsx(Kopf, { laedt: laedt, offline: offline, geladen: null }), _jsx("main", { id: "inhalt", children: fehler ? _jsxs("div", { class: "fehlerband", role: "alert", children: [fehler, _jsx("button", { class: "knopf leise", onClick: neuLaden, children: "Nochmals" })] }) : _jsx(Laden, {}) }), _jsx(Navigation, { seite: w.seite })] });
+        return _jsxs(_Fragment, { children: [_jsx(Kopf, { laedt: laedt, offline: offline, geladen: null, probe: false }), _jsx("main", { id: "inhalt", children: fehler ? _jsxs("div", { class: "fehlerband", role: "alert", children: [fehler, _jsx("button", { class: "knopf leise", onClick: neuLaden, children: "Nochmals" })] }) : _jsx(Laden, {}) }), _jsx(Navigation, { seite: w.seite })] });
     }
     const app = { daten, offline, fehler, laedt, neuLaden, setzeDaten: (f) => setDaten((d) => (d ? f(d) : d)), chat: setChat, order: setOrder };
-    return (_jsxs(AppKontext.Provider, { value: app, children: [_jsx("a", { class: "sprung", href: "#inhalt", children: "Zum Inhalt" }), _jsx(Kopf, { laedt: laedt, offline: offline, geladen: daten.geladen }), _jsx(Navigation, { seite: w.seite }), _jsxs("main", { id: "inhalt", tabIndex: -1, children: [fehler && _jsxs("div", { class: "fehlerband", role: "alert", children: [_jsx("span", { children: fehler }), _jsx("button", { class: "knopf leise klein", onClick: neuLaden, children: "Nochmals" })] }), probe(daten) && _jsx("p", { class: "probeband", children: "Probebetrieb \u00B7 Calls z\u00E4hlen im Duell getrennt" }), w.seite === "zeitung" && _jsx(Zeitung, {}), w.seite === "ausgabe" && _jsx(AusgabeSeite, { id: w.id, ganz: w.ganz }, `${w.id}${w.ganz}`), w.seite === "kapitel" && _jsx(KapitelSeite, { id: w.id, n: w.n }, w.id), w.seite === "calls" && _jsx(Calls, {}), w.seite === "call" && _jsx(CallSeite, { id: w.id }, w.id), w.seite === "depot" && _jsx(Depot, {}), w.seite === "duell" && _jsx(Duell, {}), w.seite === "betrieb" && _jsx(Betrieb, {})] }), chat && _jsx(Chat, { b: chat, zu: () => setChat(null) }), order && _jsx(OrderBlatt, { v: order, zu: () => setOrder(null) })] }));
+    return (_jsxs(AppKontext.Provider, { value: app, children: [_jsx("a", { class: "sprung", href: "#inhalt", children: "Zum Inhalt" }), _jsx(Kopf, { laedt: laedt, offline: offline, geladen: daten.geladen, probe: probe(daten) }), _jsx(Navigation, { seite: w.seite, daten: daten }), _jsxs("main", { id: "inhalt", tabIndex: -1, children: [fehler && _jsxs("div", { class: "fehlerband", role: "alert", children: [_jsx("span", { children: fehler }), _jsx("button", { class: "knopf leise klein", onClick: neuLaden, children: "Nochmals" })] }), w.seite === "zeitung" && _jsx(Zeitung, {}), w.seite === "ausgabe" && _jsx(AusgabeSeite, { id: w.id, ganz: w.ganz }, `${w.id}${w.ganz}`), w.seite === "kapitel" && _jsx(KapitelSeite, { id: w.id, n: w.n }, w.id), w.seite === "calls" && _jsx(Calls, {}), w.seite === "call" && _jsx(CallSeite, { id: w.id }, w.id), w.seite === "depot" && _jsx(Depot, {}), w.seite === "duell" && _jsx(Duell, {}), w.seite === "betrieb" && _jsx(Betrieb, {})] }), chat && _jsx(Chat, { b: chat, zu: () => setChat(null) }), order && _jsx(OrderBlatt, { v: order, zu: () => setOrder(null) })] }));
 }
-function Kopf({ laedt, offline, geladen }) {
+function Kopf({ laedt, offline, geladen, probe }) {
     const alt = geladen ? jetzt().getTime() - Date.parse(geladen) > 6 * 3600000 : false;
-    return (_jsxs("header", { class: "kopfleiste", children: [_jsx("a", { class: "wortmarke", href: "#/", children: "Trendwerk" }), _jsxs("span", { class: "stand", role: "status", children: [_jsx("span", { class: `stand-punkt${offline ? " aus" : alt ? " alt" : ""}`, "aria-hidden": "true" }), offline ? `offline, Stand ${wann(geladen)}` : laedt ? "lädt" : geladen ? `aktualisiert ${wann(geladen)}` : ""] }), _jsx("a", { class: "knopf-symbol", href: "#/betrieb", "aria-label": "Betrieb und Einstellungen", children: _jsx(Zeichen, { n: "zahnrad" }) })] }));
+    return (_jsxs("header", { class: "kopfleiste", children: [_jsx("a", { class: "wortmarke", href: "#/", children: "Trendwerk" }), probe && _jsxs("a", { class: "probe-marke", href: "#/duell", title: "Probebetrieb: Calls z\u00E4hlen im Duell getrennt", children: ["Probe", _jsx("span", { class: "unsichtbar", children: "betrieb: Calls z\u00E4hlen im Duell getrennt" })] }), _jsxs("span", { class: "stand", role: "status", children: [_jsx("span", { class: `stand-punkt${offline ? " aus" : alt ? " alt" : ""}`, "aria-hidden": "true" }), offline ? `offline, Stand ${wann(geladen)}` : laedt ? "lädt" : geladen ? _jsxs(_Fragment, { children: [_jsx("span", { class: "nur-breit", children: "aktualisiert " }), wann(geladen)] }) : ""] }), _jsx("a", { class: "knopf-symbol", href: "#/betrieb", "aria-label": "Betrieb und Einstellungen", children: _jsx(Zeichen, { n: "zahnrad" }) })] }));
 }
-function Navigation({ seite }) {
+function Navigation({ seite, daten }) {
     const p = (s) => (s.includes(seite) ? "page" : undefined);
-    return (_jsxs("nav", { class: "leiste", "aria-label": "Hauptnavigation", children: [_jsxs("a", { href: "#/", "aria-current": p(["zeitung", "ausgabe", "kapitel"]), children: [_jsx(Zeichen, { n: "zeitung" }), "Heute"] }), _jsxs("a", { href: "#/calls", "aria-current": p(["calls", "call"]), children: [_jsx(Zeichen, { n: "calls" }), "Calls"] }), _jsxs("a", { href: "#/depot", "aria-current": p(["depot"]), children: [_jsx(Zeichen, { n: "depot" }), "Depot"] }), _jsxs("a", { href: "#/duell", "aria-current": p(["duell"]), children: [_jsx(Zeichen, { n: "duell" }), "Duell"] })] }));
+    const antworten = daten ? neueAntworten(daten.fragen) : new Set();
+    const neuHeute = !!daten && ((neueAusgabe(daten.ausgaben[0]?.id) && !p(["zeitung", "ausgabe", "kapitel"]))
+        || [...antworten].some((k) => k.startsWith("ausgabe:")));
+    const neuCalls = !!daten && ([...antworten].some((k) => k.startsWith("call:")) || (neueCalls(daten.calls) > 0 && seite !== "calls"));
+    const punkt = (n) => n ? _jsxs(_Fragment, { children: [_jsx("span", { class: "neu-punkt", "aria-hidden": "true" }), _jsx("span", { class: "unsichtbar", children: ", neu" })] }) : null;
+    return (_jsxs("nav", { class: "leiste", "aria-label": "Hauptnavigation", children: [_jsxs("a", { href: "#/", "aria-current": p(["zeitung", "ausgabe", "kapitel"]), children: [_jsx(Zeichen, { n: "zeitung" }), "Heute", punkt(neuHeute)] }), _jsxs("a", { href: "#/calls", "aria-current": p(["calls", "call"]), children: [_jsx(Zeichen, { n: "calls" }), "Calls", punkt(neuCalls)] }), _jsxs("a", { href: "#/depot", "aria-current": p(["depot"]), children: [_jsx(Zeichen, { n: "depot" }), "Depot"] }), _jsxs("a", { href: "#/duell", "aria-current": p(["duell"]), children: [_jsx(Zeichen, { n: "duell" }), "Duell"] })] }));
 }
 function probe(d) {
     const s = d.statut.find((x) => x.status === "in_kraft");

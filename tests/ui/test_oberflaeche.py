@@ -109,7 +109,7 @@ def test_blaetter_und_tastatur(adresse, browser):
     assert pg.evaluate("document.querySelector('.blatt').scrollWidth <= document.querySelector('.blatt').clientWidth + 1")
     pg.keyboard.press("Escape")
     assert pg.get_by_role("dialog").count() == 0
-    pg.get_by_role("button", name="Frage zu diesem Call").click()
+    pg.get_by_role("button", name="Frage stellen").click()
     pg.get_by_role("textbox").fill("Was würde die These brechen?")
     pg.get_by_role("button", name="Senden").click()
     pg.wait_for_selector("text=Was würde die These brechen?")
@@ -152,7 +152,7 @@ def test_lange_namen(adresse, browser, breite):
                 f"/{s}: Namen nicht ersetzt"
         breit = pg.evaluate("document.documentElement.scrollWidth - window.innerWidth")
         assert breit <= 1, f"/{s} läuft mit langen Namen seitlich über ({breit}px bei {breite}px)"
-        raus = pg.evaluate("""() => [...document.querySelectorAll('main .maerkte li, main .call-kopf, main header.abschnitt h1')]
+        raus = pg.evaluate("""() => [...document.querySelectorAll('main .maerkte li, main .call-kopf, main header.abschnitt h1, main .lage-zelle, main .pos-zeile, main .zahlen-zeile')]
             .filter(e => e.getBoundingClientRect().right > innerWidth + 1).map(e => e.textContent.trim().slice(0, 40))""")
         assert not raus, f"/{s}: ragt heraus {raus}"
     ctx.close()
@@ -201,3 +201,53 @@ def test_startseite_kurz_und_kapitel(adresse, browser):
     pg.wait_for_selector(".kapitel-liste")
     assert pg.locator(".kapitel-liste a.gelesen").count() == 2
     ctx.close()
+
+
+def test_antwort_zuerst(adresse, browser):
+    """3.3 «Antwort zuerst»: jede Seite beantwortet ihre Hauptfrage auf dem ersten Handybildschirm (390 × 844, ohne die
+    Leiste unten), Details klappen auf. Entgangenes ist nie grün, der Probebetrieb steht klein im Kopf."""
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, locale="de-CH", timezone_id="Europe/Zurich", has_touch=True)
+    pg = ctx.new_page()
+    sichtbar = 844 - 62
+
+    def unten(sel):
+        return pg.evaluate("(s) => document.querySelector(s).getBoundingClientRect().bottom", sel)
+
+    def oeffnen(s, sel):
+        pg.goto(f"{adresse}/index.html?test#/{s}")
+        pg.wait_for_selector(sel)
+        pg.wait_for_timeout(200)
+
+    oeffnen("", ".heute-entscheid")
+    assert pg.locator(".probeband").count() == 0 and pg.locator(".kopfleiste .probe-marke").count() == 1
+    assert unten(".heute-entscheid") < 300, "Der Entscheid steht nicht zuoberst"
+    assert unten(".lage") <= sichtbar, "Depot, Duell und Welt nicht auf dem ersten Bildschirm"
+    assert "1 Min." not in pg.inner_text(".kapitel-liste")
+
+    oeffnen("calls", ".call-zeile")
+    assert pg.locator(".call-liste li").count() == 3
+    assert pg.evaluate("() => Math.max(...[...document.querySelectorAll('.call-liste li')].map((e) => e.getBoundingClientRect().bottom))") <= sichtbar
+    # offene Limit-Order: Abstand zum Limit, neutral (nie grün oder rot)
+    nl = pg.locator(".call-zeile", has_text="Nordlicht Halbleiter")
+    assert "bis zum Limit" in nl.inner_text()
+    assert nl.locator(".zahl-plus, .zahl-minus").count() == 0
+
+    oeffnen("call/C-0001", ".urteil-satz")
+    for sel in (".urteil-satz", ".zahlen-zeile", ".kursleiter", ".these-kurz .lese"):
+        assert pg.evaluate("(s) => document.querySelector(s).getBoundingClientRect().top", sel) < sichtbar, f"{sel} nicht auf dem ersten Bildschirm"
+    assert pg.locator("details.klapp").count() >= 5 and pg.locator("details.klapp[open]").count() == 0
+    pg.locator("details.klapp summary", has_text="Kursverlauf").click()
+    pg.wait_for_selector("details.klapp[open] svg")
+    pg.evaluate("window.scrollTo(0, document.body.scrollHeight / 2)")
+    pg.wait_for_timeout(150)
+    knopf = pg.get_by_role("button", name="Frage stellen").bounding_box()
+    assert knopf and knopf["y"] + knopf["height"] <= sichtbar, "Aktionsleiste nicht erreichbar"
+
+    oeffnen("depot", ".depot-wert")
+    assert unten(".depot-wert") < sichtbar and pg.locator(".pos-zeile").count() == 5
+
+    oeffnen("duell", ".duell-tafel")
+    assert unten(".duell-tafel") < sichtbar
+    assert pg.locator("details.vorlaeufig").count() == 1 and pg.locator("details.vorlaeufig[open]").count() == 0
+    ctx.close()
+

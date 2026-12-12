@@ -1,10 +1,11 @@
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "preact/jsx-runtime";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { call as callVon, duell, offen, useApp } from "../kontext.js";
-import { datum, datumLang, HALTUNG, heuteIso, kurs, laenge, marktName, pct, quellen, zeit } from "../format.js";
+import { call as callVon, depot as depotVon, duell, offen, useApp } from "../kontext.js";
+import { anteil, chf, chfDiff, datum, datumLang, HALTUNG, heuteIso, kurs, laenge, marktName, quellen, zeit } from "../format.js";
 import { fakten as faktenLaden } from "../daten.js";
 import { belegliste, Text } from "../text.js";
-import { Art, Blatt, fahrplanStand, Haltungsmarke, Kursleiter, Leer, Merkmale, NaechsterPunkt, Veraenderung, Zeichen } from "../ui.js";
+import { Blatt, CallZeile, fahrplanStand, Haltungsmarke, Leer, Veraenderung, Zeichen } from "../ui.js";
+import { abstandZumLimit, ausgabeGesehen, duellStand, duellWorte, neueAntworten, prozentpunkte } from "../lage.js";
 import { Boersenuhr } from "../boersenuhr.js";
 import { alsGelesen, entscheidTexte, gelesen, kandidatenKapitel, kandidatenVon, kapitelVon, kernsaetze, lesezeit, vorschau } from "../kapitel.js";
 const ART = { ausgabe: "Ausgabe", eilmeldung: "Eilmeldung", these: "These", quartal: "Quartalsrückblick" };
@@ -13,10 +14,12 @@ const uebersicht = (d, a) => d.ausgaben[0]?.id === a.id ? "#/" : `#/ausgabe/${a.
 export function Zeitung() {
     const { daten } = useApp();
     const [erste, ...rest] = daten.ausgaben;
+    useEffect(() => { if (erste)
+        ausgabeGesehen(erste.id); }, [erste?.id]);
     if (!erste) {
         return _jsx(Leer, { titel: "Die erste Ausgabe erscheint am n\u00E4chsten Montag, Mittwoch oder Freitag um 7 Uhr.", children: "Die Redaktion arbeitet ab 4:47 Uhr. Sobald sie ver\u00F6ffentlicht hat, steht die Ausgabe hier." });
     }
-    return (_jsxs("div", { class: "briefing", children: [_jsx(AusgabeKopf, { a: erste }), _jsxs("div", { class: "b-rechts", children: [_jsx(Heute, {}), _jsx(Nebenbei, {})] }), _jsx(Inhalt, { a: erste }), rest.length > 0 && (_jsxs("section", { class: "archiv", "aria-labelledby": "archiv-titel", children: [_jsx("h2", { id: "archiv-titel", class: "abschnitt-titel", children: "Fr\u00FChere Ausgaben" }), _jsx("ul", { class: "liste-schlicht", children: rest.slice(0, 6).map((a) => (_jsx("li", { children: _jsxs("a", { class: "block", href: `#/ausgabe/${a.id}`, children: [_jsx("div", { class: "meta", children: titelzeile(a) }), _jsx("h3", { children: a.titel })] }) }, a.id))) })] }))] }));
+    return (_jsxs("div", { class: "briefing", children: [_jsxs("div", { class: "b-rechts", children: [_jsx(Heute, {}), _jsx(Lage, {}), _jsx(OffeneCalls, {}), _jsx(Nebenbei, {})] }), _jsx(AusgabeKopf, { a: erste }), _jsx(Inhalt, { a: erste }), rest.length > 0 && (_jsxs("section", { class: "archiv", "aria-labelledby": "archiv-titel", children: [_jsx("h2", { id: "archiv-titel", class: "abschnitt-titel", children: "Fr\u00FChere Ausgaben" }), _jsx("ul", { class: "liste-schlicht", children: rest.slice(0, 6).map((a) => (_jsx("li", { children: _jsxs("a", { class: "block", href: `#/ausgabe/${a.id}`, children: [_jsx("div", { class: "meta", children: titelzeile(a) }), _jsx("h3", { children: a.titel })] }) }, a.id))) })] }))] }));
 }
 function AusgabeKopf({ a }) {
     const { daten } = useApp();
@@ -28,7 +31,8 @@ function Inhalt({ a }) {
     const { daten } = useApp();
     const k = kapitelVon(a, daten.calls.filter((c) => c.ausgabe_id === a.id).length);
     const g = gelesen(a.id);
-    return (_jsxs("section", { class: "inhalt", "aria-labelledby": `i-${a.id}`, children: [_jsxs("h2", { id: `i-${a.id}`, class: "abschnitt-titel", children: ["Die Ausgabe in ", k.length, " Kapiteln"] }), _jsx("ol", { class: "kapitel-liste", children: k.map((x, i) => (_jsx("li", { children: _jsxs("a", { href: `#/ausgabe/${a.id}/${i + 1}`, class: g.has(i + 1) ? "gelesen" : "", children: [_jsx("span", { class: "kap-nr", "aria-label": g.has(i + 1) ? "gelesen" : undefined, children: g.has(i + 1) ? _jsx(Zeichen, { n: "haken" }) : i + 1 }), _jsxs("span", { class: "kap-text", children: [_jsx("b", { children: x.titel }), _jsx("span", { class: "meta", children: x.art === "entscheide" ? entscheidVorschau(a) : vorschau(x.text) })] }), _jsxs("span", { class: "meta kap-zeit", children: [lesezeit(x.text), " Min."] })] }) }, i))) }), _jsx("p", { class: "meta abstand-o", children: _jsx("a", { href: `#/ausgabe/${a.id}/ganz`, children: "Ganze Ausgabe am St\u00FCck lesen" }) })] }));
+    const min = k.reduce((s, x) => s + lesezeit(x.text), 0);
+    return (_jsxs("section", { class: "inhalt", "aria-labelledby": `i-${a.id}`, children: [_jsxs("div", { class: "zeile", children: [_jsxs("h2", { id: `i-${a.id}`, class: "abschnitt-titel", children: ["Die Ausgabe in ", k.length, " Kapiteln"] }), _jsx("span", { class: "meta", children: g.size ? `${g.size} von ${k.length} gelesen` : `${min} Min.` })] }), _jsx("ol", { class: "kapitel-liste", children: k.map((x, i) => (_jsx("li", { children: _jsxs("a", { href: `#/ausgabe/${a.id}/${i + 1}`, class: g.has(i + 1) ? "gelesen" : "", children: [_jsx("span", { class: "kap-nr", "aria-label": g.has(i + 1) ? "gelesen" : undefined, children: g.has(i + 1) ? _jsx(Zeichen, { n: "haken" }) : i + 1 }), _jsxs("span", { class: "kap-text", children: [_jsx("b", { children: x.titel }), _jsx("span", { class: "meta", children: x.art === "entscheide" ? entscheidVorschau(a) : vorschau(x.text) })] }), lesezeit(x.text) > 1 && _jsxs("span", { class: "meta kap-zeit", children: [lesezeit(x.text), " Min."] })] }) }, i))) }), _jsx("p", { class: "meta abstand-o", children: _jsx("a", { href: `#/ausgabe/${a.id}/ganz`, children: "Ganze Ausgabe am St\u00FCck lesen" }) })] }));
 }
 function entscheidVorschau(a) {
     const t = [];
@@ -70,7 +74,8 @@ function entscheid(d) {
         punkte.push(`Bester Kandidat ${k.name}: nicht jetzt`);
     if (haupt?.diesmal_nichts)
         punkte.push("Die Redaktion kauft diesmal nichts Neues");
-    return { satz, punkte };
+    const rausCalls = haltungen.filter((h) => h.haltung === "raus" && istKauf(h.call)).map((h) => callVon(d, h.call)).filter((c) => !!c);
+    return { satz, punkte, kaeufe, rausCalls };
 }
 function termine(d) {
     const heute = heuteIso();
@@ -86,21 +91,36 @@ function termine(d) {
     return t.filter((x) => x.d >= heute).sort((a, b) => a.d.localeCompare(b.d)).slice(0, 3);
 }
 function Heute() {
-    const { daten } = useApp();
+    const { daten, order } = useApp();
     const e = entscheid(daten);
+    const orders = daten.calls.filter((c) => offen(c) && c.stand?.zustand === "order_offen");
+    return (_jsxs("section", { class: "heute", "aria-labelledby": "heute-titel", children: [_jsxs("div", { class: "heute-kopf", children: [_jsx("h2", { id: "heute-titel", children: "Zu tun" }), _jsx("span", { class: "meta", children: datumLang(heuteIso()) })] }), _jsx("p", { class: "heute-entscheid", children: e.satz }), e.punkte.length > 0 && _jsx("p", { class: "heute-punkte", children: e.punkte.join(" · ") }), (e.kaeufe.length > 0 || e.rausCalls.length > 0 || orders.length > 0) && (_jsxs("ul", { class: "heute-schritte", children: [e.kaeufe.map((c) => (_jsxs("li", { children: [_jsxs("a", { href: `#/call/${c.id}`, children: ["Kauf ", _jsx("b", { children: c.name })] }), _jsxs("button", { class: "knopf klein", onClick: () => order({ symbol: c.symbol, name: c.name, waehrung: c.waehrung, einsatz: c.einsatz, limit: c.ausfuehrung.typ === "limit" ? c.ausfuehrung.limit : null }), children: [_jsx(Zeichen, { n: "order" }), "Order"] })] }, c.id))), e.rausCalls.map((c) => _jsx("li", { children: _jsxs("a", { href: `#/call/${c.id}`, children: ["Verkaufen ", _jsx("b", { children: c.name })] }) }, c.id)), orders.filter((c) => !e.kaeufe.includes(c)).map((c) => {
+                        const a = abstandZumLimit(c);
+                        return (_jsx("li", { children: _jsxs("a", { href: `#/call/${c.id}`, children: ["Order offen ", _jsx("b", { children: c.name }), _jsxs("span", { class: "meta", children: [c.ausfuehrung.typ === "limit" ? `Limit ${kurs(c.ausfuehrung.limit, c.waehrung)}` : "", a != null && a > 0 ? `, Kurs noch ${anteil(a)} darüber` : "", c.ausfuehrung.gueltig_bis ? `, bis ${datum(c.ausfuehrung.gueltig_bis, false)}` : ""] })] }) }, c.id));
+                    })] }))] }));
+}
+function Lage() {
+    const { daten } = useApp();
+    const d = depotVon(daten), du = duell(daten), markt = daten.stand.markt;
+    const welt = markt?.werte.find((m) => m.symbol === "IUSQ.DE") || markt?.werte[0];
+    const st = du ? duellStand(du.autor.mittel_relativ_welt, du.du.mittel_relativ_welt) : null;
+    if (!d && !du && !welt)
+        return null;
+    return (_jsxs("section", { class: "lage", "aria-label": "Lage in drei Zahlen", children: [d && _jsxs("a", { class: "lage-zelle", href: "#/depot", children: [_jsx("span", { class: "kapital", children: "Depot" }), _jsx("span", { class: "lage-wert", children: chf(d.depotwert_chf) }), _jsxs("span", { class: "meta", children: [chfDiff(d.verlauf.differenz_chf.welt), " gegen Welt"] })] }), du && st && du.autor.n + du.du.n > 0 && _jsxs("a", { class: "lage-zelle", href: "#/duell", children: [_jsx("span", { class: "kapital", children: "Duell" }), _jsx("span", { class: "lage-wert", children: duellWorte(st) }), _jsx("span", { class: "meta", children: st.abstand ? `um ${prozentpunkte(st.abstand)}` : "je Idee gegen die Welt" })] }), welt && _jsxs("div", { class: "lage-zelle", children: [_jsx("span", { class: "kapital", children: marktName(welt.symbol, welt.name).replace(/\s*\(.*\)/, "") }), _jsx("span", { class: "lage-wert", children: _jsx(Veraenderung, { x: welt.d1 }) }), _jsxs("span", { class: "meta", children: ["Schluss ", datum(markt.stand, false)] })] })] }));
+}
+function OffeneCalls() {
+    const { daten } = useApp();
     const offene = daten.calls.filter(offen).slice().reverse();
-    const orders = offene.filter((c) => c.stand?.zustand === "order_offen");
-    const markt = daten.stand.markt;
-    return (_jsxs("section", { class: "heute", "aria-labelledby": "heute-titel", children: [_jsxs("div", { class: "heute-kopf", children: [_jsx("h2", { id: "heute-titel", children: "Zu tun" }), _jsx("span", { class: "meta", children: datumLang(heuteIso()) })] }), _jsx("p", { class: "heute-entscheid", children: e.satz }), _jsxs("ul", { class: "heute-punkte", children: [e.punkte.map((p) => _jsx("li", { children: p }, p)), orders.map((c) => _jsxs("li", { children: ["Order offen: ", c.name, c.ausfuehrung.typ === "limit" ? `, Limit ${kurs(c.ausfuehrung.limit, c.waehrung)}` : ""] }, c.id))] }), offene.length > 0 && _jsx("ul", { class: "zeilen heute-calls", children: offene.map((c) => {
-                    const r = ergebnisAnzeige(c);
-                    return (_jsx("li", { children: _jsxs("a", { href: `#/call/${c.id}`, children: [_jsxs("span", { class: "hc-name", children: [_jsx(Art, { art: c.art }), " ", _jsx("b", { title: c.name, children: c.name })] }), _jsx("span", { children: r.wert != null ? _jsx(Veraenderung, { x: r.wert, neutral: r.neutral }) : _jsx("span", { class: "meta", children: r.etikett }) })] }) }, c.id));
-                }) }), markt && markt.werte.length > 0 && (_jsx("ul", { class: "maerkte-leiste", tabIndex: 0, "aria-label": `Märkte, Schluss ${datum(markt.stand, false)}, seitlich verschiebbar`, children: markt.werte.slice(0, 8).map((m) => _jsxs("li", { children: [_jsx("span", { title: m.name, children: marktName(m.symbol, m.name) }), " ", _jsx(Veraenderung, { x: m.d1 })] }, m.symbol)) }))] }));
+    const neu = neueAntworten(daten.fragen);
+    if (!offene.length)
+        return null;
+    return (_jsxs("section", { class: "heute-calls", "aria-labelledby": "oc-titel", children: [_jsxs("div", { class: "zeile", children: [_jsx("h3", { id: "oc-titel", children: "Offene Calls" }), _jsx("a", { class: "meta", href: "#/calls", children: "Alle Calls" })] }), _jsx("ul", { class: "call-liste", children: offene.map((c) => _jsx("li", { children: _jsx(CallZeile, { c: c, neu: neu.has(`call:${c.id}`), ohneLeiter: true }) }, c.id)) })] }));
 }
 function Nebenbei() {
     const { daten } = useApp();
-    const du = duell(daten);
     const tl = termine(daten);
-    return (_jsxs("section", { class: "nebenbei", "aria-label": "Duell, Termine und B\u00F6rsen", children: [du && du.autor.n + du.du.n > 0 && (_jsxs("a", { class: "duell-streifen", href: "#/duell", "aria-label": `Duell: Autor ${pct(du.autor.mittel_relativ_welt)}, du ${pct(du.du.mittel_relativ_welt)}, je Idee gegen die Welt`, children: [_jsxs("span", { children: [_jsx("span", { class: "kapital", children: "Autor" }), _jsx("span", { class: "zahl", children: _jsx(Veraenderung, { x: du.autor.mittel_relativ_welt }) })] }), _jsxs("span", { children: [_jsx("span", { class: "kapital", children: "Du" }), _jsx("span", { class: "zahl", children: _jsx(Veraenderung, { x: du.du.mittel_relativ_welt }) })] })] })), tl.length > 0 && _jsxs(_Fragment, { children: [_jsx("h3", { class: "abstand-o", children: "N\u00E4chste Termine" }), _jsx("ul", { class: "zeilen termine", children: tl.map((x, i) => _jsxs("li", { children: [_jsx("span", { children: datum(x.d) }), _jsx("span", { children: x.was })] }, i)) })] }), _jsx(Boersenuhr, {})] }));
+    const markt = daten.stand.markt;
+    return (_jsxs("section", { class: "nebenbei", "aria-label": "Termine, M\u00E4rkte und B\u00F6rsen", children: [tl.length > 0 && _jsxs(_Fragment, { children: [_jsx("h3", { children: "N\u00E4chste Termine" }), _jsx("ul", { class: "zeilen termine", children: tl.map((x, i) => _jsxs("li", { children: [_jsx("span", { children: datum(x.d) }), _jsx("span", { children: x.was })] }, i)) })] }), markt && markt.werte.length > 0 && _jsxs(_Fragment, { children: [_jsxs("h3", { children: ["M\u00E4rkte, Schluss ", datum(markt.stand, false)] }), _jsx("ul", { class: "zeilen maerkte", children: markt.werte.slice(0, 8).map((m) => _jsxs("li", { children: [_jsx("span", { title: m.name, children: marktName(m.symbol, m.name) }), _jsx(Veraenderung, { x: m.d1 })] }, m.symbol)) })] }), _jsx(Boersenuhr, {})] }));
 }
 export function AusgabeSeite({ id, ganz }) {
     const { daten } = useApp();
@@ -158,7 +178,7 @@ export function KapitelSeite({ id, n }) {
         else if (t.clientX - s.x > 80 && i > 0)
             location.hash = hin(i - 1);
     };
-    return (_jsxs("div", { class: "spalte kapitel-seite", onTouchStart: (e) => { const t = e.touches[0]; start.current = t ? { x: t.clientX, y: t.clientY } : null; }, onTouchEnd: wischen, children: [_jsx("p", { children: _jsxs("a", { href: uebersicht(daten, a), class: "meta", children: ["\u2190 ", a.titel] }) }), _jsx("nav", { class: "fortschritt", "aria-label": "Kapitel dieser Ausgabe", children: k.map((y, j) => _jsx("a", { href: hin(j), class: j <= i ? "da" : "", "aria-current": j === i ? "page" : undefined, "aria-label": `Kapitel ${j + 1}: ${y.titel}` }, j)) }), _jsxs("p", { class: "meta", children: ["Kapitel ", i + 1, " von ", k.length, " \u00B7 ", lesezeit(x.text), " Min."] }), _jsx("h1", { class: `kapitel-titel ${laenge(x.titel)}`, children: x.titel }), mitListe && _jsx(Kandidatenliste, { k: kand }), x.art === "text" && (mitListe
+    return (_jsxs("div", { class: "spalte kapitel-seite", onTouchStart: (e) => { const t = e.touches[0]; start.current = t ? { x: t.clientX, y: t.clientY } : null; }, onTouchEnd: wischen, children: [_jsx("p", { children: _jsxs("a", { href: uebersicht(daten, a), class: "meta", children: ["\u2190 ", a.titel] }) }), _jsx("nav", { class: "fortschritt", "aria-label": "Kapitel dieser Ausgabe", children: k.map((y, j) => _jsx("a", { href: hin(j), class: j <= i ? "da" : "", "aria-current": j === i ? "page" : undefined, "aria-label": `Kapitel ${j + 1}: ${y.titel}` }, j)) }), _jsxs("p", { class: "meta", children: ["Kapitel ", i + 1, " von ", k.length, lesezeit(x.text) > 1 ? ` · ${lesezeit(x.text)} Min.` : ""] }), _jsx("h1", { class: `kapitel-titel ${laenge(x.titel)}`, children: x.titel }), mitListe && _jsx(Kandidatenliste, { k: kand }), x.art === "text" && (mitListe
                 ? _jsxs("details", { class: "mehr", children: [_jsx("summary", { children: "Ganze Pr\u00FCfung lesen" }), _jsx(Text, { text: x.text, belege: belege, oeffnen: setQuelle })] })
                 : _jsx(Text, { text: x.text, belege: belege, oeffnen: setQuelle })), x.art === "entscheide" && _jsxs(_Fragment, { children: [_jsx(Entscheide, { a: a, belege: belege, oeffnen: setQuelle }), _jsx(Entstehung, { a: a })] }), _jsxs("div", { class: "knopfreihe", children: [_jsxs("button", { class: "knopf leise", onClick: () => chat({ art: "ausgabe", id: a.id, titel: a.titel }), children: [_jsx(Zeichen, { n: "frage" }), "Frage zu dieser Ausgabe"] }), belege.reihenfolge.length > 0 && _jsx("button", { class: "knopf leise", onClick: () => setQuelle(belege.reihenfolge[0]), children: quellen(belege.reihenfolge.length) })] }), _jsxs("nav", { class: "blaettern", "aria-label": "Weitere Kapitel", children: [i > 0 && _jsxs("a", { class: "neuer", href: hin(i - 1), children: [_jsx("span", { class: "kapital", children: "\u2190 Zur\u00FCck" }), _jsx("b", { children: k[i - 1].titel })] }), i + 1 < k.length ? _jsxs("a", { class: "frueher", href: hin(i + 1), children: [_jsx("span", { class: "kapital", children: "Weiter \u2192" }), _jsx("b", { children: k[i + 1].titel })] })
                         : _jsxs("a", { class: "frueher", href: uebersicht(daten, a), children: [_jsx("span", { class: "kapital", children: "Fertig" }), _jsx("b", { children: "Zur \u00DCbersicht" })] })] }), quelle && _jsx(Quellen, { belege: belege.reihenfolge, aktiv: quelle, fakten: faktKarte, zu: () => setQuelle(null) })] }));
@@ -173,7 +193,7 @@ function Entscheide({ a, belege, oeffnen }) {
     return _jsxs(_Fragment, { children: [a.bester_kandidat && (_jsxs("aside", { class: "kasten", "aria-label": "Bester Kandidat", children: [_jsx("h3", { children: "Bester gepr\u00FCfter Kandidat" }), _jsxs("div", { class: "entscheid", children: [_jsx("span", { class: `entscheid-wort ${a.bester_kandidat.kaufen ? "ja" : ""}`, children: a.bester_kandidat.kaufen ? "Ja, kaufen" : "Nein, nicht jetzt" }), _jsxs("span", { class: "meta", children: [a.bester_kandidat.name, " (", a.bester_kandidat.symbol, ")"] })] }), _jsx(Text, { text: a.bester_kandidat.begruendung, belege: belege, oeffnen: oeffnen })] })), a.diesmal_nichts && _jsxs("aside", { class: "kasten", "aria-label": "Diesmal nichts", children: [_jsx("h3", { children: "Diesmal nichts" }), _jsx("p", { class: "lese", children: "Die Redaktion kauft in dieser Ausgabe nichts Neues." })] }), (a.haltungen || []).length > 0 && (_jsxs("section", { class: "abschnitt", "aria-labelledby": `h-${a.id}`, children: [_jsx("h2", { id: `h-${a.id}`, children: "Haltung zu den offenen Calls" }), _jsx("ul", { class: "liste-schlicht", children: a.haltungen.map((h) => {
                             const c = callVon(daten, h.call);
                             return (_jsxs("li", { children: [_jsxs("div", { class: "zeile", children: [_jsx("a", { href: `#/call/${h.call}`, class: "call-link", children: c?.name || h.call }), _jsx(Haltungsmarke, { h: h.haltung, text: HALTUNG[h.haltung] || h.haltung })] }), _jsx(Text, { text: h.begruendung, belege: belege, oeffnen: oeffnen }), h.aenderung && Object.keys(h.aenderung).length > 0 && (_jsxs("p", { class: "meta", children: ["Neu: ", Object.entries(h.aenderung).map(([k2, v]) => `${k2 === "horizont_bis" ? "Horizont" : k2 === "kursziel" ? "Ziel" : k2 === "stopp" ? "Stopp" : "Plan"} ${typeof v === "number" ? kurs(v) : k2 === "horizont_bis" ? datum(String(v)) : String(v)}`).join(", ")] }))] }, h.call));
-                        }) })] })), neue.length > 0 && (_jsxs("section", { class: "abschnitt", "aria-labelledby": `n-${a.id}`, children: [_jsx("h2", { id: `n-${a.id}`, children: neue.length === 1 ? "Neuer Call" : "Neue Calls" }), _jsx("ul", { class: "call-liste", children: neue.map((c) => _jsx("li", { children: _jsx(CallEintrag, { c: c }) }, c.id)) })] }))] });
+                        }) })] })), neue.length > 0 && (_jsxs("section", { class: "abschnitt", "aria-labelledby": `n-${a.id}`, children: [_jsx("h2", { id: `n-${a.id}`, children: neue.length === 1 ? "Neuer Call" : "Neue Calls" }), _jsx("ul", { class: "call-liste", children: neue.map((c) => _jsx("li", { children: _jsx(CallZeile, { c: c }) }, c.id)) })] }))] });
 }
 function Entstehung({ a }) {
     const k = a.kennzahlen || {};
@@ -198,25 +218,4 @@ export function Quellen({ belege, aktiv, fakten, zu }) {
                 return (_jsxs("li", { id: `q-${id}`, class: id === aktiv ? "aktiv" : "", children: [_jsx("span", { class: "nr", children: i + 1 }), _jsx("div", { children: d ? _jsxs("div", { class: "aussage", children: [d[1] === "KURS" ? `Kurs von ${d[2]} am ${datum(d[3])}` : `Datenreihe ${d[2]} (${d[1]}) am ${datum(d[3])}`, ", aus dem Kursarchiv gerechnet."] })
                                 : f ? _jsxs(_Fragment, { children: [_jsx("div", { class: "aussage", children: f.aussage }), f.original && _jsxs("p", { class: "meta", children: ["Original: \u00AB", f.original, "\u00BB", f.uebersetzung ? ` – ${f.uebersetzung}` : ""] }), _jsxs("div", { class: "meta zeile", children: [_jsxs("span", { class: `stufe ${f.stufe}`, title: f.stufe === "A" ? "Primärquelle" : f.stufe === "B" ? "Etabliertes Medium oder Datenanbieter" : "Übrige Quelle", children: ["Stufe ", f.stufe] }), _jsx("a", { href: f.quelle_url, target: "_blank", rel: "noopener noreferrer", children: f.quelle_titel || new URL(f.quelle_url).hostname }), _jsx("span", { children: datum(f.quelle_datum) })] })] }) : _jsxs("div", { class: "meta", children: ["Beleg ", id, " wird geladen."] }) })] }, id));
             }) }) }));
-}
-export function ergebnisAnzeige(c) {
-    const s = c.stand, e = s?.ergebnis;
-    const fertig = e?.art === "realisiert";
-    if (e && c.art === "kauf")
-        return { wert: e.netto_chf ?? e.brutto_chf, etikett: fertig ? "Ergebnis nach Kosten" : "seit Einstieg, nach Kosten", zusatz: `gegen die Welt ${pct(e.relativ_welt)}` };
-    if (e) {
-        const recht = (e.relativ_welt ?? 0) >= 0;
-        return { wert: e.relativ_welt ?? null, etikett: `Warnung ${fertig ? "lag" : "liegt"} ${recht ? "richtig" : "falsch"}`, zusatz: `Titel in CHF ${pct(e.brutto_chf)}` };
-    }
-    if (s?.verpasst)
-        return { wert: s.verpasst.instrument, neutral: true, etikett: s.zustand === "order_offen" ? "entgangen, Limit nicht erreicht" : "entgangen, nicht ausgeführt" };
-    return { wert: null, etikett: s ? zustandKurz(s.zustand) : "noch nicht bewertet" };
-}
-export function CallEintrag({ c }) {
-    const r = ergebnisAnzeige(c);
-    return (_jsxs("a", { class: "call-eintrag", href: `#/call/${c.id}`, children: [_jsxs("div", { class: "call-kopf", children: [_jsxs("div", { children: [_jsxs("div", { class: "etiketten", children: [_jsx(Art, { art: c.art }), _jsx("span", { class: "marke", children: c.stand ? zustandKurz(c.stand.zustand) : "neu" })] }), _jsx("h2", { class: `call-name ${laenge(c.name)}`, title: c.name, children: c.name }), _jsxs("div", { class: "call-symbol", children: [c.symbol, " \u00B7 seit ", datum(c.veroeffentlicht_at)] })] }), _jsxs("div", { class: "call-ergebnis", children: [r.wert != null && _jsx("div", { class: "wert", children: _jsx(Veraenderung, { x: r.wert, neutral: r.neutral }) }), _jsx("div", { class: "etikett", children: r.etikett }), r.zusatz && _jsx("div", { class: "etikett", children: r.zusatz })] })] }), _jsx(Kursleiter, { c: c, klein: true }), _jsx(NaechsterPunkt, { c: c }), _jsx(Merkmale, { c: c })] }));
-}
-export function zustandKurz(z) {
-    return { wartet: "wartet auf die Eröffnung", order_offen: "Order offen", nicht_ausgefuehrt: "nicht ausgeführt", zurueckgezogen: "zurückgezogen",
-        verfallen: "verfallen", laufend: "läuft", faellig: "fällig", geschlossen: "abgeschlossen" }[z] || z;
 }
