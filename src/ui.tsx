@@ -2,7 +2,8 @@
 // Kursleiter (Stopp – Einstieg – Schluss – Ziel) und Zeitleiste eines Calls.
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { datum, kurs, pct, richtung, URTEIL } from "./format.js";
+import { datum, kurs, laenge, pct, richtung, URTEIL, ZUSTAND } from "./format.js";
+import { hauptzahl } from "./lage.js";
 import type { CallVoll } from "./typen.js";
 
 // ------------------------------------------------------------------ Zeichen (24er Raster, Strich)
@@ -61,8 +62,27 @@ export function Leer({ titel, children, aktion }: { titel: string; children?: Co
 export function Skelett({ h = 18, b = "100%" }: { h?: number; b?: string }) {
   return <div class="skelett" style={`height:${h}px;width:${b}`} aria-hidden="true" />;
 }
+/** Platzhalter in der Form der Startseite: Entscheid, Kennzahlen, Titel, Kernsätze, Kapitel. */
 export function Laden() {
-  return <div role="status" aria-live="polite"><span class="unsichtbar">Wird geladen</span><Skelett h={44} b="40%" /><Skelett h={28} /><Skelett /><Skelett /><Skelett b="70%" /></div>;
+  return (
+    <div role="status" aria-live="polite" class="laden">
+      <span class="unsichtbar">Wird geladen</span>
+      <Skelett h={12} b="30%" /><Skelett h={26} b="62%" /><Skelett h={56} />
+      <div class="abstand-gross" /><Skelett h={34} b="88%" /><Skelett h={34} b="70%" />
+      <Skelett b="94%" /><Skelett b="86%" /><Skelett b="90%" />
+      <div class="abstand-gross" /><Skelett h={40} /><Skelett h={40} /><Skelett h={40} />
+    </div>
+  );
+}
+
+/** Aufklappbarer Abschnitt: Titel und eine kurze Vorschau, der Inhalt erst auf Antippen. */
+export function Klapp({ titel, vorschau, children, offen, beimOeffnen, klasse }: { titel: string; vorschau?: ComponentChildren; children: ComponentChildren; offen?: boolean; beimOeffnen?: () => void; klasse?: string }) {
+  return (
+    <details class={`klapp${klasse ? " " + klasse : ""}`} open={offen} onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open) beimOeffnen?.(); }}>
+      <summary><h2>{titel}</h2>{vorschau && <span class="meta">{vorschau}</span>}</summary>
+      <div class="klapp-inhalt">{children}</div>
+    </details>
+  );
 }
 export function Hinweis({ achtung, children }: { achtung?: boolean; children: ComponentChildren }) {
   return <div class={`hinweis${achtung ? " achtung" : ""}`} role={achtung ? "note" : undefined}><Zeichen n={achtung ? "warnung" : "info"} /><div>{children}</div></div>;
@@ -161,22 +181,49 @@ export function Kursleiter({ c, klein }: { c: CallVoll; klein?: boolean }) {
   const offen = !c.stand?.ausstieg;
   const text = `${l.jetztName} ${kurs(l.jetzt, l.w)}; ${l.einName} ${kurs(l.ein, l.w)}; Stopp ${kurs(l.stopp, l.w)}; Ziel ${kurs(l.ziel, l.w)}.`
     + (offen ? ` Bis zum Stopp ${pct(zumStopp)}, bis zum Ziel ${pct(zumZiel)}.` : "");
+  const spur = (
+    <div class="kl-spur" aria-hidden="true">
+      {c.stand?.einstieg && <span class={`kl-strecke ${l.plus ? "plus" : "minus"}`} style={`left:${a.toFixed(2)}%;width:${(b - a).toFixed(2)}%`} />}
+      <span class="kl-strich stopp" style={`left:${p(l.stopp)}`} />
+      <span class="kl-strich einstieg" style={`left:${p(l.ein)}`} />
+      <span class="kl-strich ziel" style={`left:${p(l.ziel)}`} />
+      <span class="kl-punkt" style={`left:${p(l.jetzt)}`} />
+    </div>
+  );
+  // In Listen nur die Spur: Lage auf einen Blick, die Zahlen stehen auf der Seite des Calls
+  if (klein) return <div class="kursleiter klein" role="img" aria-label={text}>{spur}</div>;
   return (
-    <div class={`kursleiter${klein ? " klein" : ""}`} role="img" aria-label={text}>
-      <div class="kl-oben" aria-hidden="true"><span class="kl-jetzt" style={`left:${Math.min(88, Math.max(12, x(l.jetzt))).toFixed(2)}%`}>{kurs(l.jetzt, klein ? "" : l.w)}</span></div>
-      <div class="kl-spur" aria-hidden="true">
-        {c.stand?.einstieg && <span class={`kl-strecke ${l.plus ? "plus" : "minus"}`} style={`left:${a.toFixed(2)}%;width:${(b - a).toFixed(2)}%`} />}
-        <span class="kl-strich stopp" style={`left:${p(l.stopp)}`} />
-        <span class="kl-strich einstieg" style={`left:${p(l.ein)}`} />
-        <span class="kl-strich ziel" style={`left:${p(l.ziel)}`} />
-        <span class="kl-punkt" style={`left:${p(l.jetzt)}`} />
-      </div>
+    <div class="kursleiter" role="img" aria-label={text}>
+      <div class="kl-oben" aria-hidden="true"><span class="kl-jetzt" style={`left:${Math.min(88, Math.max(12, x(l.jetzt))).toFixed(2)}%`}>{kurs(l.jetzt, l.w)}</span></div>
+      {spur}
       <div class="kl-unten" aria-hidden="true">
-        <span>Stopp <b>{kurs(l.stopp)}</b>{offen && !klein && <>{pct(zumStopp)}</>}</span>
-        <span>{l.einName} <b>{kurs(l.ein)}</b>{!klein && <>{l.jetztName}</>}</span>
-        <span>Ziel <b>{kurs(l.ziel)}</b>{offen && !klein && <>{pct(zumZiel)}</>}</span>
+        <span>Stopp <b>{kurs(l.stopp)}</b>{offen && <>{pct(zumStopp)}</>}</span>
+        <span>{l.einName} <b>{kurs(l.ein)}</b>{l.jetztName}</span>
+        <span>Ziel <b>{kurs(l.ziel)}</b>{offen && <>{pct(zumZiel)}</>}</span>
       </div>
     </div>
+  );
+}
+
+// ------------------------------------------------------------------ Call als Zeile (Listen auf Heute, Calls und in der Ausgabe)
+/** Eine Zeile je Call: Art, Name, die eine Zahl mit ihrer Bedeutung und die Kursleiter als Spur. */
+export function CallZeile({ c, neu, ohneLeiter }: { c: CallVoll; neu?: boolean; ohneLeiter?: boolean }) {
+  const h = hauptzahl(c);
+  return (
+    <a class="call-zeile" href={`#/call/${c.id}`}>
+      <div class="call-kopf">
+        <div class="cz-links">
+          <div class="cz-name"><Art art={c.art} /> <b class={laenge(c.name)} title={c.name}>{c.name}</b></div>
+          <div class="meta">{c.symbol} · {c.stand ? ZUSTAND[c.stand.zustand] : "neu"} · seit {datum(c.veroeffentlicht_at, false)}{neu && <span class="neu-text"> · neue Antwort</span>}</div>
+        </div>
+        <div class="cz-zahl">
+          {h.text && <span class={`cz-wert${h.ton ? " zahl-" + h.ton : ""}`}>{h.text}</span>}
+          <span class="meta">{h.etikett}</span>
+          {h.urteil && <span class={`cz-urteil ${h.urteil}`}>{h.urteil === "richtig" ? "liegt richtig" : "liegt falsch"}</span>}
+        </div>
+      </div>
+      {!ohneLeiter && <Kursleiter c={c} klein />}
+    </a>
   );
 }
 

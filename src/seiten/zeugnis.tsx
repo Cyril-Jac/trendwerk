@@ -1,10 +1,12 @@
-// Duell: du gegen den Autor (je Idee gegen die Welt), dann die Bilanz des Autors – nach Horizont, im Vierfeld,
-// nach Überzeugung und Faktenlage, mit Halluzinations- und Lähmungsrate – und das Zeugnis der Anfrage-Analysen.
+// Duell: oben die Anzeigetafel (du gegen den Autor, je Idee gegen die Welt) mit einem Satz, wer warum vorne liegt, dann
+// jede Idee einzeln und die Aufschlüsselung. Die Bilanz des Autors (Horizont, Vierfeld, Kalibrierung) erscheint erst,
+// wenn sie etwas aussagt (Schwelle des Statuts); vorher steht sie aufklappbar als vorläufig da. Handwerk immer.
 import { useState } from "preact/hooks";
 import { depot as depotVon, duell, useApp, zeugnis as zeugnisVon } from "../kontext.js";
 import { zuordnungSetzen } from "../daten.js";
 import { anteil, chfDiff, datum, pct } from "../format.js";
-import { Hinweis, Kennzahl, Leer, Segmente, Veraenderung } from "../ui.js";
+import { Kennzahl, Klapp, Leer, Segmente, Veraenderung } from "../ui.js";
+import { duellStand, duellWarum, prozentpunkte } from "../lage.js";
 import type { Block, Vergleich, Zeugnis as Z } from "../typen.js";
 import { Streuung, type Punkt } from "../karten.js";
 
@@ -15,10 +17,9 @@ export function Duell() {
   const du = duell(daten);
   const d = depotVon(daten);
   const anf = daten.stand.zeugnis_anfragen as Z | undefined;
+  const probe = !!daten.statut.find((x) => x.status === "in_kraft")?.version.startsWith("0.") || !!daten.ausgaben[0]?.probe;
   const a = du?.autor.mittel_relativ_welt, m = du?.du.mittel_relativ_welt;
-  const r1 = (x: number) => Math.round(x * 1000) / 10;   // wie angezeigt, damit die Differenz zu den Zahlen passt
-  const abstand = a != null && m != null ? Math.abs(r1(a) - r1(m)) : null;
-  const vorne = a == null || m == null ? null : r1(a) > r1(m) ? "autor" : r1(m) > r1(a) ? "du" : null;
+  const { vorne, abstand } = duellStand(a, m);
   const z = za ? za[teil] : null;
   const punkte: Punkt[] = [
     // wie das Werk: nur ausgeführte Calls ab Beginn des Vergleichs
@@ -29,7 +30,6 @@ export function Duell() {
     <div class="spalte weit">
       <div class="seitentitel"><h1>Duell</h1><span class="meta">{du ? `Stand ${datum(du.stand)}` : ""}</span></div>
       {du ? <>
-        <p class="vorspann">Du gegen den Autor: im Mittel je Idee gegen den Welt-ETF über dasselbe Zeitfenster, nach Kosten, seit {datum(du.seit)}.</p>
         <div class="duell-tafel">
           <div class={`duell-seite${vorne === "autor" ? " vorne" : ""}`}>
             <span class="kapital">Autor{vorne === "autor" ? " · vorne" : ""}</span>
@@ -43,9 +43,11 @@ export function Duell() {
           </div>
         </div>
         <p class="duell-urteil">{vorne && abstand != null
-          ? `${vorne === "autor" ? "Der Autor liegt" : "Du liegst"} ${abstand.toLocaleString("de-CH", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} Prozentpunkte vorne.`
-          : "Noch kein Vorsprung messbar."}
+          ? `${vorne === "autor" ? "Der Autor liegt" : "Du liegst"} ${prozentpunkte(abstand).replace("Pkt.", "Prozentpunkte")} vorne.`
+          : "Noch kein Vorsprung messbar."} {duellWarum(du.v)}
           {d?.verlauf.differenz_chf.welt != null && ` Dein ganzes Depot steht gegen ein Schattendepot im Welt-ETF bei ${chfDiff(d.verlauf.differenz_chf.welt)}.`}</p>
+        <p class="meta">Massstab ist die Welt (±0): je Idee gegen den Welt-ETF über dasselbe Zeitfenster, nach Kosten, seit {datum(du.seit)}.
+          {probe && " Probebetrieb: Die Calls dieser Zeit zählen getrennt, die offizielle Bilanz beginnt mit Statut 1.0."}</p>
         <h3 class="abstand-o">Jede Idee einzeln</h3>
         <Streuung punkte={punkte} mittel={{ autor: a ?? null, du: m ?? null }} />
         <DuGegenAutor v={du.v} />
@@ -70,10 +72,41 @@ export function Duell() {
 function Autor({ z }: { z: Z }) {
   if (!z.n_calls) return <Leer titel="Noch keine Calls in diesem Zeitraum.">Die Messung beginnt mit dem ersten Kauf oder der ersten Warnung.</Leer>;
   const q = z.qualitaet;
+  const horizonte = Object.entries(z.horizonte).filter(([, b]) => b.n > 0);
+  const statistik = <>
+    {(horizonte.length > 0 || z.geschlossen.n > 0) && <>
+      <h3 class="abstand-o">Nach Horizont</h3>
+      <div class="tabelle-huelle" tabIndex={0} role="region" aria-label="Tabelle, seitlich verschiebbar"><table>
+        <caption>Vorsprung im Mittel gegen Welt und Thema. Horizonte: kaufen und halten ab Einstieg, vor Kosten; Ausstieg: nach Kosten.</caption>
+        <thead><tr><th>Horizont</th><th class="n">n</th><th class="n">Treffer</th><th class="n">Welt</th><th class="n">Thema</th></tr></thead>
+        <tbody>
+          {horizonte.map(([h, b]) => <tr key={h}><td class="k">{h.replace("M", " Mt.")}</td><td class="n">{b.n}</td><td class="n">{anteil(b.trefferquote)}</td><td class="n"><Veraenderung x={b.mittel_relativ_welt} /></td><td class="n"><Veraenderung x={b.mittel_relativ_thema} /></td></tr>)}
+          {z.geschlossen.n > 0 && <tr><td class="k">Ausstieg</td><td class="n">{z.geschlossen.n}</td><td class="n">{anteil(z.geschlossen.trefferquote)}</td><td class="n"><Veraenderung x={z.geschlossen.mittel_relativ_welt} /></td><td class="n"><Veraenderung x={z.geschlossen.mittel_relativ_thema} /></td></tr>}
+        </tbody>
+      </table></div>
+    </>}
+
+    <h3 class="abstand-o">Vierfeld</h3>
+    <p class="meta">Abgeschlossene Calls: Kurs gegen die Welt × Begründung laut Fahrplan (Urteil des Faktenprüfers).</p>
+    <div class="vierfeld" role="table" aria-label="Vierfeld">
+      <div role="row" style="display:contents"><span /><span class="kopf" role="columnheader">Begründung richtig</span><span class="kopf" role="columnheader">Begründung falsch</span></div>
+      <div role="row" style="display:contents"><span class="seite" role="rowheader">Kurs richtig</span>
+        <div class="zelle treffer" role="cell"><strong>{z.vierfeld.treffer}</strong>Treffer</div><div class="zelle" role="cell"><strong>{z.vierfeld.glueck}</strong>Glück</div></div>
+      <div role="row" style="display:contents"><span class="seite" role="rowheader">Kurs falsch</span>
+        <div class="zelle" role="cell"><strong>{z.vierfeld.pech}</strong>Pech</div><div class="zelle" role="cell"><strong>{z.vierfeld.fehler}</strong>Fehler</div></div>
+    </div>
+    {z.vierfeld.ohne_urteil > 0 && <p class="meta">{z.vierfeld.ohne_urteil} abgeschlossene Calls noch ohne Fahrplan-Urteil.</p>}
+
+    <h3 class="abstand-o">Kalibrierung</h3>
+    <div class="raster zwei">
+      <Kalibrierung titel="Nach Überzeugung" daten={z.nach_ueberzeugung} reihenfolge={["hoch", "mittel", "niedrig"]} />
+      <Kalibrierung titel="Nach Faktenlage" daten={z.nach_faktenlage} reihenfolge={["belegt", "teilweise", "spekulation"]} />
+    </div>
+    <p class="meta">Gut kalibriert heisst: hohe Überzeugung hat öfter recht als niedrige.</p>
+  </>;
   return (
     <section aria-label="Bilanz des Autors">
-      {z.zwischenstand && <Hinweis>Zwischenstand: Für ein Urteil braucht es mindestens {z.schwelle.geschlossen} abgeschlossene Calls und {z.schwelle.tage} Tage. Bisher {z.geschlossen.n} abgeschlossen, {z.tage} Tage.</Hinweis>}
-      <div class="karte abstand-o">
+      <div class="karte">
         <div class="kennzahlen">
           <Kennzahl gross wert={<Veraenderung x={z.alle.mittel_relativ_welt} />} etikett="Je Call gegen die Welt" zusatz="im Mittel, nach Kosten" />
           <Kennzahl wert={<Veraenderung x={z.alle.einsatzgewichtet_relativ_welt} />} etikett="Nach Einsatz gewichtet" zusatz="grosse Calls zählen mehr" />
@@ -81,34 +114,10 @@ function Autor({ z }: { z: Z }) {
           <Kennzahl wert={`${z.n_calls}`} etikett="Calls" zusatz={`seit ${datum(z.seit)}`} />
         </div>
       </div>
-
-      <h3 class="abstand-o">Nach Horizont</h3>
-      <div class="tabelle-huelle" tabIndex={0} role="region" aria-label="Tabelle, seitlich verschiebbar"><table>
-        <caption>Vorsprung im Mittel gegen Welt und Thema. Horizonte: kaufen und halten ab Einstieg, vor Kosten; Ausstieg: nach Kosten.</caption>
-        <thead><tr><th>Horizont</th><th class="n">n</th><th class="n">Treffer</th><th class="n">Welt</th><th class="n">Thema</th></tr></thead>
-        <tbody>
-          {Object.entries(z.horizonte).map(([h, b]) => <tr key={h}><td class="k">{h.replace("M", " Mt.")}</td><td class="n">{b.n}</td><td class="n">{anteil(b.trefferquote)}</td><td class="n"><Veraenderung x={b.mittel_relativ_welt} /></td><td class="n"><Veraenderung x={b.mittel_relativ_thema} /></td></tr>)}
-          <tr><td class="k">Ausstieg</td><td class="n">{z.geschlossen.n}</td><td class="n">{anteil(z.geschlossen.trefferquote)}</td><td class="n"><Veraenderung x={z.geschlossen.mittel_relativ_welt} /></td><td class="n"><Veraenderung x={z.geschlossen.mittel_relativ_thema} /></td></tr>
-        </tbody>
-      </table></div>
-
-      <h3 class="abstand-o">Vierfeld</h3>
-      <p class="meta">Abgeschlossene Calls: Kurs gegen die Welt × Begründung laut Fahrplan (Urteil des Faktenprüfers).</p>
-      <div class="vierfeld" role="table" aria-label="Vierfeld">
-        <div role="row" style="display:contents"><span /><span class="kopf" role="columnheader">Begründung richtig</span><span class="kopf" role="columnheader">Begründung falsch</span></div>
-        <div role="row" style="display:contents"><span class="seite" role="rowheader">Kurs richtig</span>
-          <div class="zelle treffer" role="cell"><strong>{z.vierfeld.treffer}</strong>Treffer</div><div class="zelle" role="cell"><strong>{z.vierfeld.glueck}</strong>Glück</div></div>
-        <div role="row" style="display:contents"><span class="seite" role="rowheader">Kurs falsch</span>
-          <div class="zelle" role="cell"><strong>{z.vierfeld.pech}</strong>Pech</div><div class="zelle" role="cell"><strong>{z.vierfeld.fehler}</strong>Fehler</div></div>
-      </div>
-      {z.vierfeld.ohne_urteil > 0 && <p class="meta">{z.vierfeld.ohne_urteil} abgeschlossene Calls noch ohne Fahrplan-Urteil.</p>}
-
-      <h3 class="abstand-o">Kalibrierung</h3>
-      <div class="raster zwei">
-        <Kalibrierung titel="Nach Überzeugung" daten={z.nach_ueberzeugung} reihenfolge={["hoch", "mittel", "niedrig"]} />
-        <Kalibrierung titel="Nach Faktenlage" daten={z.nach_faktenlage} reihenfolge={["belegt", "teilweise", "spekulation"]} />
-      </div>
-      <p class="meta">Gut kalibriert heisst: hohe Überzeugung hat öfter recht als niedrige.</p>
+      {z.zwischenstand ? <>
+        <p class="noch-wenig"><b>Noch zu wenig Daten für ein Urteil.</b> Es braucht {z.schwelle.geschlossen} abgeschlossene Calls und {z.schwelle.tage} Tage, bisher {z.geschlossen.n} und {z.tage}. Bis dahin sagen Horizonte, Vierfeld und Kalibrierung wenig aus.</p>
+        <Klapp titel="Vorläufige Auswertung" klasse="vorlaeufig" vorschau="Horizont, Vierfeld, Kalibrierung">{statistik}</Klapp>
+      </> : statistik}
 
       <h3 class="abstand-o">Handwerk</h3>
       <div class="karte"><div class="kennzahlen">
@@ -154,8 +163,7 @@ function DuGegenAutor({ v }: { v: Vergleich }) {
     catch (e) { setMeldung(`Nicht gespeichert: ${(e as Error).message}`); }
   };
   return (
-    <section aria-labelledby="dga">
-      <h3 id="dga" class="abstand-o">Aufschlüsselung</h3>
+    <Klapp titel="Aufschlüsselung" klasse="abstand-gross" vorschau="Eigene Ideen, gefolgte und ausgelassene Calls">
       <p class="meta">Deine Käufe seit {datum(v.seit)} gegen den Welt-ETF über dasselbe Zeitfenster, mit Saxo-Beträgen. Gefolgt heisst: Kauf desselben Titels innert 14 Tagen nach einem Call.</p>
       <div class="tabelle-huelle" tabIndex={0} role="region" aria-label="Tabelle, seitlich verschiebbar"><table>
         <thead><tr><th>Gruppe</th><th class="n">n</th><th class="n">Treffer</th><th class="n">Welt</th></tr></thead>
@@ -189,6 +197,6 @@ function DuGegenAutor({ v }: { v: Vergleich }) {
           {meldung && <p class="meta" role="status">{meldung}</p>}
         </details>
       )}
-    </section>
+    </Klapp>
   );
 }

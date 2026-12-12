@@ -1,6 +1,16 @@
 import { ohneMarken } from "./text.js";
+const ABK = /(?:\b(?:Mrd|Mio|Tsd|Bio|Nr|bzw|ca|vgl|inkl|exkl|Dr|Prof|St|Abs|Art|Jan|Feb|Apr|Aug|Sept|Okt|Nov|Dez|resp|evtl|[zdu]|z\.\s?B|d\.\s?h|u\.\s?a)\.)$/;
 export function saetze(t) {
-    return ohneMarken(t).replace(/([.!?])\s+(?=[A-ZÄÖÜ«"„0-9])/g, "$1\u0001").split("\u0001").map((s) => s.trim()).filter(Boolean);
+    const teile = ohneMarken(t).replace(/[ \t]{2,}/g, " ").replace(/([.!?])\s+(?=[A-ZÄÖÜ«"„0-9])/g, "$1\u0001").split("\u0001");
+    const aus = [];
+    for (const x of teile) {
+        const v = aus[aus.length - 1];
+        if (v && (ABK.test(v) || /(?:^|\s)\d{1,2}\.$/.test(v)))
+            aus[aus.length - 1] += " " + x;
+        else
+            aus.push(x);
+    }
+    return aus.map((s) => s.trim()).filter(Boolean);
 }
 export function kuerzen(s, max) { return s.length > max ? s.slice(0, max - 1).trimEnd() + "…" : s; }
 export function vorschau(t, max = 150) { return kuerzen(saetze(t)[0] || "", max); }
