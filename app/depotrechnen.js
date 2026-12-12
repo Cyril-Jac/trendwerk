@@ -1,0 +1,98 @@
+export const ZEITRAEUME = [["1W", "1W"], ["1M", "1M"], ["3M", "3M"], ["YTD", "YTD"], ["MAX", "Max"]];
+export function zeitraumAb(z, bis, erster) {
+    const d = new Date(bis + "T12:00:00Z");
+    if (z === "1W")
+        d.setUTCDate(d.getUTCDate() - 7);
+    else if (z === "1M")
+        d.setUTCMonth(d.getUTCMonth() - 1);
+    else if (z === "3M")
+        d.setUTCMonth(d.getUTCMonth() - 3);
+    else if (z === "YTD")
+        return `${Number(bis.slice(0, 4)) - 1}-12-31` < erster ? erster : `${Number(bis.slice(0, 4)) - 1}-12-31`;
+    else
+        return erster;
+    const ab = d.toISOString().slice(0, 10);
+    return ab < erster ? erster : ab;
+}
+function start(daten, ab) {
+    let i = 0;
+    for (let j = 0; j < daten.length; j++)
+        if (daten[j] <= ab)
+            i = j;
+    return i;
+}
+function schattenIndex(v, schatten) {
+    const fluss = new Map();
+    for (let i = 1; i < v.depot.length; i++) {
+        const a = v.depot[i - 1], b = v.depot[i];
+        fluss.set(b.datum, b.wert - a.wert * (b.index / a.index));
+    }
+    const aus = new Map();
+    let idx = 1;
+    schatten.forEach((p, i) => {
+        if (i > 0) {
+            const vor = schatten[i - 1];
+            idx *= vor.wert ? (p.wert - (fluss.get(p.datum) ?? 0)) / vor.wert : 1;
+        }
+        aus.set(p.datum, idx);
+    });
+    return aus;
+}
+export function bereich(v, z) {
+    const dep = v.depot;
+    if (dep.length < 2)
+        return null;
+    const bis = dep[dep.length - 1].datum;
+    const ab = zeitraumAb(z, bis, dep[0].datum);
+    const i0 = start(dep.map((p) => p.datum), ab);
+    const teil = dep.slice(i0);
+    const welt = schattenIndex(v, v.welt), kern = schattenIndex(v, v.kern);
+    const reihe = (m) => {
+        const basis = m.get(teil[0].datum);
+        return basis ? teil.filter((p) => m.has(p.datum)).map((p) => ({ d: p.datum, v: m.get(p.datum) / basis - 1 })) : [];
+    };
+    const depot = teil.map((p) => ({ d: p.datum, v: p.index / teil[0].index - 1 }));
+    let gewinn = 0;
+    for (let i = 1; i < teil.length; i++)
+        gewinn += teil[i - 1].wert * (teil[i].index / teil[i - 1].index - 1);
+    const w = reihe(welt), k = reihe(kern);
+    const wertAm = (r, d) => r.find((x) => x.datum === d)?.wert;
+    const w0 = wertAm(v.welt, teil[0].datum), w1 = wertAm(v.welt, bis);
+    const vorsprung = w0 != null && w1 != null ? (teil[teil.length - 1].wert - teil[0].wert) - (w1 - w0) : null;
+    return {
+        ab: teil[0].datum, bis, depot, welt: w, kern: k,
+        rendite: { depot: depot[depot.length - 1].v, welt: w.length > 1 ? w[w.length - 1].v : null, kern: k.length > 1 ? k[k.length - 1].v : null },
+        gewinnChf: Math.round(gewinn * 100) / 100, vorsprungChf: vorsprung == null ? null : Math.round(vorsprung * 100) / 100,
+    };
+}
+export function letzterTag(v) {
+    const d = v.depot;
+    if (d.length < 2)
+        return null;
+    const a = d[d.length - 2], b = d[d.length - 1];
+    const r = b.index / a.index - 1;
+    return { datum: b.datum, chf: Math.round(a.wert * r * 100) / 100, pct: r };
+}
+export function basisChf(p) { return p.art === "CFD" ? p.engagement_chf : p.wert_chf; }
+export function tagPosition(p, zeilen, fx, bis) {
+    const z = zeilen.filter((x) => !bis || x.datum <= bis);
+    if (z.length < 2)
+        return null;
+    const a = z[z.length - 2], b = z[z.length - 1];
+    const fxAm = (d) => { if (!fx)
+        return 1; let k = null; for (const x of fx)
+        if (x.datum <= d)
+            k = x.schluss; return k ?? fx[0]?.schluss ?? 1; };
+    if (!a.schluss || !fxAm(a.datum))
+        return null;
+    const pct = (b.schluss * fxAm(b.datum)) / (a.schluss * fxAm(a.datum)) - 1;
+    const heute = basisChf(p);
+    return { datum: b.datum, pct, chf: Math.round((heute - heute / (1 + pct)) * 100) / 100 };
+}
+export function beweger(zeilen) {
+    const mit = zeilen.filter((z) => z.tag && Math.abs(z.tag.chf) >= 0.5);
+    return {
+        hoch: mit.filter((z) => z.tag.chf > 0).sort((a, b) => b.tag.chf - a.tag.chf).slice(0, 2),
+        tief: mit.filter((z) => z.tag.chf < 0).sort((a, b) => a.tag.chf - b.tag.chf).slice(0, 2),
+    };
+}

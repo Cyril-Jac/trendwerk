@@ -106,7 +106,7 @@ export function Betrieb() {
 
       <hr class="trenner" />
       <section>
-        <p class="meta">Daten geladen {wann(daten.geladen)}. Trendwerk 3.3.</p>
+        <p class="meta">Daten geladen {wann(daten.geladen)}. Trendwerk 3.4.</p>
         {!TEST && <button class="knopf leise" onClick={async () => { try { await client().auth.signOut(); } catch { /* offline */ } vergessen(); location.reload(); }}>Abmelden</button>}
       </section>
 

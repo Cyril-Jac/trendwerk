@@ -134,6 +134,7 @@ export function beispielKurse(symbole, seit) {
         PGW: [58.9, 11, 0.0016, "USD"], LMR: [23.1, 7, -0.0012, "USD"], "NLH.DE": [44.2, 5, 0.0004, "EUR"], "OWL.DE": [21.4, 3, -0.004, "EUR"],
         "IUSQ.DE": [100, 13, 0.0003, "EUR"], GRDX: [40, 17, 0.0008, "USD"], XRT: [70, 19, -0.0002, "USD"], SMH: [250, 23, 0.0005, "USD"],
         IYT: [60, 29, -0.0003, "USD"], "EURCHF=X": [0.94, 31, 0, "CHF"], "USDCHF=X": [0.8, 37, 0, "CHF"], "CL2.PA": [30, 41, 0.0006, "EUR"], "HRB.SW": [88, 43, 0.0004, "CHF"],
+        "WLT.SW": [40, 47, 0.0009, "CHF"], "NRD.CO": [700, 53, -0.0035, "DKK"], "SLR.DE": [55, 59, -0.001, "EUR"], "DKKCHF=X": [0.126, 61, 0, "CHF"],
     };
     const aus = [];
     for (const s of symbole) {
@@ -160,11 +161,11 @@ export function beispiel() {
         text: "4 Calls seit 2026-10-12, 3 ausgeführt, 1 abgeschlossen. Zwischenstand." };
     const leerZ = { ...zeugnis, n_calls: 0, ausgefuehrt: 0, text: "Noch keine Calls." };
     const pos = [
-        { saxo: "WLT:xswx", name: "Erfundener Welt-ETF", art: "ETF", topf: "kern", waehrung: "CHF", menge: 120, kurs: 41.2, wert_chf: 4944, engagement_chf: 4944, hebel: 1, gewicht: 0.412, einstand_chf: 4500, gv_chf: 444, gv_pct: 9.9, thema: "Welt-Aktien", region: "Welt" },
-        { saxo: "PGW:xnas", name: "Pacific Gridworks", art: "Aktie", topf: "trading", waehrung: "USD", menge: 30, kurs: 64.2, wert_chf: 1541, engagement_chf: 1541, hebel: 1, gewicht: 0.128, einstand_chf: 1420, gv_chf: 121, gv_pct: 8.5, thema: "Netze und Energie", region: "USA", benchmark: "GRDX", seit: "2026-10-12", welt_seit_kauf: 0.004, thema_seit_kauf: 0.031 },
-        { saxo: "HRB:xswx", name: "Helvetia Robotik", art: "Aktie", topf: "trading", waehrung: "CHF", menge: 14, kurs: 88.4, wert_chf: 1238, engagement_chf: 1238, hebel: 1, gewicht: 0.103, einstand_chf: 1310, gv_chf: -72, gv_pct: -5.5, thema: "Robotik", region: "Schweiz" },
-        { saxo: "NRD:xcse", name: "Erfundene Nordic Pharma", art: "Aktie", topf: "trading", waehrung: "DKK", menge: 9, kurs: 610, wert_chf: 702, engagement_chf: 702, hebel: 1, gewicht: 0.0585, einstand_chf: 980, gv_chf: -278, gv_pct: -28.4, thema: "Gesundheit", region: "Europa" },
-        { saxo: "SLR:xetr", name: "Erfundene Solar CFD", art: "CFD", topf: "trading", waehrung: "EUR", menge: 20, kurs: 52, wert_chf: -40, engagement_chf: 980, hebel: 1, gewicht: 0.0817, einstand_chf: 0, gv_chf: -40, gv_pct: null, thema: "Netze und Energie", region: "Europa" },
+        { saxo: "WLT:xswx", yahoo: "WLT.SW", name: "Erfundener Welt-ETF", art: "ETF", topf: "kern", waehrung: "CHF", menge: 120, kurs: 41.2, wert_chf: 4944, engagement_chf: 4944, hebel: 1, gewicht: 0.412, einstand_chf: 4500, gv_chf: 444, gv_pct: 9.9, thema: "Welt-Aktien", region: "Welt" },
+        { saxo: "PGW:xnas", yahoo: "PGW", name: "Pacific Gridworks", art: "Aktie", topf: "trading", waehrung: "USD", menge: 30, kurs: 64.2, wert_chf: 1541, engagement_chf: 1541, hebel: 1, gewicht: 0.128, einstand_chf: 1420, gv_chf: 121, gv_pct: 8.5, thema: "Netze und Energie", region: "USA", benchmark: "GRDX", seit: "2026-10-12", welt_seit_kauf: 0.004, thema_seit_kauf: 0.031 },
+        { saxo: "HRB:xswx", yahoo: "HRB.SW", name: "Helvetia Robotik", art: "Aktie", topf: "trading", waehrung: "CHF", menge: 14, kurs: 88.4, wert_chf: 1238, engagement_chf: 1238, hebel: 1, gewicht: 0.103, einstand_chf: 1310, gv_chf: -72, gv_pct: -5.5, thema: "Robotik", region: "Schweiz" },
+        { saxo: "NRD:xcse", yahoo: "NRD.CO", name: "Erfundene Nordic Pharma", art: "Aktie", topf: "trading", waehrung: "DKK", menge: 9, kurs: 610, wert_chf: 702, engagement_chf: 702, hebel: 1, gewicht: 0.0585, einstand_chf: 980, gv_chf: -278, gv_pct: -28.4, thema: "Gesundheit", region: "Europa" },
+        { saxo: "SLR:xetr", yahoo: "SLR.DE", name: "Erfundene Solar CFD", art: "CFD", topf: "trading", waehrung: "EUR", menge: 20, kurs: 52, wert_chf: -40, engagement_chf: 980, hebel: 1, gewicht: 0.0817, einstand_chf: 0, gv_chf: -40, gv_pct: null, thema: "Netze und Energie", region: "Europa" },
     ];
     const depot = { stand: "2026-12-08", berechnet: "2026-12-08", depotwert_chf: 12000, cash_chf: 3615, cash_quote: 0.301, engagement_chf: 9405, hebel: 0.78, positionen: pos, anzahl: 5, top5_gewicht: 0.78,
         nach: { thema: [{ name: "Welt-Aktien", chf: 4944, gewicht: 0.412 }, { name: "Netze und Energie", chf: 2521, gewicht: 0.21 }, { name: "Robotik", chf: 1238, gewicht: 0.103 }, { name: "Gesundheit", chf: 702, gewicht: 0.0585 }],
@@ -173,10 +174,29 @@ export function beispiel() {
             art: [{ name: "ETF", chf: 4944, gewicht: 0.412 }, { name: "Aktie", chf: 3481, gewicht: 0.29 }, { name: "CFD", chf: 980, gewicht: 0.082 }],
             topf: [{ name: "kern", chf: 4944, gewicht: 0.412 }, { name: "trading", chf: 4461, gewicht: 0.372 }] },
         verlauf: (() => {
-            const tage = ["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23", "2026-11-30", "2026-12-07", "2026-12-08"];
-            const dw = [11600, 11820, 11540, 11710, 11930, 11880, 12000], ww = [11600, 11680, 11640, 11700, 11760, 11790, 11800], kw = [11600, 11900, 11450, 11690, 12050, 12010, 12100];
-            return { depot: tage.map((d, i) => ({ datum: d, index: (dw[i] / dw[0]) * 100, wert: dw[i] })), welt: tage.map((d, i) => ({ datum: d, wert: ww[i] })),
-                kern: tage.map((d, i) => ({ datum: d, wert: kw[i] })), rendite: { depot: 0.0345, welt: 0.0172, kern: 0.0431 }, differenz_chf: { welt: 200, kern: -100 }, seit: "2026-11-02", bis: "2026-12-08" };
+            const tage = [];
+            for (const t = new Date("2026-09-01T12:00:00Z"); t.toISOString().slice(0, 10) <= "2026-12-08"; t.setUTCDate(t.getUTCDate() + 1))
+                if (t.getUTCDay() % 6 !== 0)
+                    tage.push(t.toISOString().slice(0, 10));
+            const r = (saat, trend, breite) => { let x = saat; return tage.map(() => { x = (x * 9301 + 49297) % 233280; return trend + ((x / 233280) - 0.5) * breite; }); };
+            const rd = r(71, 0.0006, 0.022), rw = r(73, 0.0004, 0.012), rk = r(79, 0.0007, 0.026);
+            const fluss = (d) => (d === "2026-11-02" ? 1000 : 0);
+            let wd = 10750, ww = 10750, wk = 10750, idx = 100;
+            const depot = [], welt = [], kern = [];
+            tage.forEach((d, i) => {
+                if (i) {
+                    idx *= 1 + rd[i];
+                    wd = wd * (1 + rd[i]) + fluss(d);
+                    ww = ww * (1 + rw[i]) + fluss(d);
+                    wk = wk * (1 + rk[i]) + fluss(d);
+                }
+                depot.push({ datum: d, index: Math.round(idx * 1e4) / 1e4, wert: Math.round(wd * 100) / 100 });
+                welt.push({ datum: d, wert: Math.round(ww * 100) / 100 });
+                kern.push({ datum: d, wert: Math.round(wk * 100) / 100 });
+            });
+            const z = (x) => Math.round((x[x.length - 1].wert) * 100) / 100;
+            return { depot, welt, kern, rendite: { depot: idx / 100 - 1, welt: null, kern: null },
+                differenz_chf: { welt: Math.round(z(depot) - z(welt)), kern: Math.round(z(depot) - z(kern)) }, seit: tage[0], bis: tage[tage.length - 1] };
         })() };
     const vergleich = { seit: "2026-10-12", stand: "2026-12-08", eigene_ideen: { n: 3, mittel_relativ_welt: -0.071, trefferquote: 0.3333 },
         gefolgt: { n: 1, mittel_relativ_welt: 0.074, trefferquote: 1, autor_dieselben_calls: { n: 1, mittel_relativ_welt: 0.075, trefferquote: 1 } },

@@ -152,7 +152,7 @@ def test_lange_namen(adresse, browser, breite):
                 f"/{s}: Namen nicht ersetzt"
         breit = pg.evaluate("document.documentElement.scrollWidth - window.innerWidth")
         assert breit <= 1, f"/{s} läuft mit langen Namen seitlich über ({breit}px bei {breite}px)"
-        raus = pg.evaluate("""() => [...document.querySelectorAll('main .maerkte li, main .call-kopf, main header.abschnitt h1, main .lage-zelle, main .pos-zeile, main .zahlen-zeile')]
+        raus = pg.evaluate("""() => [...document.querySelectorAll('main .maerkte li, main .call-kopf, main header.abschnitt h1, main .lage-zelle, main .pos-zeile, main .zahlen-zeile, main .beweger li, main .ring-legende li')]
             .filter(e => e.getBoundingClientRect().right > innerWidth + 1).map(e => e.textContent.trim().slice(0, 40))""")
         assert not raus, f"/{s}: ragt heraus {raus}"
     ctx.close()
@@ -244,7 +244,20 @@ def test_antwort_zuerst(adresse, browser):
     assert knopf and knopf["y"] + knopf["height"] <= sichtbar, "Aktionsleiste nicht erreichbar"
 
     oeffnen("depot", ".depot-wert")
-    assert unten(".depot-wert") < sichtbar and pg.locator(".pos-zeile").count() == 5
+    assert unten(".depot-tag") < sichtbar and pg.locator(".pos-zeile").count() == 5 and pg.locator(".cash-zeile").count() == 1
+    # wie in Broker-Apps: Zeiträume, Beweger des Tages, umschaltbare Zahl je Position, Aufteilung als Ring
+    satz = pg.inner_text(".verlauf-satz")
+    pg.get_by_role("button", name="3M").click()
+    pg.wait_for_timeout(150)
+    assert pg.inner_text(".verlauf-satz") != satz and "3 Monaten" in pg.inner_text(".verlauf-satz")
+    assert pg.locator(".beweger li").count() == 4
+    assert pg.locator(".pos-zahl.tag").first.is_visible() and not pg.locator(".pos-zahl.seit").first.is_visible()
+    pg.get_by_role("button", name="Seit Kauf").click()
+    assert pg.locator(".pos-zahl.seit").first.is_visible() and not pg.locator(".pos-zahl.tag").first.is_visible()
+    assert pg.locator("svg.ring circle.ring-teil").count() == pg.locator(".ring-legende li").count() == 5
+    pg.locator(".pos-zeile").first.click()
+    assert pg.get_by_role("dialog").is_visible() and pg.get_by_role("button", name="Kauf rechnen", exact=True).is_visible()
+    pg.keyboard.press("Escape")
 
     oeffnen("duell", ".duell-tafel")
     assert unten(".duell-tafel") < sichtbar

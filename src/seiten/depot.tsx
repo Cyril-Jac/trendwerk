@@ -1,116 +1,178 @@
-// Depot ohne KI, «Antwort zuerst»: oben eine Hauptzahl (Wert und Vorsprung gegen ein Schattendepot im Welt-ETF) mit dem
-// Gewichtsband, darunter die Positionen als kompakte Zeilen (Antippen öffnet sie), dann Verlauf gegen Welt und Kern,
-// Aufteilung nach Thema, Region, Währung, Art und Topf. Die Depot-Karte (Treemap) nur auf breiten Bildschirmen.
+// Depot ohne KI, aufgebaut wie die Depotseite verbreiteter Broker- und Tracker-Apps (Trade Republic, Saxo, Parqet):
+// oben der Depotwert mit der Veränderung des letzten Tages, darunter die Wertentwicklung mit Zeiträumen (1W bis Max)
+// gegen das Schattendepot Welt, die Gewinner und Verlierer des Tages, die Positionen mit Mini-Chart und umschaltbarer
+// Zahl (Tag, seit Kauf, Gewicht) samt Cash, dann die Aufteilung als Ring. Am Laptop stehen alle Spalten nebeneinander.
 import { useEffect, useState } from "preact/hooks";
 import { depot as depotVon, kostenmodell, offen, useApp, type Ordervorschlag } from "../kontext.js";
 import { anfrageStellen, instrumentSetzen, kurse as kurseLaden } from "../daten.js";
-import { anteil, chf, chfDiff, datum, kurs, pct, wann } from "../format.js";
+import { anteil, chf, chfDiff, datum, kurs, kurzName, pct, wann } from "../format.js";
 import { fxKurs, ticket } from "../rechnen.js";
-import { Diagramm } from "../diagramm.js";
-import { DepotKarte } from "../karten.js";
-import { Blatt, Gewichte, Hinweis, Kennzahl, Klapp, Leer, Segmente, Veraenderung, Zeichen } from "../ui.js";
-import type { Anfrage, CallVoll, Position } from "../typen.js";
+import { Diagramm, Kurschart } from "../diagramm.js";
+import { Blatt, Hinweis, Kennzahl, Klapp, Leer, Segmente, Veraenderung, Zeichen } from "../ui.js";
+import { basisChf, bereich, beweger, letzterTag, tagPosition, ZEITRAEUME, type Tag, type Zeitraum } from "../depotrechnen.js";
+import type { Anfrage, CallVoll, DepotAnalyse, Kurszeile, Position } from "../typen.js";
 
 type Sicht = "thema" | "region" | "waehrung" | "art" | "topf";
-type Sort = "gewicht" | "gv" | "name";
+type Zeige = "tag" | "seit" | "gewicht";
+interface Zeile { p: Position; tag: Tag | null; spark: number[] | null }
+
+const fxSymbol = (w?: string | null) => (!w || w.toUpperCase() === "CHF" ? null : `${w.toUpperCase()}CHF=X`);
+const tageZurueck = (iso: string | null, n: number) => new Date(Date.parse((iso || new Date().toISOString().slice(0, 10)) + "T12:00:00Z") - n * 864e5).toISOString().slice(0, 10);
+
+/** Kurse der Positionen und Wechselkurse der letzten Wochen: für Tagesveränderung und Mini-Charts. */
+async function depotKurse(d: DepotAnalyse): Promise<Record<string, Kurszeile[]>> {
+  const sym = [...new Set([...d.positionen.map((p) => p.yahoo).filter(Boolean) as string[], ...d.positionen.map((p) => fxSymbol(p.waehrung)).filter(Boolean) as string[]])];
+  return sym.length ? kurseLaden(sym, tageZurueck(d.stand, 45)) : {};
+}
 
 export function Depot() {
   const { daten, order } = useApp();
   const d = depotVon(daten);
   const [sicht, setSicht] = useState<Sicht>("thema");
-  const [sort, setSort] = useState<Sort>("gewicht");
+  const [zeige, setZeige] = useState<Zeige>("tag");
+  const [zr, setZr] = useState<Zeitraum>("1M");
   const [pos, setPos] = useState<Position | null>(null);
-  const breit = useBreit();
+  const [k, setK] = useState<Record<string, Kurszeile[]> | null>(null);
+  useEffect(() => { if (d) depotKurse(d).then(setK).catch(() => setK({})); }, [d?.berechnet]);
   if (!d) return <Leer titel="Die Depot-Sicht entsteht nach dem nächsten Abendlauf.">Sie rechnet nach US-Börsenschluss aus den Saxo-Daten.</Leer>;
-  const v = d.verlauf;
-  const reihen = [
-    { name: "Depot", punkte: v.depot.map((p) => ({ d: p.datum, v: p.index / 100 - 1 })) },
-    { name: "Welt (gleiche Zahlungen)", punkte: v.welt.map((p) => ({ d: p.datum, v: p.wert / (v.welt[0]?.wert || 1) - 1 })) },
-    { name: "Kern 2× USA", punkte: v.kern.map((p) => ({ d: p.datum, v: p.wert / (v.kern[0]?.wert || 1) - 1 })) },
-  ];
-  const liste = d.positionen.slice().sort((a, b) => sort === "name" ? a.name.localeCompare(b.name) : sort === "gv" ? b.gv_chf - a.gv_chf : Math.abs(b.engagement_chf) - Math.abs(a.engagement_chf));
+  const v = d.verlauf, b = bereich(v, zr), lt = letzterTag(v);
+  const zeilen: Zeile[] = d.positionen.slice().sort((x, y) => Math.abs(y.engagement_chf) - Math.abs(x.engagement_chf)).map((p) => {
+    const z = k && p.yahoo ? (k[p.yahoo] || []).filter((x) => !d.stand || x.datum <= d.stand) : null;
+    const fx = fxSymbol(p.waehrung);
+    return { p, tag: z ? tagPosition(p, z, fx ? k![fx] || null : null, d.stand) : null, spark: z && z.length > 2 ? z.slice(-23).map((x) => x.schluss) : null };
+  });
+  const bw = beweger(zeilen);
   const gvChf = d.positionen.reduce((n, p) => n + (p.gv_chf || 0), 0);
-  const maxGewicht = Math.max(0.0001, ...d.positionen.map((p) => Math.abs(p.gewicht || 0)));
+  const tagDatum = zeilen.find((z) => z.tag)?.tag?.datum || lt?.datum || d.stand;
+  const zrText = zr === "MAX" ? `seit ${datum(b?.ab, false)}` : zr === "YTD" ? "seit Jahresbeginn" : `in ${ZEITRAEUME.find((x) => x[0] === zr)![1].replace("W", " Woche").replace("1M", "1 Monat").replace("3M", "3 Monaten")}`;
   return (
-    <div>
+    <div class="depot">
       <div class="seitentitel"><h1>Depot</h1><span class="meta">Saxo-Stand {datum(d.stand)}</span></div>
-      <section class="depot-kopf" aria-label="Depot in einer Zahl">
-        <span class="kapital">Depotwert mit Cash</span>
-        <div class="depot-wert">{chf(d.depotwert_chf)}</div>
-        <p class="depot-satz">{v.differenz_chf.welt == null ? "Der Vergleich mit dem Welt-ETF folgt nach dem nächsten Abendlauf."
-          : <><Betrag x={v.differenz_chf.welt} /> gegen ein Schattendepot im Welt-ETF seit {datum(v.seit)}, offene Gewinne und Verluste <Betrag x={gvChf} />.</>}</p>
-        <ul class="nebenzahlen">
-          <li><span class="kapital">Engagement</span>{chf(d.engagement_chf)}</li>
-          <li><span class="kapital">Hebel</span>{d.hebel == null ? "–" : d.hebel.toLocaleString("de-CH", { maximumFractionDigits: 2 }) + "×"}</li>
-          <li><span class="kapital">Cash</span>{chf(d.cash_chf)} <span class="meta">{anteil(d.cash_quote)}</span></li>
-        </ul>
-        {breit ? <DepotKarte positionen={d.positionen} oeffnen={setPos} /> : <Gewichtsband positionen={d.positionen} cash={d.cash_quote} />}
-      </section>
+
+      <div class="depot-oben">
+        <section class="depot-kopf" aria-label="Depotwert">
+          <span class="kapital">Depotwert mit Cash</span>
+          <div class="depot-wert">{chf(d.depotwert_chf)}</div>
+          {lt && <p class="depot-tag"><Betrag x={lt.chf} /> <Veraenderung x={lt.pct} /> <span class="meta">am {datum(lt.datum, false)}</span></p>}
+          <ul class="nebenzahlen">
+            <li><span class="kapital">Offene G/V</span><Betrag x={gvChf} /></li>
+            <li><span class="kapital">Cash</span>{chf(d.cash_chf)}</li>
+            <li><span class="kapital">Engagement</span>{chf(d.engagement_chf)}</li>
+            <li><span class="kapital">Hebel</span>{d.hebel == null ? "–" : d.hebel.toLocaleString("de-CH", { maximumFractionDigits: 2 }) + "×"}</li>
+          </ul>
+        </section>
+
+        <section class="depot-verlauf" aria-label="Wertentwicklung gegen die Welt">
+          {b ? <>
+            <p class="verlauf-satz">{b.vorsprungChf != null
+              ? <>{b.vorsprungChf >= 0 ? "Vorsprung" : "Rückstand"} gegen die Welt {zrText}: <Betrag x={b.vorsprungChf} /></>
+              : <>Depot <Veraenderung x={b.rendite.depot} /> {zrText}</>}</p>
+            <Diagramm key={zr} titel={`Seit ${datum(b.ab)}, zeitgewichtet in CHF`} flaeche={[0, 1]}
+              reihen={[{ name: "Depot", punkte: b.depot }, { name: "Welt", punkte: b.welt }, { name: "Kern 2× USA", punkte: b.kern }]}
+              beschreibung="Zeitgewichtete Rendite des Depots gegen zwei Schattendepots mit denselben Ein- und Auszahlungen: Welt-ETF und Kern (2× MSCI USA)." />
+            <div class="zeitraum voll" role="group" aria-label="Zeitraum">
+              {ZEITRAEUME.map(([w, t]) => <button key={w} type="button" aria-pressed={w === zr ? "true" : "false"} onClick={() => setZr(w)}>{t}</button>)}
+            </div>
+          </> : <p class="meta">Die Wertentwicklung erscheint, sobald der Verlauf zwei Tage hat.</p>}
+        </section>
+      </div>
+
+      {(bw.hoch.length > 0 || bw.tief.length > 0) && (
+        <section class="beweger abstand-gross" aria-labelledby="bw-titel">
+          <h2 id="bw-titel" class="abschnitt-titel">Bewegt am {datum(tagDatum, false)}</h2>
+          <ul>
+            {[...bw.hoch, ...bw.tief].map((z) => (
+              <li key={z.p.saxo}><button type="button" onClick={() => setPos(z.p)}>
+                <span class="bw-name">{kurzName(z.p.name)}</span>
+                <span class={`bw-pct ${z.tag!.pct >= 0 ? "zahl-plus" : "zahl-minus"}`}>{pct(z.tag!.pct)}</span>
+                <span class="meta"><Betrag x={z.tag!.chf} /></span>
+              </button></li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section class="abstand-gross" aria-labelledby="pos-titel">
-        <div class="zeile"><h2 id="pos-titel" class="abschnitt-titel">Positionen</h2>
+        <div class="zeile"><h2 id="pos-titel" class="abschnitt-titel">Positionen <span class="meta">{d.anzahl}</span></h2>
           <button class="knopf leise klein" onClick={() => order({ symbol: "", name: "" })}><Zeichen n="order" />Ordermaske</button></div>
-        <Segmente<Sort> etikett="Positionen sortieren nach" wert={sort} setzen={setSort} optionen={[["gewicht", "Gewicht"], ["gv", "Gewinn/Verlust"], ["name", "Name"]]} />
-        <ul class="positionen">
-          {liste.map((p) => {
+        <div class="nur-handy"><Segmente<Zeige> etikett="Zahl je Position" wert={zeige} setzen={setZeige}
+          optionen={[["tag", `Tag${tagDatum ? `, ${datum(tagDatum, false)}` : ""}`], ["seit", "Seit Kauf"], ["gewicht", "Gewicht"]]} /></div>
+        <div class="pos-kopf kapital" aria-hidden="true"><span>Position</span><span>1 Monat</span><span>Wert</span><span>Tag</span><span>Seit Kauf</span><span>Gewicht</span></div>
+        <ul class={`positionen zeige-${zeige}`}>
+          {zeilen.map(({ p, tag, spark }) => {
             const c = callZu(daten.calls, p);
             return (
               <li key={p.saxo}>
                 <button class="pos-zeile" onClick={() => setPos(p)}>
                   <span class="pos-name"><b>{p.name}</b><span class="meta">{p.art}{p.hebel !== 1 ? ` ${p.hebel}×` : ""} · {p.thema}{c ? ` · ${c.id}` : ""}</span></span>
-                  <span class="pos-gewicht"><span class="spur" aria-hidden="true"><span style={`width:${(Math.abs(p.gewicht || 0) / maxGewicht * 100).toFixed(1)}%`} /></span><span class="meta">{anteil(p.gewicht)}</span></span>
-                  <span class="pos-wert meta">{chf(p.wert_chf)}</span>
-                  <span class="pos-gv"><Betrag x={p.gv_chf} /><span class="meta">{p.gv_pct == null ? "" : <Veraenderung x={p.gv_pct / 100} />}</span></span>
+                  <Spark werte={spark} />
+                  <span class="pos-wert">{chf(p.wert_chf)}</span>
+                  <span class="pos-zahl tag"><Betrag x={tag?.chf} /><span class="meta">{tag ? <Veraenderung x={tag.pct} /> : "kein Kurs"}</span></span>
+                  <span class="pos-zahl seit"><Betrag x={p.gv_chf} /><span class="meta">{p.gv_pct == null ? "–" : <Veraenderung x={p.gv_pct / 100} />}</span></span>
+                  <span class="pos-zahl gewicht"><span>{anteil(p.gewicht)}</span><span class="meta">{chf(p.art === "CFD" ? p.engagement_chf : p.wert_chf)}</span></span>
                 </button>
               </li>
             );
           })}
+          <li class="cash-zeile">
+            <span class="pos-name"><b>Cash</b><span class="meta">verfügbar bei Saxo</span></span>
+            <span class="spark" aria-hidden="true" />
+            <span class="pos-wert">{chf(d.cash_chf)}</span>
+            <span class="pos-zahl tag"><span class="cash-betrag">{chf(d.cash_chf)}</span><span class="cash-strich meta">–</span></span>
+            <span class="pos-zahl seit"><span class="cash-betrag">{chf(d.cash_chf)}</span><span class="cash-strich meta">–</span></span>
+            <span class="pos-zahl gewicht"><span>{anteil(d.cash_quote)}</span><span class="meta">{chf(d.cash_chf)}</span></span>
+          </li>
         </ul>
       </section>
 
-      <div class="raster zwei abstand-gross">
-        <section class="karte" aria-label="Verlauf gegen Welt und Kern">
-          <Diagramm titel={`Seit ${datum(v.seit)}, in CHF`} reihen={reihen} flaeche={[0, 1]}
-            beschreibung="Zeitgewichtete Rendite des Depots gegen zwei Schattendepots mit denselben Ein- und Auszahlungen: Welt-ETF und Kern (2× MSCI USA)." />
-          <p class="meta">Mehrwert gegenüber dem Schattendepot Welt {chfDiff(v.differenz_chf.welt)}, gegenüber dem Kern {chfDiff(v.differenz_chf.kern)}.</p>
-        </section>
-        <section class="karte" aria-labelledby="aufteilung">
-          <div class="zeile"><h2 id="aufteilung" class="abschnitt-titel">Aufteilung</h2><span class="meta">{d.anzahl > 5 ? `Grösste 5: ${anteil(d.top5_gewicht)}` : `${d.anzahl} Positionen`}</span></div>
-          <Segmente<Sicht> etikett="Aufteilung nach" wert={sicht} setzen={setSicht}
-            optionen={[["thema", "Thema"], ["region", "Region"], ["waehrung", "Währung"], ["art", "Art"], ["topf", "Topf"]]} />
-          <div class="abstand-o"><Gewichte teile={d.nach[sicht]} beschriftung={`Gewichte nach ${sicht}`} /></div>
-          <p class="meta">Gewicht = wirtschaftliches Engagement am Depotwert (CFD mit Engagement, gehebelte ETFs mal Hebel). Über 100 % schraffiert.</p>
-        </section>
-      </div>
+      <section class="aufteilung abstand-gross" aria-labelledby="aufteilung">
+        <h2 id="aufteilung" class="abschnitt-titel">Aufteilung</h2>
+        <Segmente<Sicht> etikett="Aufteilung nach" wert={sicht} setzen={setSicht}
+          optionen={[["thema", "Thema"], ["region", "Region"], ["waehrung", "Währung"], ["art", "Art"], ["topf", "Topf"]]} />
+        <Ring teile={d.nach[sicht]} cash={d.cash_quote} />
+        <p class="meta">Gewicht = wirtschaftliches Engagement am Depotwert (CFD mit Engagement, gehebelte ETFs mal Hebel). Mit Hebel ergibt die Summe mehr als 100 %.</p>
+      </section>
 
       <Anfragen />
-      {pos && <PositionBlatt p={pos} zu={() => setPos(null)} />}
+      {pos && <PositionBlatt p={pos} tag={zeilen.find((z) => z.p.saxo === pos.saxo)?.tag ?? null} stand={d.stand} zu={() => setPos(null)} />}
     </div>
   );
 }
 
-/** Ein Band: jede Position mit ihrem Gewicht, dahinter das Cash. Über 100 % (Hebel) wird das Band gestaucht. */
-function Gewichtsband({ positionen, cash }: { positionen: Position[]; cash: number | null }) {
-  const teile = positionen.filter((p) => (p.gewicht || 0) > 0).sort((a, b) => (b.gewicht || 0) - (a.gewicht || 0));
-  const summe = teile.reduce((n, p) => n + (p.gewicht || 0), 0), c = Math.max(0, cash || 0);
-  const total = Math.max(1, summe + c);
-  return (
-    <figure class="gewichtsband">
-      <div class="band" role="img" aria-label={`Engagement ${anteil(summe)} des Depots in ${teile.length} Positionen, Cash ${anteil(c)}.`}>
-        {teile.map((p, i) => <span key={p.saxo} class={`b${i % 3}`} style={`width:${((p.gewicht || 0) / total * 100).toFixed(2)}%`} title={`${p.name}: ${anteil(p.gewicht)}`} />)}
-        {c > 0 && <span class="cash" style={`width:${(c / total * 100).toFixed(2)}%`} title={`Cash: ${anteil(c)}`} />}
-      </div>
-      <figcaption class="meta"><span>Positionen {anteil(summe)}</span><span>Cash {anteil(c)}</span></figcaption>
-    </figure>
-  );
+/** Mini-Chart des letzten Monats wie in Broker-Apps; Farbe nach der Richtung über den Monat. */
+function Spark({ werte }: { werte: number[] | null }) {
+  if (!werte || werte.length < 3) return <span class="spark" aria-hidden="true" />;
+  const lo = Math.min(...werte), hi = Math.max(...werte), w = 72, h = 26;
+  const pts = werte.map((x, i) => `${((i / (werte.length - 1)) * w).toFixed(1)},${(hi > lo ? h - 2 - ((x - lo) / (hi - lo)) * (h - 4) : h / 2).toFixed(1)}`).join(" ");
+  const r = werte[werte.length - 1] >= werte[0] ? "plus" : "minus";
+  return <svg class={`spark ${r}`} viewBox={`0 0 ${w} ${h}`} aria-hidden="true" preserveAspectRatio="none"><polyline points={pts} /></svg>;
 }
 
-/** Breiter Bildschirm (Laptop): dort hat die Depot-Karte Platz, auf dem Handy das Band. */
-function useBreit(): boolean {
-  const q = "(min-width: 64rem)";
-  const [b, setB] = useState(() => matchMedia(q).matches);
-  useEffect(() => { const m = matchMedia(q); const f = () => setB(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
-  return b;
+/** Aufteilung als Ring mit Legende (wie Parqet und getquin); mehr als sechs Teile werden zu «Weitere». */
+function Ring({ teile, cash }: { teile: { name: string; gewicht: number | null }[]; cash: number | null }) {
+  const sortiert = teile.filter((t) => (t.gewicht || 0) > 0).sort((a, b) => (b.gewicht || 0) - (a.gewicht || 0));
+  const haupt = sortiert.slice(0, 6), weitere = sortiert.slice(6).reduce((n, t) => n + (t.gewicht || 0), 0);
+  const liste = [...haupt.map((t, i) => ({ name: t.name, g: t.gewicht || 0, k: `k${i}` })),
+    ...(weitere > 0 ? [{ name: "Weitere", g: weitere, k: "kw" }] : []), ...((cash || 0) > 0 ? [{ name: "Cash", g: cash || 0, k: "kc" }] : [])];
+  const summe = liste.reduce((n, t) => n + t.g, 0) || 1, r = 52, u = 2 * Math.PI * r;
+  let lauf = 0;
+  const groesster = haupt[0];
+  return (
+    <div class="ring-flaeche">
+      <svg class="ring" viewBox="0 0 140 140" role="img" aria-label={`Aufteilung: ${liste.map((t) => `${t.name} ${anteil(t.g)}`).join(", ")}.`}>
+        <circle class="ring-grund" cx="70" cy="70" r={r} />
+        {liste.map((t) => {
+          const l = (t.g / summe) * u, el = <circle key={t.name} class={`ring-teil ${t.k}`} cx="70" cy="70" r={r} stroke-dasharray={`${Math.max(0, l - 1.5).toFixed(2)} ${u.toFixed(2)}`} stroke-dashoffset={(-lauf).toFixed(2)} />;
+          lauf += l;
+          return el;
+        })}
+        {groesster && <><text x="70" y="68" class="ring-zahl">{anteil(groesster.gewicht)}</text><text x="70" y="86" class="ring-text">{kurzName(groesster.name).slice(0, 16)}</text></>}
+      </svg>
+      <ul class="ring-legende">
+        {liste.map((t) => <li key={t.name}><span class={`farbe ${t.k}`} aria-hidden="true" /><span class="ring-name">{t.name}</span><span>{anteil(t.g)}</span></li>)}
+      </ul>
+    </div>
+  );
 }
 
 /** Franken mit Vorzeichen und Farbe (Gewinn/Verlust). */
@@ -124,11 +186,16 @@ function callZu(calls: CallVoll[], p: Position): CallVoll | undefined {
   return calls.slice().reverse().find((c) => p.yahoo ? c.symbol === p.yahoo : k(c.symbol) === k(p.saxo));
 }
 
-function PositionBlatt({ p, zu }: { p: Position; zu: () => void }) {
+function PositionBlatt({ p, tag, stand, zu }: { p: Position; tag: Tag | null; stand: string | null; zu: () => void }) {
   const { daten, order, setzeDaten } = useApp();
   const [thema, setThema] = useState(p.thema);
   const [gespeichert, setGespeichert] = useState("");
+  const [zeilen, setZeilen] = useState<Kurszeile[] | null>(null);
   const c = callZu(daten.calls, p);
+  useEffect(() => {
+    if (!p.yahoo) { setZeilen([]); return; }
+    kurseLaden([p.yahoo], tageZurueck(stand, 95)).then((k) => setZeilen((k[p.yahoo!] || []).filter((x) => !stand || x.datum <= stand))).catch(() => setZeilen([]));
+  }, [p.saxo]);
   const speichern = async () => {
     if (!p.yahoo) return;
     try {
@@ -139,22 +206,35 @@ function PositionBlatt({ p, zu }: { p: Position; zu: () => void }) {
   };
   return (
     <Blatt titel={p.name} zu={zu}>
-      <div class="kennzahlen">
-        <Kennzahl wert={chf(p.wert_chf)} etikett="Wert" zusatz={`${p.menge} Stück zu ${kurs(p.kurs, p.waehrung)}`} />
-        <Kennzahl wert={<Betrag x={p.gv_chf} />} etikett="Gewinn/Verlust" zusatz={<>{p.gv_pct == null ? "" : <Veraenderung x={p.gv_pct / 100} />} Einstand {chf(p.einstand_chf)}</>} />
-        <Kennzahl wert={anteil(p.gewicht)} etikett="Gewicht" zusatz={`Engagement ${chf(p.engagement_chf)}`} />
-        <Kennzahl wert={p.seit ? datum(p.seit) : "–"} etikett="im Bestand seit" />
+      <div class="pos-blatt-kopf">
+        <span class="depot-wert klein">{chf(p.wert_chf)}</span>
+        {tag && <span class="depot-tag"><Betrag x={tag.chf} /> <Veraenderung x={tag.pct} /> <span class="meta">am {datum(tag.datum, false)}</span></span>}
+        <span class="meta">{p.menge} Stück zu {kurs(p.kurs, p.waehrung)}{p.art === "CFD" ? `, Engagement ${chf(p.engagement_chf)}` : ""}</span>
       </div>
-      {p.seit && <p class="lese klein abstand-o">Seit dem ersten Kauf: Welt <Veraenderung x={p.welt_seit_kauf} />{p.benchmark ? <>, Thema {p.benchmark} <Veraenderung x={p.thema_seit_kauf} /></> : ""}.</p>}
+      <div class="abstand-o">
+        {zeilen === null ? <p class="meta">Kurse werden geladen.</p> : zeilen.length > 1
+          ? <Kurschart titel={`${p.name}, Tageskurse in ${p.waehrung}`} zeilen={zeilen} stufen={[]} waehrung={p.waehrung} />
+          : <p class="meta">Für diesen Titel liegen noch keine Kurse im Archiv.</p>}
+      </div>
+      <div class="kennzahlen abstand-o">
+        <Kennzahl wert={<Betrag x={p.gv_chf} />} etikett="Seit Kauf" zusatz={<>{p.gv_pct == null ? "" : <Veraenderung x={p.gv_pct / 100} />} Einstand {chf(p.einstand_chf)}</>} />
+        <Kennzahl wert={anteil(p.gewicht)} etikett="Gewicht" zusatz={`Basis ${chf(basisChf(p))}`} />
+        <Kennzahl wert={p.seit ? datum(p.seit) : "–"} etikett="Im Bestand seit" />
+        {p.seit && <Kennzahl wert={<Veraenderung x={p.welt_seit_kauf} />} etikett="Welt seit Kauf" zusatz={p.benchmark ? <>Thema {p.benchmark} <Veraenderung x={p.thema_seit_kauf} /></> : undefined} />}
+      </div>
       {c && <p class="abstand-o"><a href={`#/call/${c.id}`} onClick={zu}>Zum Call {c.id} der Redaktion ({c.art === "kauf" ? "Kauf" : "Warnung"}, {offen(c) ? "offen" : "abgeschlossen"})</a></p>}
-      <label class="feld abstand-o">Thema dieser Position
-        <input value={thema} onInput={(e) => setThema((e.target as HTMLInputElement).value)} maxLength={60} />
-      </label>
       <div class="knopfreihe">
-        <button class="knopf" onClick={() => { zu(); order({ symbol: p.yahoo || "", name: p.name, waehrung: p.waehrung, saxo: p.saxo, richtung: "verkauf", thema: p.thema }); }}>Verkauf rechnen</button>
-        <button class="knopf leise" onClick={speichern} disabled={!p.yahoo || thema === p.thema}>Thema speichern</button>
+        <button class="knopf" onClick={() => { zu(); order({ symbol: p.yahoo || "", name: p.name, waehrung: p.waehrung, saxo: p.saxo, richtung: "kauf", thema: p.thema }); }}>Kauf rechnen</button>
+        <button class="knopf leise" onClick={() => { zu(); order({ symbol: p.yahoo || "", name: p.name, waehrung: p.waehrung, saxo: p.saxo, richtung: "verkauf", thema: p.thema }); }}>Verkauf rechnen</button>
       </div>
-      {gespeichert && <p class="meta" role="status">{gespeichert}</p>}
+      <details class="mehr abstand-o">
+        <summary>Thema ändern</summary>
+        <label class="feld">Thema dieser Position
+          <input value={thema} onInput={(e) => setThema((e.target as HTMLInputElement).value)} maxLength={60} />
+        </label>
+        <div class="knopfreihe"><button class="knopf leise" onClick={speichern} disabled={!p.yahoo || thema === p.thema}>Thema speichern</button></div>
+        {gespeichert && <p class="meta" role="status">{gespeichert}</p>}
+      </details>
     </Blatt>
   );
 }
