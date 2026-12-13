@@ -1,59 +1,8 @@
-// Zwei weitere Bilder ohne Bibliothek:
-// – Depot-Karte: Treemap (squarified, Bruls/Huizing/van Wijk) – Fläche = wirtschaftliches Engagement, Farbe = Gewinn/Verlust;
-//   jede Kachel öffnet die Position.
-// – Streuung: jede Idee als Punkt (Datum × Vorsprung gegen die Welt), Autor gegen dich, mit beiden Mittelwerten.
+// Streuung ohne Bibliothek: jede Idee als Punkt (Datum × Vorsprung gegen die Welt), Autor gegen dich, mit beiden Mittelwerten.
+// (Die Depot-Karte als Treemap ist seit 3.4 durch die Aufteilung als Band auf der Depotseite ersetzt.)
 import { useState } from "preact/hooks";
-import { datum, kurzName, pct } from "./format.js";
+import { datum, pct } from "./format.js";
 import { entzerren, schoeneSchritte, useBreite } from "./diagramm.js";
-import type { Position } from "./typen.js";
-
-// ------------------------------------------------------------------ Treemap
-interface Kachel<T> { x: number; y: number; w: number; h: number; t: T }
-function quadrate<T>(teile: { a: number; t: T }[], x: number, y: number, w: number, h: number): Kachel<T>[] {
-  const summe = teile.reduce((s, q) => s + q.a, 0) || 1;
-  let rest = teile.map((q) => ({ a: (q.a / summe) * w * h, t: q.t }));
-  const aus: Kachel<T>[] = [];
-  // schlechtestes Seitenverhältnis einer Reihe entlang der kurzen Seite k
-  const schlecht = (r: { a: number }[], k: number) => {
-    const s = r.reduce((n, q) => n + q.a, 0), max = Math.max(...r.map((q) => q.a)), min = Math.min(...r.map((q) => q.a));
-    return Math.max((k * k * max) / (s * s), (s * s) / (k * k * min));
-  };
-  while (rest.length) {
-    const k = Math.min(w, h);
-    let n = 1;
-    while (n < rest.length && schlecht(rest.slice(0, n + 1), k) <= schlecht(rest.slice(0, n), k)) n++;
-    const reihe = rest.slice(0, n), s = reihe.reduce((m, q) => m + q.a, 0);
-    if (w >= h) { const b = s / h; let yy = y; for (const q of reihe) { aus.push({ x, y: yy, w: b, h: q.a / b, t: q.t }); yy += q.a / b; } x += b; w -= b; }
-    else { const b = s / w; let xx = x; for (const q of reihe) { aus.push({ x: xx, y, w: q.a / b, h: b, t: q.t }); xx += q.a / b; } y += b; h -= b; }
-    rest = rest.slice(n);
-  }
-  return aus;
-}
-
-export function DepotKarte({ positionen, oeffnen }: { positionen: Position[]; oeffnen: (p: Position) => void }) {
-  const [huelle, B] = useBreite(null);
-  const H = Math.round(Math.min(340, Math.max(220, B * 0.55)));
-  const teile = positionen.filter((p) => Math.abs(p.engagement_chf) > 0).map((p) => ({ a: Math.abs(p.engagement_chf), t: p })).sort((a, b) => b.a - a.a);
-  const kacheln = quadrate(teile, 0, 0, B, H);
-  const gv = (p: Position) => p.gv_pct != null ? p.gv_pct / 100 : p.einstand_chf ? p.gv_chf / Math.abs(p.einstand_chf) : p.engagement_chf ? p.gv_chf / Math.abs(p.engagement_chf) : 0;
-  return (
-    <div class="depotkarte" ref={huelle} style={`height:${H}px`}>
-      {kacheln.map(({ x, y, w, h, t: p }) => {
-        const g = gv(p), st = Math.min(1, Math.abs(g) / 0.25);
-        const farbe = Math.abs(g) < 0.0005 ? "var(--flaeche-2)" : `color-mix(in srgb, var(${g > 0 ? "--gewinn" : "--verlust"}) ${Math.round(10 + 30 * st)}%, var(--flaeche))`;
-        const stufe = w < 76 || h < 46 ? 0 : h < 80 ? 1 : 2;
-        return (
-          <button key={p.saxo} type="button" class={`kachel${h > 130 ? " hoch" : ""}`} onClick={() => oeffnen(p)} title={`${p.name}: ${pct(p.gewicht)} des Depots, ${pct(g)}`}
-            aria-label={`${p.name}, Gewicht ${pct(p.gewicht, false)}, Gewinn oder Verlust ${pct(g)}`}
-            style={`left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;width:${Math.max(0, w - 2).toFixed(1)}px;height:${Math.max(0, h - 2).toFixed(1)}px;background:${farbe}`}>
-            {stufe > 0 && <><span class="kachel-name">{kurzName(p.name)}</span><span class="kachel-zahl">{pct(g)}</span></>}
-            {stufe > 1 && <span class="kachel-gewicht">{pct(p.gewicht, false)} des Depots</span>}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
 // ------------------------------------------------------------------ Streuung
 export interface Punkt { d: string; v: number; name: string; wer: "autor" | "du" }

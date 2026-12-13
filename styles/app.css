@@ -420,49 +420,99 @@ table.kompakt th { white-space: normal; }
 tbody tr:last-child td, tbody tr:last-child th { border-bottom: 0; }
 th button { background: none; border: 0; padding: 0; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; min-height: 24px; }
 
-/* Positionen: eine Zeile je Position (Name, Gewicht als Spur, Gewinn/Verlust); Antippen öffnet sie */
+/* Depot 3.4: aufgebaut wie die Depotseite verbreiteter Broker-Apps (Wert und Tag oben, Zeiträume, Beweger, Positionen
+   mit Mini-Chart und umschaltbarer Zahl, Aufteilung als schmales Band) */
+.depot-oben { display: grid; gap: 22px; }
+@media (min-width: 64rem) { .depot-oben { grid-template-columns: 17rem minmax(0, 1fr); gap: 40px; align-items: start; } }
+.depot-kopf { display: flex; flex-direction: column; gap: 4px; }
+.depot-wert { font: 500 clamp(2.25rem, 11vw, 3.25rem)/1 var(--serif); font-variation-settings: "opsz" 72; letter-spacing: -0.02em; }
+.depot-wert.klein { font-size: 2rem; }
+.depot-tag { margin: 4px 0 0; font: 500 1.125rem/1.3 var(--serif); }
+.depot-tag .meta { font-family: var(--sans); font-weight: 400; }
+.nebenzahlen { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; margin: 14px 0 0; padding: 12px 0 0; border-top: 1px solid var(--linie); }
+.nebenzahlen li { display: flex; flex-direction: column; gap: 1px; }
+.verlauf-satz { margin: 0 0 8px; font: 400 1.0625rem/1.45 var(--serif); }
+.depot-verlauf .diagramm-kopf { display: none; }
+.zeitraum.voll { display: flex; width: 100%; margin-top: 10px; }
+.zeitraum.voll button { flex: 1 1 0; min-height: 40px; }
+.beweger ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid var(--tinte); }
+@media (min-width: 48rem) { .beweger ul { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.beweger li { border-bottom: 1px solid var(--linie); min-width: 0; }
+.beweger li:nth-child(odd) { border-right: 1px solid var(--linie); }
+@media (min-width: 48rem) { .beweger li { border-right: 1px solid var(--linie); } .beweger li:last-child { border-right: 0; } }
+.beweger button { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 10px 12px 11px; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; font: inherit; min-height: 44px; }
+.beweger li:nth-child(odd) button { padding-left: 0; }
+.bw-name { font-size: var(--t-meta); color: var(--schiefer); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bw-pct { font: 500 1.375rem/1.1 var(--serif); font-variation-settings: "opsz" 48; }
+
 .positionen { list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid var(--tinte); }
 .positionen > li { border-bottom: 1px solid var(--linie); }
-.pos-zeile {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name gv" "gewicht gv"; gap: 4px 14px; align-items: center;
-  width: 100%; padding: 11px 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; font: inherit;
+.pos-zeile, .cash-zeile {
+  display: grid; grid-template-columns: minmax(0, 1fr) 72px 6.75rem; gap: 4px 12px; align-items: center;
+  width: 100%; padding: 11px 0; border: 0; background: none; color: inherit; text-align: left; font: inherit;
 }
+.pos-zeile { cursor: pointer; }
 .pos-zeile:hover b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.15em; }
-.pos-name { grid-area: name; display: flex; flex-direction: column; min-width: 0; }
-.pos-name b { font: 500 1.0625rem/1.25 var(--serif); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pos-name { display: flex; flex-direction: column; min-width: 0; }
+.pos-name b { font: 500 1.0625rem/1.25 var(--serif); overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .pos-name .meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pos-gewicht { grid-area: gewicht; display: grid; grid-template-columns: minmax(0, 1fr) 3.5rem; align-items: center; gap: 8px; }
-.pos-gewicht .spur { height: 6px; background: var(--flaeche-2); position: relative; overflow: hidden; }
-.pos-gewicht .spur span { position: absolute; inset: 0 auto 0 0; background: var(--balken); }
-.pos-gewicht .meta { text-align: right; }
-.pos-wert { display: none; }
-.pos-gv { grid-area: gv; display: flex; flex-direction: column; align-items: flex-end; text-align: right; font: 500 1.0625rem/1.2 var(--serif); white-space: nowrap; }
+.spark { width: 72px; height: 26px; display: block; }
+.spark polyline { fill: none; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.spark.plus polyline { stroke: var(--gewinn); } .spark.minus polyline { stroke: var(--verlust); }
+.pos-wert { display: none; text-align: right; }
+.pos-zahl { display: flex; flex-direction: column; align-items: flex-end; text-align: right; font: 500 1.0625rem/1.2 var(--serif); white-space: nowrap; }
+.pos-zahl .meta { font-family: var(--sans); font-weight: 400; }
+.zeige-tag .pos-zahl:not(.tag), .zeige-seit .pos-zahl:not(.seit), .zeige-gewicht .pos-zahl:not(.gewicht) { display: none; }
+.cash-zeile .pos-name b { font-style: italic; }
+.pos-kopf { display: none; }
+.nur-handy { margin-top: 4px; }
 @media (min-width: 48rem) {
-  .pos-zeile { grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) 6.5rem 7rem; grid-template-areas: "name gewicht wert gv"; }
-  .pos-wert { display: block; grid-area: wert; text-align: right; }
+  .nur-handy { display: none; }
+  .pos-zeile, .cash-zeile, .pos-kopf { grid-template-columns: minmax(0, 2.2fr) 80px repeat(4, minmax(0, 1fr)); }
+  .pos-kopf { display: grid; gap: 4px 12px; margin-top: 14px; padding-bottom: 6px; }
+  .pos-kopf span:nth-child(n+3) { text-align: right; }
+  .pos-wert { display: block; }
+  .positionen .pos-zahl { display: flex !important; }
+  .pos-zahl.gewicht .meta, .cash-betrag { display: none; }
+  .spark { width: 80px; }
 }
+.cash-strich { display: none; }
+@media (min-width: 48rem) { .cash-strich { display: inline; } }
+@media (min-width: 64rem) { .depot-oben .depot-wert { font-size: 2.75rem; white-space: nowrap; } }
+.pos-blatt-kopf { display: flex; flex-direction: column; gap: 4px; }
+
+/* Aufteilung: schmales Band über das ganze Depot, Legende in Spalten (Farben geprüft: Helligkeit, Buntheit, Abstand
+   benachbarter Farben auch bei Farbschwäche; Cash schraffiert wie im Gewichtsband, «Weitere» grau) */
+.aufteilung-flaeche { margin: 14px 0 0; }
+.aufteilung-band { display: flex; gap: 2px; height: 10px; }
+.aufteilung-band span { flex: 1 1 0; min-width: 2px; background: var(--k); }
+.aufteilung-band span:first-child { border-radius: 2px 0 0 2px; }
+.aufteilung-band span:last-child { border-radius: 0 2px 2px 0; }
+.aufteilung-legende { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 6px 20px; font-size: var(--t-meta); line-height: 1.3; }
+.aufteilung-legende li { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.aufteilung-legende .farbe { flex: none; width: 10px; height: 10px; border-radius: 2px; margin-top: 0.2em; }
+.aufteilung-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.aufteilung-prozent { white-space: nowrap; }
+.weitere-knopf { flex: 1; min-width: 0; min-height: 24px; margin: -4px 0; padding: 0; background: none; border: 0; color: var(--akzent); font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 0.18em; cursor: pointer; }
+.aufteilung-weitere { margin: 8px 0 0; }
+@media (min-width: 48rem) {
+  .aufteilung-legende { display: flex; flex-wrap: wrap; gap: 6px 28px; }
+  .aufteilung-name, .weitere-knopf { flex: none; }
+}
+.farbe { width: 12px; height: 12px; background: var(--k); }
+.k0 { --k: #2d54bc; } .k1 { --k: #dea143; } .k2 { --k: #007596; } .k3 { --k: #cf88c8; } .k4 { --k: #5f3d8e; } .kw { --k: #a59c8c; }
+.kc { --k: repeating-linear-gradient(45deg, var(--flaeche-2) 0 3px, var(--linie-stark) 3px 5px); }
+@media (prefers-color-scheme: dark) {
+  .k0 { --k: #6586e7; } .k1 { --k: #ca8e2c; } .k2 { --k: #007596; } .k3 { --k: #c579be; } .k4 { --k: #714ca6; } .kw { --k: #9c9484; }
+}
+.abstand-gross { margin-top: 32px; }
+
 .knopf-text {
   background: none; border: 0; padding: 0; color: var(--tinte); font: 500 1.125rem/1.3 var(--serif); text-align: left; cursor: pointer; min-height: 24px;
   text-decoration: underline; text-decoration-color: var(--linie-stark); text-decoration-thickness: 1px; text-underline-offset: 0.2em;
 }
 .knopf-text:hover { text-decoration-color: currentColor; }
 .knopf-text:disabled { cursor: default; text-decoration: none; }
-
-/* Depot: eine Hauptzahl, Nebenzahlen in einer Zeile, Gewichtsband */
-.depot-kopf { display: flex; flex-direction: column; gap: 4px; }
-.depot-wert { font: 500 clamp(2.25rem, 11vw, 3.25rem)/1 var(--serif); font-variation-settings: "opsz" 72; letter-spacing: -0.02em; }
-.depot-satz { margin: 6px 0 0; font: 400 1.0625rem/1.45 var(--serif); }
-.nebenzahlen { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 12px 0 0; padding: 10px 0 0; border-top: 1px solid var(--linie); }
-.nebenzahlen li { display: flex; flex-direction: column; gap: 1px; }
-.gewichtsband { margin: 14px 0 0; }
-.gewichtsband .band { display: flex; gap: 2px; height: 14px; }
-.gewichtsband .band span { min-width: 2px; }
-.gewichtsband .b0 { background: var(--balken); }
-.gewichtsband .b1 { background: color-mix(in srgb, var(--balken) 70%, var(--papier)); }
-.gewichtsband .b2 { background: color-mix(in srgb, var(--balken) 45%, var(--papier)); }
-.gewichtsband .cash { background: repeating-linear-gradient(45deg, var(--flaeche-2) 0 4px, var(--linie) 4px 8px); }
-.gewichtsband figcaption { display: flex; justify-content: space-between; margin-top: 4px; }
-.abstand-gross { margin-top: 32px; }
 
 /* ------------------------------------------------------------ Balken (Gewichte) */
 .gewichte { display: grid; gap: 10px; }
@@ -646,18 +696,6 @@ g[class^="stufe-"] text { font: 600 12px var(--sans); }
 .stufe-limit line, line.stufe-limit { stroke: var(--akzent); } g.stufe-limit text { fill: var(--akzent); }
 .stufe-aus line, line.stufe-aus { stroke: var(--schiefer); stroke-dasharray: 2 3; } g.stufe-aus text { fill: var(--schiefer); }
 .tip-marke { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--linie); font-size: var(--t-meta); }
-.depotkarte { position: relative; margin-top: 12px; }
-.kachel {
-  position: absolute; display: flex; flex-direction: column; justify-content: flex-start; align-items: flex-start; gap: 3px; padding: 7px 9px; overflow: hidden;
-  border: 0; outline-offset: -2px; color: var(--tinte); text-align: left; cursor: pointer; font: 400 var(--t-meta)/1.25 var(--sans); transition: filter 120ms;
-}
-.kachel:hover { filter: brightness(0.96); }
-.kachel > span { flex-shrink: 0; max-width: 100%; }
-.kachel-name { font: 500 0.9375rem/1.2 var(--serif); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kachel.hoch .kachel-name { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.kachel.hoch .kachel-gewicht { margin-top: auto; }
-.kachel-zahl { font: 500 1.25rem/1 var(--serif); }
-.kachel-gewicht { color: var(--tinte); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .streuung .pkt-autor { fill: var(--akzent); stroke: var(--papier); stroke-width: 1.5; }
 .streuung .pkt-du { fill: var(--tinte); stroke: var(--papier); stroke-width: 1.5; }
 .legende .pkt-autor { fill: var(--akzent); } .legende .pkt-du { fill: var(--tinte); }

@@ -1,0 +1,133 @@
+// Depot wie in Broker-Apps (Trade Republic, Saxo, Parqet): Veränderung am letzten Tag, Zeiträume mit Vergleich zur Welt,
+// Tagesveränderung je Position aus dem Kursarchiv, Gewinner und Verlierer. Ohne Preact, damit die Einheitstests es laden.
+//
+// Ein- und Auszahlungen: Das Werk liefert den zeitgewichteten Index des Depots und seinen Wert. Daraus ergibt sich der
+// Zahlungsfluss je Tag (Wert minus Wert des Vortags mal Indexschritt). Das Schattendepot Welt hat dieselben Flüsse;
+// zieht man sie ab, entsteht auch für die Welt eine zeitgewichtete Rendite. Der Vorsprung in Franken über einen
+// Zeitraum ist die Differenz der beiden Wertveränderungen, weil sich die Flüsse dort aufheben.
+import type { DepotAnalyse, Kurszeile, Position } from "./typen.js";
+
+export type Zeitraum = "1W" | "1M" | "3M" | "YTD" | "MAX";
+export const ZEITRAEUME: [Zeitraum, string][] = [["1W", "1W"], ["1M", "1M"], ["3M", "3M"], ["YTD", "YTD"], ["MAX", "Max"]];
+
+type Verlauf = DepotAnalyse["verlauf"];
+
+/** Erster Tag des Zeitraums (ISO); der Ausgangswert ist der letzte Schluss an oder vor diesem Tag. */
+export function zeitraumAb(z: Zeitraum, bis: string, erster: string): string {
+  const d = new Date(bis + "T12:00:00Z");
+  if (z === "1W") d.setUTCDate(d.getUTCDate() - 7);
+  else if (z === "1M") d.setUTCMonth(d.getUTCMonth() - 1);
+  else if (z === "3M") d.setUTCMonth(d.getUTCMonth() - 3);
+  else if (z === "YTD") return `${Number(bis.slice(0, 4)) - 1}-12-31` < erster ? erster : `${Number(bis.slice(0, 4)) - 1}-12-31`;
+  else return erster;
+  const ab = d.toISOString().slice(0, 10);
+  return ab < erster ? erster : ab;
+}
+
+/** Index des Ausgangspunkts: letzter Punkt an oder vor «ab», sonst der erste. */
+function start(daten: string[], ab: string): number {
+  let i = 0;
+  for (let j = 0; j < daten.length; j++) if (daten[j] <= ab) i = j;
+  return i;
+}
+
+export interface Bereich {
+  ab: string; bis: string;
+  depot: { d: string; v: number }[]; welt: { d: string; v: number }[]; kern: { d: string; v: number }[];
+  rendite: { depot: number | null; welt: number | null; kern: number | null };
+  /** Wertveränderung ohne Ein- und Auszahlungen. */
+  gewinnChf: number | null;
+  /** Vorsprung gegen das Schattendepot Welt in Franken über den Zeitraum. */
+  vorsprungChf: number | null;
+}
+
+/** Zeitgewichtete Reihe eines Schattendepots: Flüsse des Depots abziehen, dann verketten. */
+function schattenIndex(v: Verlauf, schatten: { datum: string; wert: number }[]): Map<string, number> {
+  const fluss = new Map<string, number>();
+  for (let i = 1; i < v.depot.length; i++) {
+    const a = v.depot[i - 1], b = v.depot[i];
+    fluss.set(b.datum, b.wert - a.wert * (b.index / a.index));
+  }
+  const aus = new Map<string, number>();
+  let idx = 1;
+  schatten.forEach((p, i) => {
+    if (i > 0) { const vor = schatten[i - 1]; idx *= vor.wert ? (p.wert - (fluss.get(p.datum) ?? 0)) / vor.wert : 1; }
+    aus.set(p.datum, idx);
+  });
+  return aus;
+}
+
+export function bereich(v: Verlauf, z: Zeitraum): Bereich | null {
+  const dep = v.depot;
+  if (dep.length < 2) return null;
+  const bis = dep[dep.length - 1].datum;
+  const ab = zeitraumAb(z, bis, dep[0].datum);
+  const i0 = start(dep.map((p) => p.datum), ab);
+  const teil = dep.slice(i0);
+  const welt = schattenIndex(v, v.welt), kern = schattenIndex(v, v.kern);
+  const reihe = (m: Map<string, number>) => {
+    const basis = m.get(teil[0].datum);
+    return basis ? teil.filter((p) => m.has(p.datum)).map((p) => ({ d: p.datum, v: m.get(p.datum)! / basis - 1 })) : [];
+  };
+  const depot = teil.map((p) => ({ d: p.datum, v: p.index / teil[0].index - 1 }));
+  let gewinn = 0;
+  for (let i = 1; i < teil.length; i++) gewinn += teil[i - 1].wert * (teil[i].index / teil[i - 1].index - 1);
+  const w = reihe(welt), k = reihe(kern);
+  const wertAm = (r: { datum: string; wert: number }[], d: string) => r.find((x) => x.datum === d)?.wert;
+  const w0 = wertAm(v.welt, teil[0].datum), w1 = wertAm(v.welt, bis);
+  const vorsprung = w0 != null && w1 != null ? (teil[teil.length - 1].wert - teil[0].wert) - (w1 - w0) : null;
+  return {
+    ab: teil[0].datum, bis, depot, welt: w, kern: k,
+    rendite: { depot: depot[depot.length - 1].v, welt: w.length > 1 ? w[w.length - 1].v : null, kern: k.length > 1 ? k[k.length - 1].v : null },
+    gewinnChf: Math.round(gewinn * 100) / 100, vorsprungChf: vorsprung == null ? null : Math.round(vorsprung * 100) / 100,
+  };
+}
+
+/** Veränderung des Depots am letzten Tag (aus dem Verlauf, ohne Ein- und Auszahlungen). */
+export function letzterTag(v: Verlauf): { datum: string; chf: number; pct: number } | null {
+  const d = v.depot;
+  if (d.length < 2) return null;
+  const a = d[d.length - 2], b = d[d.length - 1];
+  const r = b.index / a.index - 1;
+  return { datum: b.datum, chf: Math.round(a.wert * r * 100) / 100, pct: r };
+}
+
+/** Die Basis, auf der sich eine Position täglich bewegt: bei CFD das Engagement, sonst der Wert. */
+export function basisChf(p: Position): number { return p.art === "CFD" ? p.engagement_chf : p.wert_chf; }
+
+export interface Tag { datum: string; pct: number; chf: number }
+/** Tagesveränderung einer Position in Franken: letzte zwei Schlusskurse bis zum Saxo-Stand, mit Wechselkurs. */
+export function tagPosition(p: Position, zeilen: Kurszeile[], fx: Kurszeile[] | null, bis: string | null): Tag | null {
+  const z = zeilen.filter((x) => !bis || x.datum <= bis);
+  if (z.length < 2) return null;
+  const a = z[z.length - 2], b = z[z.length - 1];
+  const fxAm = (d: string) => { if (!fx) return 1; let k: number | null = null; for (const x of fx) if (x.datum <= d) k = x.schluss; return k ?? fx[0]?.schluss ?? 1; };
+  if (!a.schluss || !fxAm(a.datum)) return null;
+  const pct = (b.schluss * fxAm(b.datum)) / (a.schluss * fxAm(a.datum)) - 1;
+  const heute = basisChf(p);
+  return { datum: b.datum, pct, chf: Math.round((heute - heute / (1 + pct)) * 100) / 100 };
+}
+
+/** Gewinner und Verlierer des Tages nach Franken, je höchstens zwei. */
+export function beweger<T extends { tag: Tag | null }>(zeilen: T[]): { hoch: T[]; tief: T[] } {
+  const mit = zeilen.filter((z) => z.tag && Math.abs(z.tag.chf) >= 0.5);
+  return {
+    hoch: mit.filter((z) => z.tag!.chf > 0).sort((a, b) => b.tag!.chf - a.tag!.chf).slice(0, 2),
+    tief: mit.filter((z) => z.tag!.chf < 0).sort((a, b) => a.tag!.chf - b.tag!.chf).slice(0, 2),
+  };
+}
+
+/** Teil der Aufteilung mit Farbklasse (k0–k4 je eine geprüfte Farbe, kw grau, kc Cash schraffiert). */
+export interface Anteil { name: string; g: number; k: string; weitere?: true }
+/** Aufteilung für Band und Legende: die fünf grössten Teile, ein Rest ab zwei Teilen als «Weitere», Cash zuletzt.
+ *  Teile ohne positives Gewicht (Short) erscheinen nicht im Band. */
+export function aufteilung(teile: { name: string; gewicht: number | null }[], cash: number | null): { liste: Anteil[]; rest: { name: string; gewicht: number }[] } {
+  const sortiert = teile.filter((t) => (t.gewicht || 0) > 0).map((t) => ({ name: t.name, gewicht: t.gewicht as number }))
+    .sort((a, b) => b.gewicht - a.gewicht);
+  const n = sortiert.length <= 6 ? sortiert.length : 5;    // ein einzelner sechster Teil braucht kein «Weitere»
+  const haupt = sortiert.slice(0, n), rest = sortiert.slice(n), c = Math.max(0, cash || 0);
+  const liste: Anteil[] = haupt.map((t, i) => ({ name: t.name, g: t.gewicht, k: i < 5 ? `k${i}` : "kw" }));
+  if (rest.length) liste.push({ name: "Weitere", g: rest.reduce((s, t) => s + t.gewicht, 0), k: "kw", weitere: true });
+  if (c > 0) liste.push({ name: "Cash", g: c, k: "kc" });
+  return { liste, rest };
+}
