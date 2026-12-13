@@ -149,14 +149,33 @@ function Spark({ werte }: { werte: number[] | null }) {
   return <svg class={`spark ${r}`} viewBox={`0 0 ${w} ${h}`} aria-hidden="true" preserveAspectRatio="none"><polyline points={pts} /></svg>;
 }
 
-/** Aufteilung kompakt: ein schmales Band über das ganze Depot, darunter die Legende in Spalten. Die fünf grössten Teile
- *  in eigenen Farben, der Rest als «Weitere» (aufklappbar), Cash schraffiert. Das Band ist Bild, die Legende der Inhalt. */
+/** Aufteilung kompakt: auf dem Handy ein kleiner Ring neben der Legende, am Laptop ein schmales Band über der Legende.
+ *  Die fünf grössten Teile in eigenen Farben, der Rest als «Weitere» (aufklappbar), Cash schraffiert. Ring und Band
+ *  sind Bild, die Legende ist der Inhalt. */
 function Aufteilung({ teile, cash }: { teile: { name: string; gewicht: number | null }[]; cash: number | null }) {
   const [alle, setAlle] = useState(false);
   const { liste, rest } = aufteilung(teile, cash);
   if (!liste.length) return <p class="meta abstand-o">Keine Positionen.</p>;
+  const summe = liste.reduce((s, x) => s + x.g, 0) || 1, r = 40, u = 2 * Math.PI * r, luecke = liste.length > 1 ? 2 : 0;
+  let lauf = 0;
   return (
     <figure class="aufteilung-flaeche">
+      <svg class="aufteilung-ring" viewBox="0 0 100 100" aria-hidden="true">
+        <defs>
+          <pattern id="aufteilung-schraffur" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect class="schraffur-grund" width="4" height="4" /><rect class="schraffur-strich" width="1.6" height="4" />
+          </pattern>
+        </defs>
+        {liste.map((t, i) => {
+          const l = (t.g / summe) * u, el = (
+            <circle key={i} class={t.k} cx="50" cy="50" r={r} stroke-dasharray={`${Math.max(0.6, l - luecke).toFixed(2)} ${u.toFixed(2)}`} stroke-dashoffset={(-lauf).toFixed(2)}>
+              <title>{`${t.name}: ${anteil(t.g)}`}</title>
+            </circle>
+          );
+          lauf += l;
+          return el;
+        })}
+      </svg>
       <div class="aufteilung-band" aria-hidden="true">
         {liste.map((t, i) => <span key={i} class={t.k} style={`flex-grow:${t.g.toFixed(4)}`} title={`${t.name}: ${anteil(t.g)}`} />)}
       </div>

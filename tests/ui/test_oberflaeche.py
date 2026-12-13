@@ -254,7 +254,7 @@ def test_antwort_zuerst(adresse, browser):
     assert pg.locator(".pos-zahl.tag").first.is_visible() and not pg.locator(".pos-zahl.seit").first.is_visible()
     pg.get_by_role("button", name="Seit Kauf").click()
     assert pg.locator(".pos-zahl.seit").first.is_visible() and not pg.locator(".pos-zahl.tag").first.is_visible()
-    assert pg.locator(".aufteilung-band span").count() == pg.locator(".aufteilung-legende li").count() == 5
+    assert pg.locator(".aufteilung-ring circle").count() == pg.locator(".aufteilung-band span").count() == pg.locator(".aufteilung-legende li").count() == 5
     assert pg.locator(".aufteilung-flaeche").bounding_box()["height"] < 140, "Aufteilung zu hoch"
     pg.locator(".pos-zeile").first.click()
     assert pg.get_by_role("dialog").is_visible() and pg.get_by_role("button", name="Kauf rechnen", exact=True).is_visible()

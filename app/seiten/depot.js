@@ -55,7 +55,13 @@ function Aufteilung({ teile, cash }) {
     const { liste, rest } = aufteilung(teile, cash);
     if (!liste.length)
         return _jsx("p", { class: "meta abstand-o", children: "Keine Positionen." });
-    return (_jsxs("figure", { class: "aufteilung-flaeche", children: [_jsx("div", { class: "aufteilung-band", "aria-hidden": "true", children: liste.map((t, i) => _jsx("span", { class: t.k, style: `flex-grow:${t.g.toFixed(4)}`, title: `${t.name}: ${anteil(t.g)}` }, i)) }), _jsx("ul", { class: "aufteilung-legende", children: liste.map((t, i) => (_jsxs("li", { children: [_jsx("span", { class: `farbe ${t.k}`, "aria-hidden": "true" }), t.weitere
+    const summe = liste.reduce((s, x) => s + x.g, 0) || 1, r = 40, u = 2 * Math.PI * r, luecke = liste.length > 1 ? 2 : 0;
+    let lauf = 0;
+    return (_jsxs("figure", { class: "aufteilung-flaeche", children: [_jsxs("svg", { class: "aufteilung-ring", viewBox: "0 0 100 100", "aria-hidden": "true", children: [_jsx("defs", { children: _jsxs("pattern", { id: "aufteilung-schraffur", width: "4", height: "4", patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)", children: [_jsx("rect", { class: "schraffur-grund", width: "4", height: "4" }), _jsx("rect", { class: "schraffur-strich", width: "1.6", height: "4" })] }) }), liste.map((t, i) => {
+                        const l = (t.g / summe) * u, el = (_jsx("circle", { class: t.k, cx: "50", cy: "50", r: r, "stroke-dasharray": `${Math.max(0.6, l - luecke).toFixed(2)} ${u.toFixed(2)}`, "stroke-dashoffset": (-lauf).toFixed(2), children: _jsx("title", { children: `${t.name}: ${anteil(t.g)}` }) }, i));
+                        lauf += l;
+                        return el;
+                    })] }), _jsx("div", { class: "aufteilung-band", "aria-hidden": "true", children: liste.map((t, i) => _jsx("span", { class: t.k, style: `flex-grow:${t.g.toFixed(4)}`, title: `${t.name}: ${anteil(t.g)}` }, i)) }), _jsx("ul", { class: "aufteilung-legende", children: liste.map((t, i) => (_jsxs("li", { children: [_jsx("span", { class: `farbe ${t.k}`, "aria-hidden": "true" }), t.weitere
                             ? _jsxs("button", { type: "button", class: "weitere-knopf", "aria-expanded": alle ? "true" : "false", onClick: () => setAlle(!alle), children: ["Weitere (", rest.length, ")"] })
                             : _jsx("span", { class: "aufteilung-name", children: t.name }), _jsx("span", { class: "aufteilung-prozent", children: anteil(t.g) })] }, i))) }), alle && rest.length > 0 && _jsx("p", { class: "meta aufteilung-weitere", children: rest.map((t) => `${t.name}\u00a0${anteil(t.gewicht).replace(/ /g, "\u00a0")}`).join(" · ") })] }));
 }
