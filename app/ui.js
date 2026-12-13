@@ -99,10 +99,6 @@ export function Blatt({ titel, zu, children }) {
 export function Segmente({ wert, optionen, setzen, etikett }) {
     return (_jsx("div", { class: "segmente", role: "group", "aria-label": etikett, children: optionen.map(([w, t]) => _jsx("button", { type: "button", "aria-pressed": w === wert ? "true" : "false", onClick: () => setzen(w), children: t }, w)) }));
 }
-export function Gewichte({ teile, beschriftung }) {
-    const max = Math.max(1, ...teile.map((t) => t.gewicht || 0));
-    return (_jsx("div", { class: "gewichte", role: "list", "aria-label": beschriftung, children: teile.map((t) => (_jsxs("div", { class: "gewicht", role: "listitem", children: [_jsx("span", { children: t.name }), _jsx("span", { class: "spur", "aria-hidden": "true", children: _jsx("span", { class: (t.gewicht || 0) > 1 ? "ueber" : "", style: `width:${Math.max(0, ((t.gewicht || 0) / max) * 100)}%` }) }), _jsx("span", { class: "prozent", children: t.gewicht == null ? "–" : `${(t.gewicht * 100).toLocaleString("de-CH", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} %` })] }, t.name))) }));
-}
 export function leiterVon(c) {
     if (c.art === "warnung")
         return null;

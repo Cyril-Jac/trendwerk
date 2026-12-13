@@ -1,4 +1,4 @@
-// Bausteine der Oberfläche: Zeichen, Zahlen, Etiketten, Zustände, Blatt (ziehbarer Dialog), Segmente, Gewichte,
+// Bausteine der Oberfläche: Zeichen, Zahlen, Etiketten, Zustände, Blatt (ziehbarer Dialog), Segmente,
 // Kursleiter (Stopp – Einstieg – Schluss – Ziel) und Zeitleiste eines Calls.
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -133,22 +133,6 @@ export function Segmente<T extends string>({ wert, optionen, setzen, etikett }: 
   return (
     <div class="segmente" role="group" aria-label={etikett}>
       {optionen.map(([w, t]) => <button key={w} type="button" aria-pressed={w === wert ? "true" : "false"} onClick={() => setzen(w)}>{t}</button>)}
-    </div>
-  );
-}
-
-// ------------------------------------------------------------------ Gewichte (Balken, eine Farbe; über 100 % schraffiert)
-export function Gewichte({ teile, beschriftung }: { teile: { name: string; gewicht: number | null; chf?: number }[]; beschriftung: string }) {
-  const max = Math.max(1, ...teile.map((t) => t.gewicht || 0));
-  return (
-    <div class="gewichte" role="list" aria-label={beschriftung}>
-      {teile.map((t) => (
-        <div class="gewicht" role="listitem" key={t.name}>
-          <span>{t.name}</span>
-          <span class="spur" aria-hidden="true"><span class={(t.gewicht || 0) > 1 ? "ueber" : ""} style={`width:${Math.max(0, ((t.gewicht || 0) / max) * 100)}%`} /></span>
-          <span class="prozent">{t.gewicht == null ? "–" : `${(t.gewicht * 100).toLocaleString("de-CH", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} %`}</span>
-        </div>
-      ))}
     </div>
   );
 }

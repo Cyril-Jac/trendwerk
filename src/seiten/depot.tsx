@@ -10,8 +10,8 @@ import { anteil, chf, chfDiff, datum, kurs, kurzName, pct, wann } from "../forma
 import { fxKurs, ticket } from "../rechnen.js";
 import { Diagramm, Kurschart } from "../diagramm.js";
 import { Blatt, Hinweis, Kennzahl, Klapp, Leer, Segmente, Veraenderung, Zeichen } from "../ui.js";
-import { aufteilung, basisChf, bereich, beweger, letzterTag, tagPosition, ZEITRAEUME, type Tag, type Zeitraum } from "../depotrechnen.js";
-import type { Anfrage, CallVoll, DepotAnalyse, Kurszeile, Position } from "../typen.js";
+import { aufteilung, basisChf, bereich, beweger, gvSumme, gvVon, letzterTag, tagPosition, ZEITRAEUME, type GvSumme, type Tag, type Zeitraum } from "../depotrechnen.js";
+import type { Anfrage, CallVoll, DepotAnalyse, Kurszeile, Position, Zerlegung } from "../typen.js";
 
 type Sicht = "thema" | "region" | "waehrung" | "art" | "topf";
 type Zeige = "tag" | "seit" | "gewicht";
@@ -33,6 +33,7 @@ export function Depot() {
   const [zeige, setZeige] = useState<Zeige>("tag");
   const [zr, setZr] = useState<Zeitraum>("1M");
   const [pos, setPos] = useState<Position | null>(null);
+  const [gvOffen, setGvOffen] = useState(false);
   const [k, setK] = useState<Record<string, Kurszeile[]> | null>(null);
   useEffect(() => { if (d) depotKurse(d).then(setK).catch(() => setK({})); }, [d?.berechnet]);
   if (!d) return <Leer titel="Die Depot-Sicht entsteht nach dem nächsten Abendlauf.">Sie rechnet nach US-Börsenschluss aus den Saxo-Daten.</Leer>;
@@ -43,7 +44,7 @@ export function Depot() {
     return { p, tag: z ? tagPosition(p, z, fx ? k![fx] || null : null, d.stand) : null, spark: z && z.length > 2 ? z.slice(-23).map((x) => x.schluss) : null };
   });
   const bw = beweger(zeilen);
-  const gvChf = d.positionen.reduce((n, p) => n + (p.gv_chf || 0), 0);
+  const gs = gvSumme(d.positionen);
   const tagDatum = zeilen.find((z) => z.tag)?.tag?.datum || lt?.datum || d.stand;
   const zrText = zr === "MAX" ? `seit ${datum(b?.ab, false)}` : zr === "YTD" ? "seit Jahresbeginn" : `in ${ZEITRAEUME.find((x) => x[0] === zr)![1].replace("W", " Woche").replace("1M", "1 Monat").replace("3M", "3 Monaten")}`;
   return (
@@ -56,7 +57,8 @@ export function Depot() {
           <div class="depot-wert">{chf(d.depotwert_chf)}</div>
           {lt && <p class="depot-tag"><Betrag x={lt.chf} /> <Veraenderung x={lt.pct} /> <span class="meta">am {datum(lt.datum, false)}</span></p>}
           <ul class="nebenzahlen">
-            <li><span class="kapital">Offene G/V</span><Betrag x={gvChf} /></li>
+            <li><span class="kapital">Offene G/V</span>
+              <button type="button" class="gv-knopf" aria-haspopup="dialog" onClick={() => setGvOffen(true)}><Betrag x={gs.total} /> <span class="gv-mehr">Details</span></button></li>
             <li><span class="kapital">Cash</span>{chf(d.cash_chf)}</li>
             <li><span class="kapital">Engagement</span>{chf(d.engagement_chf)}</li>
             <li><span class="kapital">Hebel</span>{d.hebel == null ? "–" : d.hebel.toLocaleString("de-CH", { maximumFractionDigits: 2 }) + "×"}</li>
@@ -109,7 +111,7 @@ export function Depot() {
                   <Spark werte={spark} />
                   <span class="pos-wert">{chf(p.wert_chf)}</span>
                   <span class="pos-zahl tag"><Betrag x={tag?.chf} /><span class="meta">{tag ? <Veraenderung x={tag.pct} /> : "kein Kurs"}</span></span>
-                  <span class="pos-zahl seit"><Betrag x={p.gv_chf} /><span class="meta">{p.gv_pct == null ? "–" : <Veraenderung x={p.gv_pct / 100} />}</span></span>
+                  <span class="pos-zahl seit"><Betrag x={gvVon(p).chf} /><span class="meta">{gvVon(p).pct == null ? "–" : <Veraenderung x={gvVon(p).pct} />}</span></span>
                   <span class="pos-zahl gewicht"><span>{anteil(p.gewicht)}</span><span class="meta">{chf(p.art === "CFD" ? p.engagement_chf : p.wert_chf)}</span></span>
                 </button>
               </li>
@@ -136,6 +138,7 @@ export function Depot() {
 
       <Anfragen />
       {pos && <PositionBlatt p={pos} tag={zeilen.find((z) => z.p.saxo === pos.saxo)?.tag ?? null} stand={d.stand} zu={() => setPos(null)} />}
+      {gvOffen && <GvBlatt ps={d.positionen} s={gs} zu={() => setGvOffen(false)} oeffne={(p) => { setGvOffen(false); setPos(p); }} />}
     </div>
   );
 }
@@ -196,8 +199,79 @@ function Aufteilung({ teile, cash }: { teile: { name: string; gewicht: number | 
 }
 
 /** Franken mit Vorzeichen und Farbe (Gewinn/Verlust). */
-function Betrag({ x }: { x: number | null | undefined }) {
-  return <span class={x == null || Math.abs(x) < 0.5 ? undefined : x > 0 ? "zahl-plus" : "zahl-minus"}>{chfDiff(x)}</span>;
+function Betrag({ x, stellen = 0 }: { x: number | null | undefined; stellen?: number }) {
+  const g = stellen === 2 ? 0.005 : 0.5;
+  return <span class={x == null || Math.abs(x) < g ? undefined : x > 0 ? "zahl-plus" : "zahl-minus"}>{chfDiff(x, stellen)}</span>;
+}
+
+const fx4 = (x?: number) => (x == null ? "–" : x.toLocaleString("de-CH", { minimumFractionDigits: 4, maximumFractionDigits: 4 }));
+
+/** Zerlegung des G/V seit Kauf wie in einer Depotabrechnung: Kurs + Währung − Kosten = Total (heutiger Wert minus
+ *  bezahlte Franken). Saxo zeigt nur den Kurs. waehrung undefined: Zeile fehlt (CFD), null: unbekannt. */
+function GvTabelle({ kurs, waehrung, waehrungText, kosten, cfd, total, pct, pctText }: {
+  kurs: number; waehrung?: number | null; waehrungText?: string; kosten: number | null; cfd?: boolean; total: number; pct?: number | null; pctText?: string;
+}) {
+  return (
+    <dl class="gv-tabelle">
+      <div><dt>Kurs<span class="meta">Kursveränderung, zum Wechselkurs beim Kauf</span></dt><dd><Betrag x={kurs} stellen={2} /></dd></div>
+      {waehrung !== undefined && <div><dt>Währung<span class="meta">{waehrungText}</span></dt><dd>{waehrung == null ? "–" : <Betrag x={waehrung} stellen={2} />}</dd></div>}
+      <div><dt>Kosten<span class="meta">{cfd && waehrung === undefined ? "Courtage beim Eröffnen" : "Courtage und Wechselgebühr beim Kauf"}</span></dt><dd>{kosten == null ? "–" : <Betrag x={-kosten} stellen={2} />}</dd></div>
+      {cfd && <div><dt>Finanzierung<span class="meta">CFD-Zinsen, nicht in den Saxo-Daten</span></dt><dd>–</dd></div>}
+      <div class="gv-total"><dt>Total in Franken{pctText && <span class="meta">{pctText}</span>}</dt>
+        <dd><Betrag x={total} stellen={2} />{pct != null && <span class="meta"><Veraenderung x={pct} /></span>}</dd></div>
+    </dl>
+  );
+}
+
+function waehrungText(p: Position, z: Zerlegung): string {
+  if (!z.vollstaendig) return "Kaufdaten unvollständig";
+  if ((p.waehrung || "CHF").toUpperCase() === "CHF") return "Franken-Titel, kein Währungseffekt";
+  return `${p.waehrung}/CHF ${fx4(z.fx_kauf)} beim Kauf, heute ${fx4(z.fx_jetzt)}`;
+}
+
+/** Kurz für die Liste: die Teile in ganzen Franken (Franken-Titel ohne Währung). */
+function teileText(z: Zerlegung): string {
+  if (!z.vollstaendig && z.art === "kasse") return "Saxo-Zahl, nur Kurs";
+  const b = (x: number | null | undefined) => chfDiff(x).replace(" ", "\u00a0");
+  if (z.art === "cfd") return `CFD · Kurs ${b(z.kurs_chf)} · Courtage ${b(-(z.kosten_chf || 0))}`;
+  return [`Kurs ${b(z.kurs_chf)}`, z.fx_kauf === 1 ? null : `Währung ${b(z.waehrung_chf)}`, `Kosten ${b(-(z.kosten_chf || 0))}`].filter(Boolean).join(" · ");
+}
+
+/** Offene G/V aufgeschlüsselt: Summe über das Depot und je Position (antippen öffnet die Position). */
+function GvBlatt({ ps, s, zu, oeffne }: { ps: Position[]; s: GvSumme; zu: () => void; oeffne: (p: Position) => void }) {
+  const zeilen = ps.slice().sort((a, b) => Math.abs(gvVon(b).chf) - Math.abs(gvVon(a).chf));
+  const saxo = ps.reduce((n, p) => n + (p.gv_chf || 0), 0), mitZ = ps.some((p) => p.zerlegung);
+  return (
+    <Blatt titel="Gewinn/Verlust seit Kauf" zu={zu}>
+      <div class="pos-blatt-kopf">
+        <span class="depot-wert klein"><Betrag x={s.total} stellen={2} /></span>
+        <span class="meta">Heutiger Wert minus bezahlte Franken</span>
+      </div>
+      {mitZ
+        ? <GvTabelle kurs={s.kurs} waehrung={s.waehrung} waehrungText="Fremdwährungen gegen den Franken seit Kauf" kosten={s.kosten} cfd={s.cfd.n > 0} total={s.total} />
+        : <p class="meta abstand-o">Aufschlüsselung nach dem nächsten Abendlauf; bis dahin Saxos Zahlen (nur Kurs).</p>}
+      <ul class="nebenzahlen">
+        <li><span class="kapital">Aktien und ETF</span><span><Betrag x={s.kasse.total} /> {s.kasse.pct != null && <span class="meta"><Veraenderung x={s.kasse.pct} /></span>}</span>
+          <span class="meta">auf {chf(s.kasse.investiert)} bezahlt</span></li>
+        {s.cfd.n > 0 && <li><span class="kapital">CFD ({s.cfd.n})</span><Betrag x={s.cfd.total} /><span class="meta">ohne Zinsen</span></li>}
+      </ul>
+      <h3 class="kapital abstand-o">Je Position</h3>
+      <ul class="gv-liste">
+        {zeilen.map((p) => {
+          const g = gvVon(p);
+          return (
+            <li key={p.saxo}><button type="button" onClick={() => oeffne(p)}>
+              <span class="gv-name">{kurzName(p.name)}</span>
+              <span class="gv-wert"><Betrag x={g.chf} /></span>
+              <span class="meta">{p.zerlegung ? teileText(p.zerlegung) : "Saxo-Zahl, nur Kurs"}</span>
+              <span class="meta gv-wert">{g.pct == null ? "" : <Veraenderung x={g.pct} />}</span>
+            </button></li>
+          );
+        })}
+      </ul>
+      <p class="meta abstand-o">Saxo zeigt nur den Kurs (zusammen {chfDiff(saxo)}). Dividenden und CFD-Zinsen bucht Saxo aufs Cash, sie fehlen hier.</p>
+    </Blatt>
+  );
 }
 
 /** Call zum selben Titel wie eine Position (Yahoo-Symbol, sonst Saxo-Kürzel vor dem Doppelpunkt). */
@@ -212,6 +286,7 @@ function PositionBlatt({ p, tag, stand, zu }: { p: Position; tag: Tag | null; st
   const [gespeichert, setGespeichert] = useState("");
   const [zeilen, setZeilen] = useState<Kurszeile[] | null>(null);
   const c = callZu(daten.calls, p);
+  const g = gvVon(p), z = p.zerlegung;
   useEffect(() => {
     if (!p.yahoo) { setZeilen([]); return; }
     kurseLaden([p.yahoo], tageZurueck(stand, 95)).then((k) => setZeilen((k[p.yahoo!] || []).filter((x) => !stand || x.datum <= stand))).catch(() => setZeilen([]));
@@ -237,11 +312,18 @@ function PositionBlatt({ p, tag, stand, zu }: { p: Position; tag: Tag | null; st
           : <p class="meta">Für diesen Titel liegen noch keine Kurse im Archiv.</p>}
       </div>
       <div class="kennzahlen abstand-o">
-        <Kennzahl wert={<Betrag x={p.gv_chf} />} etikett="Seit Kauf" zusatz={<>{p.gv_pct == null ? "" : <Veraenderung x={p.gv_pct / 100} />} Einstand {chf(p.einstand_chf)}</>} />
+        <Kennzahl wert={<Betrag x={g.chf} />} etikett="Seit Kauf" zusatz={<>{g.pct == null ? "" : <Veraenderung x={g.pct} />} {z?.investiert_chf ? `Bezahlt ${chf(z.investiert_chf)}` : p.art === "CFD" ? "" : `Einstand ${chf(p.einstand_chf)}`}</>} />
         <Kennzahl wert={anteil(p.gewicht)} etikett="Gewicht" zusatz={`Basis ${chf(basisChf(p))}`} />
         <Kennzahl wert={p.seit ? datum(p.seit) : "–"} etikett="Im Bestand seit" />
         {p.seit && <Kennzahl wert={<Veraenderung x={p.welt_seit_kauf} />} etikett="Welt seit Kauf" zusatz={p.benchmark ? <>Thema {p.benchmark} <Veraenderung x={p.thema_seit_kauf} /></> : undefined} />}
       </div>
+      <section class="abstand-o" aria-labelledby="gv-pos">
+        <h3 id="gv-pos" class="kapital">Gewinn/Verlust seit Kauf</h3>
+        {z ? <GvTabelle kurs={z.kurs_chf} waehrung={z.art === "cfd" ? undefined : z.waehrung_chf} waehrungText={waehrungText(p, z)} kosten={z.kosten_chf}
+          cfd={z.art === "cfd"} total={z.total_chf} pct={z.pct} pctText={z.investiert_chf ? `auf ${chf(z.investiert_chf, 2)} bezahlt` : undefined} />
+          : <p class="meta">Aufschlüsselung nach dem nächsten Abendlauf; bis dahin Saxos Zahl (nur Kurs).</p>}
+        {z?.art === "kasse" && z.vollstaendig && z.saxo_gv_chf != null && <p class="meta">Saxo zeigt {chfDiff(z.saxo_gv_chf, 2)}, nur den Kurs.{z.kauf_von ? ` Gekauft ${z.kauf_bis && z.kauf_bis !== z.kauf_von ? `${datum(z.kauf_von)} bis ${datum(z.kauf_bis)}` : `am ${datum(z.kauf_von)}`}`.replace(/\.?$/, ".") : ""}</p>}
+      </section>
       {c && <p class="abstand-o"><a href={`#/call/${c.id}`} onClick={zu}>Zum Call {c.id} der Redaktion ({c.art === "kauf" ? "Kauf" : "Warnung"}, {offen(c) ? "offen" : "abgeschlossen"})</a></p>}
       <div class="knopfreihe">
         <button class="knopf" onClick={() => { zu(); order({ symbol: p.yahoo || "", name: p.name, waehrung: p.waehrung, saxo: p.saxo, richtung: "kauf", thema: p.thema }); }}>Kauf rechnen</button>

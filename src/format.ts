@@ -8,9 +8,10 @@ export function chf(x: number | null | undefined, stellen = 0): string {
   return `${x < 0 ? "−" : ""}${(stellen === 2 ? Z2 : Z0).format(Math.abs(x))} CHF`;
 }
 export function quellen(n: number): string { return n === 1 ? "Die Quelle" : `Alle ${n} Quellen`; }
-export function chfDiff(x: number | null | undefined): string {
+export function chfDiff(x: number | null | undefined, stellen = 0): string {
   if (x == null || !isFinite(x)) return "–";
-  return `${x > 0.5 ? "+" : x < -0.5 ? "−" : "±"}${Z0.format(Math.abs(x))} CHF`;
+  const g = stellen === 2 ? 0.005 : 0.5;
+  return `${x > g ? "+" : x < -g ? "−" : "±"}${(stellen === 2 ? Z2 : Z0).format(Math.abs(x))} CHF`;
 }
 export function betrag(x: number | null | undefined, w?: string | null, stellen = 2): string {
   if (x == null || !isFinite(x)) return "–";
@@ -46,7 +47,6 @@ export function setzeJetzt(d: Date | null) { uhr = d ? () => new Date(d.getTime(
 export function jetzt(): Date { return uhr(); }
 
 const MONATE = ["Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sept.", "Okt.", "Nov.", "Dez."];
-const TAGE = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
 function zh(iso: string): Date { return new Date(iso.length === 10 ? iso + "T12:00:00Z" : iso); }
 function teile(d: Date) {
   const f = new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", weekday: "short", hour12: false });
@@ -80,7 +80,6 @@ export function wann(iso?: string | null): string {
 export function heuteIso(): string {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Zurich" }).format(uhr());
 }
-export function wochentag(iso: string): string { return TAGE[zh(iso).getUTCDay()]; }
 
 export const ZUSTAND: Record<string, string> = {
   wartet: "wartet auf die Eröffnung", order_offen: "Order offen", nicht_ausgefuehrt: "nicht ausgeführt", zurueckgezogen: "zurückgezogen",

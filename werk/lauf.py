@@ -367,10 +367,13 @@ def teil_depot(K: Kurse | None = None):
     verlauf = d.get("verlauf") or []
     cash = float((verlauf[-1] if verlauf else {}).get("cash_chf") or 0)
     auft = depot.aufteilung(pos, cash, hebel, inst)
-    # Position gegen ihren Themen-ETF und die Welt seit dem ersten Kauf des laufenden Bestands
-    l = depot.lose(d.get("trades") or [], set(d.get("cfd") or []))
+    # Lose in Franken (Buchung in CHF oder Fremdwährung, Splits), daraus die G/V-Zerlegung je Position und das Kaufdatum
+    waehr = {z.get("saxo"): z.get("waehrung") for z in inst if z.get("saxo")} | {z["symbol"]: z.get("waehrung") for z in pos}
+    cfd = set(d.get("cfd") or []) | {z["symbol"] for z in pos if (z.get("art") or "").upper() == "CFD"}
+    l = depot.lose(d.get("trades") or [], cfd, K.reihen, waehr, mit_cfd=True)
     for p in auft["positionen"]:
         eig = [x for x in l if x["symbol"] == p["saxo"] and x["rest"] > 1e-9]
+        p["zerlegung"] = depot.zerlegung(p, eig)
         if not eig:
             continue
         seit = min(x["datum"] for x in eig)
@@ -385,7 +388,7 @@ def teil_depot(K: Kurse | None = None):
     einst = {z["schluessel"]: z["wert"] for z in d.get("einstellungen") or []}
     start = (einst.get("vergleich_seit") or {}).get("datum") if isinstance(einst.get("vergleich_seit"), dict) else start
     vg = depot.vergleich(d.get("trades") or [], pos, set(d.get("cfd") or []), progn["calls"], d.get("zuordnung") or [], K.reihen,
-                         start or h, h)
+                         start or h, h, waehr)
     netz.post("werk", "stand", {"stand": {"depot_analyse": analyse, "vergleich": vg}})
     K.schreiben()
     log(f"Depot: {auft['anzahl']} Positionen, Verlauf {len(verlauf)} Tage, Vergleich {len(vg['lose'])} Lose")

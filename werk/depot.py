@@ -58,7 +58,8 @@ def aufteilung(positionen: list[dict], cash_chf: float, hebel: dict, instrumente
             "wert_chf": round(_z(p.get("wert_chf")), 2), "engagement_chf": round(eng, 2), "hebel": h,
             "gewicht": round(eng / depotwert, 5) if depotwert else None,
             "einstand_chf": round(_z(p.get("einstand_chf")), 2), "gv_chf": round(_z(p.get("gv_chf")), 2),
-            "gv_pct": _z(p.get("gv_pct"), None) if p.get("gv_pct") is not None else None,
+            # als Bruch aus den Franken gerechnet: Saxo liefert mal Bruch, mal Prozent (Beispieldaten), das war der Fehler
+            "gv_pct": round(_z(p.get("gv_chf")) / _z(p.get("einstand_chf")), 5) if _z(p.get("einstand_chf")) > 0 else None,
             "thema": inst.get("thema") or "ohne Zuordnung", "region": inst.get("region") or region_vorschlag(yahoo) or "ohne Zuordnung",
             "benchmark": inst.get("benchmark")})
     zeilen.sort(key=lambda z: -abs(z["engagement_chf"]))
@@ -141,37 +142,130 @@ def verlauf_vergleich(verlauf: list[dict], reihen: dict) -> dict:
 
 # ------------------------------------------------------------------ du gegen den Autor
 
-def lose(trades: list[dict], cfd: set[str]) -> list[dict]:
-    """Käufe und Verkäufe je Titel nach FIFO zu Losen. Ein Los: Kauf (Datum, Menge, Kosten CHF) und seine Verkäufe."""
+def buchung_chf(betrag, menge, preis, fx: float | None, kauf: bool) -> tuple[str, float]:
+    """Saxo bucht einen Trade in CHF oder, wenn ein Fremdwährungskonto zahlt, in der Handelswährung; die Daten sagen
+    nicht, welches (ASML und der Amundi-ETF kamen in EUR, die übrigen in CHF). Entschieden wird über die Gebühr: plausibel
+    sind −1 % bis +5 % des Kurswerts. Ergibt (Buchung, Betrag in CHF zum Tageskurs)."""
+    b, brutto = abs(_z(betrag)), abs(_z(menge)) * _z(preis)
+    if not brutto or not fx or abs(fx - 1) < 0.03:
+        return "chf", b
+
+    def gebuehr(chf):
+        return ((chf - brutto * fx) if kauf else (brutto * fx - chf)) / (brutto * fx)
+    g_chf, g_lok = gebuehr(b), gebuehr(b * fx)
+    ok = lambda g: -0.01 <= g <= 0.05
+    if ok(g_lok) and (not ok(g_chf) or abs(g_lok) < abs(g_chf)):
+        return "lokal", b * fx
+    return "chf", b
+
+
+def _umtausch(ts: list[dict]) -> dict:
+    """Split als Verkauf und Kauf am selben Tag zum selben Betrag ohne Gebühr (Netflix 10:1): {Verkauf-ID: Kauf-Trade}."""
+    paare = {}
+    for v in ts:
+        if not (v.get("richtung") or "").lower().startswith("v"):
+            continue
+        for k in ts:
+            if (k.get("richtung") or "").lower().startswith("k") and str(k["datum"])[:10] == str(v["datum"])[:10] \
+                    and abs(abs(_z(k.get("betrag_chf"))) - abs(_z(v.get("betrag_chf")))) < 0.01 \
+                    and abs(_z(k.get("menge"))) != abs(_z(v.get("menge"))) \
+                    and all(abs(abs(_z(x.get("betrag_chf"))) - abs(_z(x.get("menge"))) * _z(x.get("kurs"))) < 0.01 for x in (k, v)):
+                paare[str(v.get("id"))] = k
+    return paare
+
+
+def lose(trades: list[dict], cfd: set[str], reihen: dict | None = None, waehrungen: dict | None = None,
+         mit_cfd: bool = False) -> list[dict]:
+    """Käufe und Verkäufe je Titel nach FIFO zu Losen. Ein Los: Kauf (Datum, Menge, Kosten CHF) und seine Verkäufe.
+    Mit Kursreihen und Währungen: Beträge in Franken (auch wenn Saxo in Fremdwährung bucht), Wechselkurs am Kauftag und
+    Gebühr je Los. Ein Split verändert Menge und Preis der offenen Lose statt sie zu verkaufen. CFD-Lose (mit_cfd) tragen
+    nur die Courtage."""
     nach = {}
     for t in sorted(trades, key=lambda t: (str(t["datum"]), str(t.get("id")))):
         s = t.get("symbol") or ""
-        if "/" in s or s in cfd:
+        if "/" in s or (s in cfd and not mit_cfd):
             continue
         nach.setdefault(s, []).append(t)
     alle = []
     for s, ts in nach.items():
-        offen = []
+        offen, ist_cfd, waehrung = [], s in cfd, (waehrungen or {}).get(s)
+        paare = _umtausch(ts) if not ist_cfd else {}
+        uebersprungen = {str(k.get("id")) for k in paare.values()}
         for t in ts:
             m = abs(_z(t.get("menge")))
-            if m <= 0:
+            if m <= 0 or str(t.get("id")) in uebersprungen:
                 continue
-            if (t.get("richtung") or "").lower().startswith("k"):
-                los = {"symbol": s, "name": t.get("name"), "trade_id": str(t.get("id")), "datum": str(t["datum"])[:10], "menge": m,
-                       "rest": m, "kosten_chf": abs(_z(t.get("betrag_chf"))), "verkaeufe": []}
+            datum, preis = str(t["datum"])[:10], _z(t.get("kurs"), None)
+            fx = fx_am(reihen, waehrung, datum) if reihen is not None and waehrung else None
+            kauf = (t.get("richtung") or "").lower().startswith("k")
+            k = paare.get(str(t.get("id")))
+            if k and abs(sum(x["rest"] for x in offen) - m) < 1e-6:
+                f = abs(_z(k.get("menge"))) / m
+                for los in offen:
+                    los["menge"] *= f
+                    los["rest"] *= f
+                    los["preis"] = los["preis"] / f if los["preis"] else los["preis"]
+                    for v in los["verkaeufe"]:
+                        v["menge"] *= f
+                continue
+            if ist_cfd:
+                buchung, chf = "chf", abs(_z(t.get("betrag_chf")))
+            else:
+                buchung, chf = buchung_chf(t.get("betrag_chf"), m, preis, fx, kauf)
+            if kauf:
+                gebuehr = (chf - m * preis * fx) if (fx and preis and not ist_cfd) else (chf if ist_cfd else None)
+                los = {"symbol": s, "name": t.get("name"), "trade_id": str(t.get("id")), "datum": datum, "menge": m,
+                       "rest": m, "kosten_chf": chf, "preis": preis, "fx": fx, "buchung": buchung, "gebuehr_chf": gebuehr,
+                       "cfd": ist_cfd, "verkaeufe": []}
                 offen.append(los)
                 alle.append(los)
             else:
-                erloes, rest = abs(_z(t.get("betrag_chf"))), m
+                erloes, rest = chf, m
                 while rest > 1e-9 and offen:
                     los = offen[0]
                     teil = min(rest, los["rest"])
-                    los["verkaeufe"].append({"datum": str(t["datum"])[:10], "menge": teil, "erloes_chf": erloes * teil / m})
+                    los["verkaeufe"].append({"datum": datum, "menge": teil, "erloes_chf": erloes * teil / m})
                     los["rest"] -= teil
                     rest -= teil
                     if los["rest"] <= 1e-9:
                         offen.pop(0)
     return alle
+
+
+def zerlegung(p: dict, eigene_lose: list[dict]) -> dict:
+    """Gewinn/Verlust seit Kauf in Franken, zerlegt wie in einer Depotabrechnung. Kurs: Kursveränderung zum Wechselkurs am
+    Kauftag. Währung: was die Fremdwährung seither auf dem heutigen Wert ausmacht. Kosten: Courtage und Wechselgebühr beim
+    Kauf. Total = heutiger Wert − bezahlte Franken. Saxos eigene G/V (gv_chf) enthält weder Währung noch Kosten.
+    CFD: Saxos G/V minus Courtage; Finanzierung über Nacht steht nicht in den Saxo-Daten. Dividenden laufen übers Cash."""
+    offen = [x for x in eigene_lose if x["rest"] > 1e-9]
+    gv = round(_z(p.get("gv_chf")), 2)
+    if (p.get("art") or "").upper() == "CFD":
+        kosten = sum((x["kosten_chf"] or 0) * x["rest"] / x["menge"] for x in offen) if offen else None
+        return {"art": "cfd", "kurs_chf": gv, "waehrung_chf": None, "kosten_chf": round(kosten, 2) if kosten is not None else None,
+                "finanzierung_chf": None, "total_chf": round(gv - (kosten or 0), 2), "investiert_chf": None, "pct": None,
+                "vollstaendig": bool(offen), "kauf_von": min((x["datum"] for x in offen), default=None)}
+    q, preis_jetzt, wert = abs(_z(p.get("menge"))), _z(p.get("kurs")), _z(p.get("wert_chf"))
+    ok = bool(offen) and q * preis_jetzt > 0 and abs(sum(x["rest"] for x in offen) - q) <= 1e-6 * max(1.0, q) \
+        and all(x["fx"] and x["preis"] and x["gebuehr_chf"] is not None for x in offen)
+    if ok:
+        lokal = sum(x["rest"] * x["preis"] for x in offen)
+        basis = sum(x["rest"] * x["preis"] * x["fx"] for x in offen)
+        fx_jetzt, fx_kauf = wert / (q * preis_jetzt), basis / lokal
+        ok = 0.7 <= fx_jetzt / fx_kauf <= 1.4          # sonst passen die Einheiten nicht (Pence gegen Pfund)
+    if not ok:
+        einstand = _z(p.get("einstand_chf"))
+        return {"art": "kasse", "kurs_chf": gv, "waehrung_chf": None, "kosten_chf": None, "finanzierung_chf": None,
+                "total_chf": gv, "investiert_chf": round(einstand, 2) if einstand > 0 else None,
+                "pct": round(gv / einstand, 5) if einstand > 0 else None, "vollstaendig": False, "kauf_von": None}
+    kosten = sum(x["gebuehr_chf"] * x["rest"] / x["menge"] for x in offen)
+    zum_kauf_fx = preis_jetzt * sum(x["rest"] * x["fx"] for x in offen)
+    investiert = basis + kosten
+    total = wert - investiert
+    return {"art": "kasse", "kurs_chf": round(zum_kauf_fx - basis, 2), "waehrung_chf": round(wert - zum_kauf_fx, 2),
+            "kosten_chf": round(kosten, 2), "finanzierung_chf": None, "total_chf": round(total, 2),
+            "investiert_chf": round(investiert, 2), "pct": round(total / investiert, 5) if investiert > 0 else None,
+            "vollstaendig": True, "kauf_von": min(x["datum"] for x in offen), "kauf_bis": max(x["datum"] for x in offen),
+            "fx_kauf": round(fx_kauf, 5), "fx_jetzt": round(fx_jetzt, 5), "saxo_gv_chf": gv}
 
 
 def los_bewerten(los: dict, positionen: dict, reihen: dict, heute: str) -> dict | None:
@@ -228,14 +322,14 @@ def zuordnen(los: dict, calls: list[dict], zuordnung: dict, tage: int = 14) -> t
     return ("gefolgt", beste["id"]) if beste else ("eigene_idee", None)
 
 
-def vergleich(trades, positionen_liste, cfd, calls_mit_stand, zuordnung_liste, reihen, start, heute) -> dict:
+def vergleich(trades, positionen_liste, cfd, calls_mit_stand, zuordnung_liste, reihen, start, heute, waehrungen=None) -> dict:
     """«Du gegen den Autor»: deine eigenen Ideen, die Calls, denen du gefolgt bist, und die, die du ignoriert hast."""
     positionen = {p["symbol"]: p for p in positionen_liste}
     zuordnung = {z["trade_id"]: z for z in zuordnung_liste}
     calls = [c for c in calls_mit_stand if str(c.get("veroeffentlicht_at") or "")[:10] >= (start or "0000")]
     eigene, gefolgt, belegte_calls = [], [], set()
     zeilen = []
-    for los in lose(trades, cfd):
+    for los in lose(trades, cfd, reihen, waehrungen):
         if start and los["datum"] < start:
             continue
         b = los_bewerten(los, positionen, reihen, heute)
