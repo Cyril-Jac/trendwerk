@@ -67,6 +67,13 @@ export interface Position {
   saxo: string; yahoo?: string | null; name: string; art: string; topf: string; waehrung: string; menge: number; kurs: number; wert_chf: number;
   engagement_chf: number; hebel: number; gewicht: number | null; einstand_chf: number; gv_chf: number; gv_pct: number | null;
   thema: string; region: string; benchmark?: string | null; seit?: string; welt_seit_kauf?: number | null; thema_seit_kauf?: number | null;
+  zerlegung?: Zerlegung;
+}
+/** G/V seit Kauf in Franken, zerlegt vom Werk (werk/depot.py zerlegung): Kurs + Währung − Kosten = Total = Wert − bezahlte Franken. */
+export interface Zerlegung {
+  art: "kasse" | "cfd"; kurs_chf: number; waehrung_chf: number | null; kosten_chf: number | null; finanzierung_chf: number | null;
+  total_chf: number; investiert_chf: number | null; pct: number | null; vollstaendig: boolean; kauf_von?: string | null; kauf_bis?: string | null;
+  fx_kauf?: number; fx_jetzt?: number; saxo_gv_chf?: number;
 }
 export interface Teil { name: string; chf: number; gewicht: number | null }
 export interface DepotAnalyse {

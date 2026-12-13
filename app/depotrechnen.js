@@ -108,3 +108,34 @@ export function aufteilung(teile, cash) {
         liste.push({ name: "Cash", g: c, k: "kc" });
     return { liste, rest };
 }
+export function gvVon(p) {
+    const z = p.zerlegung;
+    if (z)
+        return { chf: z.total_chf, pct: z.pct, zerlegt: z.vollstaendig };
+    const gv = p.gv_chf || 0;
+    return { chf: gv, pct: p.einstand_chf > 0 ? gv / p.einstand_chf : null, zerlegt: false };
+}
+export function gvSumme(ps) {
+    const s = { total: 0, kurs: 0, waehrung: 0, kosten: 0, kasse: { total: 0, investiert: 0, pct: null }, cfd: { total: 0, kurs: 0, kosten: 0, n: 0 }, zerlegt: ps.length > 0 };
+    for (const p of ps) {
+        const z = p.zerlegung, g = gvVon(p);
+        s.total += g.chf;
+        s.kurs += z ? z.kurs_chf : p.gv_chf || 0;
+        s.waehrung += z?.waehrung_chf || 0;
+        s.kosten += z?.kosten_chf || 0;
+        if (!g.zerlegt)
+            s.zerlegt = false;
+        if (z?.art === "cfd" || (!z && p.art === "CFD")) {
+            s.cfd.n += 1;
+            s.cfd.total += g.chf;
+            s.cfd.kurs += z ? z.kurs_chf : p.gv_chf || 0;
+            s.cfd.kosten += z?.kosten_chf || 0;
+        }
+        else {
+            s.kasse.total += g.chf;
+            s.kasse.investiert += z ? z.investiert_chf || 0 : Math.max(0, p.einstand_chf || 0);
+        }
+    }
+    s.kasse.pct = s.kasse.investiert > 0 ? s.kasse.total / s.kasse.investiert : null;
+    return s;
+}

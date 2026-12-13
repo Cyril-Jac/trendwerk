@@ -431,6 +431,19 @@ th button { background: none; border: 0; padding: 0; color: inherit; font: inher
 .depot-tag .meta { font-family: var(--sans); font-weight: 400; }
 .nebenzahlen { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; margin: 14px 0 0; padding: 12px 0 0; border-top: 1px solid var(--linie); }
 .nebenzahlen li { display: flex; flex-direction: column; gap: 1px; }
+.gv-knopf { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-height: 24px; padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.gv-mehr { font-size: var(--t-meta); color: var(--akzent); text-decoration: underline; text-underline-offset: 0.18em; }
+/* G/V-Zerlegung: Kurs + Währung − Kosten = Total */
+.gv-tabelle { margin: 10px 0 0; }
+.gv-tabelle > div { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--linie); }
+.gv-tabelle dt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.gv-tabelle dd { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gv-tabelle > .gv-total { border-bottom: 0; border-top: 1px solid var(--tinte); margin-top: -1px; font-weight: 600; }
+.gv-tabelle .meta { font-weight: 400; }
+.gv-liste { list-style: none; margin: 6px 0 0; padding: 0; }
+.gv-liste button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; width: 100%; padding: 10px 0; background: none; border: 0; border-bottom: 1px solid var(--linie); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.gv-name { font-weight: 600; overflow-wrap: anywhere; }
+.gv-wert { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .verlauf-satz { margin: 0 0 8px; font: 400 1.0625rem/1.45 var(--serif); }
 .depot-verlauf .diagramm-kopf { display: none; }
 .zeitraum.voll { display: flex; width: 100%; margin-top: 10px; }
@@ -520,14 +533,6 @@ th button { background: none; border: 0; padding: 0; color: inherit; font: inher
 }
 .knopf-text:hover { text-decoration-color: currentColor; }
 .knopf-text:disabled { cursor: default; text-decoration: none; }
-
-/* ------------------------------------------------------------ Balken (Gewichte) */
-.gewichte { display: grid; gap: 10px; }
-.gewicht { display: grid; grid-template-columns: minmax(0, 1fr) minmax(5rem, 38%) 4.25rem; align-items: center; gap: 10px; font-size: var(--t-ui); }
-.gewicht .spur { height: 8px; background: var(--flaeche-2); position: relative; overflow: hidden; }
-.gewicht .spur span { position: absolute; inset: 0 auto 0 0; background: var(--balken); }
-.gewicht .spur span.ueber { background: repeating-linear-gradient(45deg, var(--balken) 0 4px, color-mix(in srgb, var(--balken) 55%, transparent) 4px 8px); }
-.gewicht .prozent { text-align: right; }
 
 /* ------------------------------------------------------------ Diagramm */
 figure.diagramm { margin: 0; }

@@ -1,7 +1,7 @@
 """Depot-Sicht mit erfundenen Zahlen: Gewichte, Schattendepot, Lose und «du gegen den Autor»."""
 import pytest
 
-from werk.depot import aufteilung, lose, schattendepot, vergleich, zeitgewichtet, zuordnen
+from werk.depot import aufteilung, buchung_chf, lose, schattendepot, vergleich, zeitgewichtet, zerlegung, zuordnen
 from werk.kurse import leer
 
 
@@ -63,3 +63,55 @@ def test_manuelle_zuordnung_gilt():
     los = {"trade_id": "9", "symbol": "XYZ:xnas", "datum": T[0]}
     assert zuordnen(los, [], {"9": {"art": "gefolgt", "call_id": "C-0002"}}) == ("gefolgt", "C-0002")
     assert zuordnen(los, [], {}) == ("eigene_idee", None)
+
+
+FX = {"USDCHF=X": reihe("USDCHF=X", ["2026-01-05", "2026-06-01", "2026-12-01"], [0.80, 0.84, 0.86], "CHF"),
+      "EURCHF=X": reihe("EURCHF=X", ["2026-01-05", "2026-06-01", "2026-12-01"], [0.94, 0.93, 0.93], "CHF")}
+
+
+def test_buchung_in_chf_oder_fremdwaehrung():
+    # 10 × 100 USD zu 0.80: in CHF gebucht (805 = 800 + 5 Gebühr) oder vom USD-Konto (1'004 USD = 1'000 + 4 Gebühr)
+    assert buchung_chf(-805, 10, 100, 0.80, True) == ("chf", 805)
+    art, chf = buchung_chf(-1004, 10, 100, 0.80, True)
+    assert art == "lokal" and chf == pytest.approx(803.2)
+    assert buchung_chf(-1003, 10, 100, 1.0, True) == ("chf", 1003)        # Franken-Titel: nichts umzurechnen
+    assert buchung_chf(795, 10, 100, 0.80, False) == ("chf", 795)         # Verkauf: Erlös abzüglich Gebühr
+
+
+def test_split_veraendert_offene_lose_statt_zu_verkaufen():
+    trades = [{"id": "1", "datum": "2026-01-05", "symbol": "NF:xnas", "richtung": "Kauf", "menge": 1, "kurs": 1000, "betrag_chf": -805},
+              {"id": "2", "datum": "2026-06-01", "symbol": "NF:xnas", "richtung": "Verkauf", "menge": 1, "kurs": 1100, "betrag_chf": 1100},
+              {"id": "3", "datum": "2026-06-01", "symbol": "NF:xnas", "richtung": "Kauf", "menge": 10, "kurs": 110, "betrag_chf": -1100}]
+    l = lose(trades, set(), FX, {"NF:xnas": "USD"})
+    assert len(l) == 1 and l[0]["datum"] == "2026-01-05" and l[0]["rest"] == pytest.approx(10)
+    assert l[0]["preis"] == pytest.approx(100) and l[0]["kosten_chf"] == 805 and l[0]["gebuehr_chf"] == pytest.approx(5)
+
+
+def test_zerlegung_kurs_waehrung_kosten_und_cfd():
+    trades = [{"id": "1", "datum": "2026-01-05", "symbol": "US:xnas", "richtung": "Kauf", "menge": 10, "kurs": 100, "betrag_chf": -805},
+              {"id": "2", "datum": "2026-01-05", "symbol": "EU:xetr", "richtung": "Kauf", "menge": 5, "kurs": 200, "betrag_chf": -1004},
+              {"id": "3", "datum": "2026-06-01", "symbol": "CF:xetr", "richtung": "Kauf", "menge": 15, "kurs": 90, "betrag_chf": -15}]
+    w = {"US:xnas": "USD", "EU:xetr": "EUR", "CF:xetr": "EUR"}
+    l = lose(trades, {"CF:xetr"}, FX, w, mit_cfd=True)
+    eig = lambda s: [x for x in l if x["symbol"] == s]
+    # USD-Aktie: heute 90 USD zu 0.86 → Wert 774; Saxo zeigt nur den Kurs (−80 zum Kauf-Wechselkurs)
+    z = zerlegung({"art": "Aktie", "menge": 10, "kurs": 90, "wert_chf": 774, "gv_chf": -80, "einstand_chf": 854}, eig("US:xnas"))
+    assert z["kurs_chf"] == pytest.approx(-80) and z["waehrung_chf"] == pytest.approx(54) and z["kosten_chf"] == pytest.approx(5)
+    assert z["total_chf"] == pytest.approx(774 - 805) and z["investiert_chf"] == pytest.approx(805)
+    assert z["pct"] == pytest.approx((774 - 805) / 805, abs=1e-5) and z["fx_kauf"] == 0.8 and z["vollstaendig"]
+    # EUR-Titel, vom EUR-Konto bezahlt: Gebühr 4 EUR zu 0.94
+    e = zerlegung({"art": "ETF", "menge": 5, "kurs": 220, "wert_chf": 1023, "gv_chf": 93, "einstand_chf": 930}, eig("EU:xetr"))
+    assert e["kosten_chf"] == pytest.approx(3.76) and e["total_chf"] == pytest.approx(1023 - 1004 * 0.94)
+    assert e["kurs_chf"] + e["waehrung_chf"] - e["kosten_chf"] == pytest.approx(e["total_chf"], abs=0.02)
+    # CFD: Saxos G/V minus Courtage, keine Währung, Finanzierung unbekannt
+    c = zerlegung({"art": "CFD", "menge": 15, "kurs": 100, "wert_chf": 139.5, "gv_chf": 139.5}, eig("CF:xetr"))
+    assert (c["art"], c["kosten_chf"], c["total_chf"], c["waehrung_chf"], c["finanzierung_chf"]) == ("cfd", 15, 124.5, None, None)
+    # ohne passende Lose: Saxos Zahlen, als unvollständig markiert
+    f = zerlegung({"art": "Aktie", "menge": 3, "kurs": 50, "wert_chf": 120, "gv_chf": -30, "einstand_chf": 150}, [])
+    assert (f["total_chf"], f["pct"], f["vollstaendig"], f["waehrung_chf"]) == (-30, -0.2, False, None)
+
+
+def test_gv_pct_als_bruch_aus_franken():
+    a = aufteilung([{"symbol": "A:xnas", "name": "A", "art": "Stock", "wert_chf": 90, "einstand_chf": 120, "gv_chf": -30, "gv_pct": -25}],
+                   10, {}, [])
+    assert a["positionen"][0]["gv_pct"] == -0.25

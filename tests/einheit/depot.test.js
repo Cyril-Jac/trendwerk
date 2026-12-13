@@ -1,7 +1,7 @@
 // Einheitstests für die Depotseite 3.4: Zeiträume mit Ein- und Auszahlungen, letzter Tag, Tagesveränderung je Position.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bereich, letzterTag, tagPosition, beweger, zeitraumAb, aufteilung } from "../../app/depotrechnen.js";
+import { bereich, letzterTag, tagPosition, beweger, zeitraumAb, aufteilung, gvVon, gvSumme } from "../../app/depotrechnen.js";
 
 // Drei Tage: +10 %, dann eine Einzahlung von 100 bei 0 % Rendite. Die Welt macht +5 % und hat dieselbe Einzahlung.
 const v = {
@@ -61,4 +61,19 @@ test("Aufteilung: fünf Farben, Rest als «Weitere», Cash zuletzt, Short nicht 
   assert.equal(sechs.liste.length, 6);
   assert.equal(sechs.rest.length, 0);
   assert.deepEqual([sechs.liste[5].name, sechs.liste[5].k], ["F", "kw"]);
+});
+
+test("G/V: Zerlegung des Werks gilt, sonst Saxos Zahl mit Prozent aus Franken (nie Saxos Prozentfeld)", () => {
+  const ohne = { art: "Aktie", gv_chf: -30, einstand_chf: 120, gv_pct: -0.25 };
+  assert.deepEqual(gvVon(ohne), { chf: -30, pct: -0.25, zerlegt: false });
+  const mit = { art: "Aktie", gv_chf: -124.23, einstand_chf: 1281.08, gv_pct: -0.097,
+    zerlegung: { art: "kasse", kurs_chf: -123.85, waehrung_chf: 87.9, kosten_chf: 6.43, total_chf: -42.38, investiert_chf: 1199.23, pct: -0.03534, vollstaendig: true } };
+  assert.deepEqual(gvVon(mit), { chf: -42.38, pct: -0.03534, zerlegt: true });
+  const cfd = { art: "CFD", gv_chf: 395.21, einstand_chf: 0, zerlegung: { art: "cfd", kurs_chf: 395.21, waehrung_chf: null, kosten_chf: 15, total_chf: 380.21, investiert_chf: null, pct: null, vollstaendig: true } };
+  const s = gvSumme([mit, cfd]);
+  assert.ok(Math.abs(s.total - (380.21 - 42.38)) < 1e-9);
+  assert.ok(Math.abs(s.kurs - (395.21 - 123.85)) < 1e-9 && Math.abs(s.waehrung - 87.9) < 1e-9 && Math.abs(s.kosten - 21.43) < 1e-9);
+  assert.equal(s.cfd.n, 1);
+  assert.ok(Math.abs(s.kasse.pct - (-42.38 / 1199.23)) < 1e-9 && s.zerlegt);
+  assert.equal(gvSumme([mit, ohne]).zerlegt, false);
 });
