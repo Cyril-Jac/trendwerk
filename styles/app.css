@@ -481,22 +481,29 @@ th button { background: none; border: 0; padding: 0; color: inherit; font: inher
 @media (min-width: 64rem) { .depot-oben .depot-wert { font-size: 2.75rem; white-space: nowrap; } }
 .pos-blatt-kopf { display: flex; flex-direction: column; gap: 4px; }
 
-/* Aufteilung: schmales Band über das ganze Depot, Legende in Spalten (Farben geprüft: Helligkeit, Buntheit, Abstand
+/* Aufteilung: Handy kleiner Ring neben der Legende, Laptop schmales Band darüber (Farben geprüft: Helligkeit, Buntheit, Abstand
    benachbarter Farben auch bei Farbschwäche; Cash schraffiert wie im Gewichtsband, «Weitere» grau) */
-.aufteilung-flaeche { margin: 14px 0 0; }
-.aufteilung-band { display: flex; gap: 2px; height: 10px; }
+.aufteilung-flaeche { margin: 14px 0 0; display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: 0 18px; align-items: center; }
+.aufteilung-ring { display: block; width: 100%; height: auto; }
+.aufteilung-ring circle { fill: none; stroke: var(--k); stroke-width: 18; transform: rotate(-90deg); transform-origin: 50px 50px; }
+.aufteilung-ring .kc { stroke: url(#aufteilung-schraffur); }
+.schraffur-grund { fill: var(--flaeche-2); } .schraffur-strich { fill: var(--linie-stark); }
+.aufteilung-band { display: none; gap: 2px; height: 10px; }
 .aufteilung-band span { flex: 1 1 0; min-width: 2px; background: var(--k); }
 .aufteilung-band span:first-child { border-radius: 2px 0 0 2px; }
 .aufteilung-band span:last-child { border-radius: 0 2px 2px 0; }
-.aufteilung-legende { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 6px 20px; font-size: var(--t-meta); line-height: 1.3; }
+.aufteilung-legende { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; font-size: var(--t-meta); line-height: 1.3; }
 .aufteilung-legende li { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
 .aufteilung-legende .farbe { flex: none; width: 10px; height: 10px; border-radius: 2px; margin-top: 0.2em; }
 .aufteilung-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .aufteilung-prozent { white-space: nowrap; }
 .weitere-knopf { flex: 1; min-width: 0; min-height: 24px; margin: -4px 0; padding: 0; background: none; border: 0; color: var(--akzent); font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 0.18em; cursor: pointer; }
-.aufteilung-weitere { margin: 8px 0 0; }
+.aufteilung-weitere { grid-column: 1 / -1; margin: 10px 0 0; }
 @media (min-width: 48rem) {
-  .aufteilung-legende { display: flex; flex-wrap: wrap; gap: 6px 28px; }
+  .aufteilung-flaeche { display: block; }
+  .aufteilung-ring { display: none; }
+  .aufteilung-band { display: flex; }
+  .aufteilung-legende { display: flex; flex-wrap: wrap; gap: 6px 28px; margin-top: 12px; }
   .aufteilung-name, .weitere-knopf { flex: none; }
 }
 .farbe { width: 12px; height: 12px; background: var(--k); }
