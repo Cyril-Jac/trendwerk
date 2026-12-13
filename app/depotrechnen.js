@@ -96,3 +96,15 @@ export function beweger(zeilen) {
         tief: mit.filter((z) => z.tag.chf < 0).sort((a, b) => a.tag.chf - b.tag.chf).slice(0, 2),
     };
 }
+export function aufteilung(teile, cash) {
+    const sortiert = teile.filter((t) => (t.gewicht || 0) > 0).map((t) => ({ name: t.name, gewicht: t.gewicht }))
+        .sort((a, b) => b.gewicht - a.gewicht);
+    const n = sortiert.length <= 6 ? sortiert.length : 5;
+    const haupt = sortiert.slice(0, n), rest = sortiert.slice(n), c = Math.max(0, cash || 0);
+    const liste = haupt.map((t, i) => ({ name: t.name, g: t.gewicht, k: i < 5 ? `k${i}` : "kw" }));
+    if (rest.length)
+        liste.push({ name: "Weitere", g: rest.reduce((s, t) => s + t.gewicht, 0), k: "kw", weitere: true });
+    if (c > 0)
+        liste.push({ name: "Cash", g: c, k: "kc" });
+    return { liste, rest };
+}

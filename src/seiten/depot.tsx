@@ -1,7 +1,8 @@
 // Depot ohne KI, aufgebaut wie die Depotseite verbreiteter Broker- und Tracker-Apps (Trade Republic, Saxo, Parqet):
 // oben der Depotwert mit der Veränderung des letzten Tages, darunter die Wertentwicklung mit Zeiträumen (1W bis Max)
 // gegen das Schattendepot Welt, die Gewinner und Verlierer des Tages, die Positionen mit Mini-Chart und umschaltbarer
-// Zahl (Tag, seit Kauf, Gewicht) samt Cash, dann die Aufteilung als Ring. Am Laptop stehen alle Spalten nebeneinander.
+// Zahl (Tag, seit Kauf, Gewicht) samt Cash, dann die Aufteilung als schmales Band mit Legende. Am Laptop stehen alle
+// Spalten nebeneinander.
 import { useEffect, useState } from "preact/hooks";
 import { depot as depotVon, kostenmodell, offen, useApp, type Ordervorschlag } from "../kontext.js";
 import { anfrageStellen, instrumentSetzen, kurse as kurseLaden } from "../daten.js";
@@ -9,7 +10,7 @@ import { anteil, chf, chfDiff, datum, kurs, kurzName, pct, wann } from "../forma
 import { fxKurs, ticket } from "../rechnen.js";
 import { Diagramm, Kurschart } from "../diagramm.js";
 import { Blatt, Hinweis, Kennzahl, Klapp, Leer, Segmente, Veraenderung, Zeichen } from "../ui.js";
-import { basisChf, bereich, beweger, letzterTag, tagPosition, ZEITRAEUME, type Tag, type Zeitraum } from "../depotrechnen.js";
+import { aufteilung, basisChf, bereich, beweger, letzterTag, tagPosition, ZEITRAEUME, type Tag, type Zeitraum } from "../depotrechnen.js";
 import type { Anfrage, CallVoll, DepotAnalyse, Kurszeile, Position } from "../typen.js";
 
 type Sicht = "thema" | "region" | "waehrung" | "art" | "topf";
@@ -129,8 +130,8 @@ export function Depot() {
         <h2 id="aufteilung" class="abschnitt-titel">Aufteilung</h2>
         <Segmente<Sicht> etikett="Aufteilung nach" wert={sicht} setzen={setSicht}
           optionen={[["thema", "Thema"], ["region", "Region"], ["waehrung", "Währung"], ["art", "Art"], ["topf", "Topf"]]} />
-        <Ring teile={d.nach[sicht]} cash={d.cash_quote} />
-        <p class="meta">Gewicht = wirtschaftliches Engagement am Depotwert (CFD mit Engagement, gehebelte ETFs mal Hebel). Mit Hebel ergibt die Summe mehr als 100 %.</p>
+        <Aufteilung key={sicht} teile={d.nach[sicht]} cash={d.cash_quote} />
+        <p class="meta">Gewicht = Engagement am Depotwert (mit Hebel).</p>
       </section>
 
       <Anfragen />
@@ -148,30 +149,30 @@ function Spark({ werte }: { werte: number[] | null }) {
   return <svg class={`spark ${r}`} viewBox={`0 0 ${w} ${h}`} aria-hidden="true" preserveAspectRatio="none"><polyline points={pts} /></svg>;
 }
 
-/** Aufteilung als Ring mit Legende (wie Parqet und getquin); mehr als sechs Teile werden zu «Weitere». */
-function Ring({ teile, cash }: { teile: { name: string; gewicht: number | null }[]; cash: number | null }) {
-  const sortiert = teile.filter((t) => (t.gewicht || 0) > 0).sort((a, b) => (b.gewicht || 0) - (a.gewicht || 0));
-  const haupt = sortiert.slice(0, 6), weitere = sortiert.slice(6).reduce((n, t) => n + (t.gewicht || 0), 0);
-  const liste = [...haupt.map((t, i) => ({ name: t.name, g: t.gewicht || 0, k: `k${i}` })),
-    ...(weitere > 0 ? [{ name: "Weitere", g: weitere, k: "kw" }] : []), ...((cash || 0) > 0 ? [{ name: "Cash", g: cash || 0, k: "kc" }] : [])];
-  const summe = liste.reduce((n, t) => n + t.g, 0) || 1, r = 52, u = 2 * Math.PI * r;
-  let lauf = 0;
-  const groesster = haupt[0];
+/** Aufteilung kompakt: ein schmales Band über das ganze Depot, darunter die Legende in Spalten. Die fünf grössten Teile
+ *  in eigenen Farben, der Rest als «Weitere» (aufklappbar), Cash schraffiert. Das Band ist Bild, die Legende der Inhalt. */
+function Aufteilung({ teile, cash }: { teile: { name: string; gewicht: number | null }[]; cash: number | null }) {
+  const [alle, setAlle] = useState(false);
+  const { liste, rest } = aufteilung(teile, cash);
+  if (!liste.length) return <p class="meta abstand-o">Keine Positionen.</p>;
   return (
-    <div class="ring-flaeche">
-      <svg class="ring" viewBox="0 0 140 140" role="img" aria-label={`Aufteilung: ${liste.map((t) => `${t.name} ${anteil(t.g)}`).join(", ")}.`}>
-        <circle class="ring-grund" cx="70" cy="70" r={r} />
-        {liste.map((t) => {
-          const l = (t.g / summe) * u, el = <circle key={t.name} class={`ring-teil ${t.k}`} cx="70" cy="70" r={r} stroke-dasharray={`${Math.max(0, l - 1.5).toFixed(2)} ${u.toFixed(2)}`} stroke-dashoffset={(-lauf).toFixed(2)} />;
-          lauf += l;
-          return el;
-        })}
-        {groesster && <><text x="70" y="68" class="ring-zahl">{anteil(groesster.gewicht)}</text><text x="70" y="86" class="ring-text">{kurzName(groesster.name).slice(0, 16)}</text></>}
-      </svg>
-      <ul class="ring-legende">
-        {liste.map((t) => <li key={t.name}><span class={`farbe ${t.k}`} aria-hidden="true" /><span class="ring-name">{t.name}</span><span>{anteil(t.g)}</span></li>)}
+    <figure class="aufteilung-flaeche">
+      <div class="aufteilung-band" aria-hidden="true">
+        {liste.map((t, i) => <span key={i} class={t.k} style={`flex-grow:${t.g.toFixed(4)}`} title={`${t.name}: ${anteil(t.g)}`} />)}
+      </div>
+      <ul class="aufteilung-legende">
+        {liste.map((t, i) => (
+          <li key={i}>
+            <span class={`farbe ${t.k}`} aria-hidden="true" />
+            {t.weitere
+              ? <button type="button" class="weitere-knopf" aria-expanded={alle ? "true" : "false"} onClick={() => setAlle(!alle)}>Weitere ({rest.length})</button>
+              : <span class="aufteilung-name">{t.name}</span>}
+            <span class="aufteilung-prozent">{anteil(t.g)}</span>
+          </li>
+        ))}
       </ul>
-    </div>
+      {alle && rest.length > 0 && <p class="meta aufteilung-weitere">{rest.map((t) => `${t.name}\u00a0${anteil(t.gewicht).replace(/ /g, "\u00a0")}`).join(" · ")}</p>}
+    </figure>
   );
 }
 

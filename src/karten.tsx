@@ -1,5 +1,5 @@
 // Streuung ohne Bibliothek: jede Idee als Punkt (Datum × Vorsprung gegen die Welt), Autor gegen dich, mit beiden Mittelwerten.
-// (Die Depot-Karte als Treemap ist seit 3.4 durch den Ring auf der Depotseite ersetzt.)
+// (Die Depot-Karte als Treemap ist seit 3.4 durch die Aufteilung als Band auf der Depotseite ersetzt.)
 import { useState } from "preact/hooks";
 import { datum, pct } from "./format.js";
 import { entzerren, schoeneSchritte, useBreite } from "./diagramm.js";

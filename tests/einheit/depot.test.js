@@ -1,7 +1,7 @@
 // Einheitstests für die Depotseite 3.4: Zeiträume mit Ein- und Auszahlungen, letzter Tag, Tagesveränderung je Position.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bereich, letzterTag, tagPosition, beweger, zeitraumAb } from "../../app/depotrechnen.js";
+import { bereich, letzterTag, tagPosition, beweger, zeitraumAb, aufteilung } from "../../app/depotrechnen.js";
 
 // Drei Tage: +10 %, dann eine Einzahlung von 100 bei 0 % Rendite. Die Welt macht +5 % und hat dieselbe Einzahlung.
 const v = {
@@ -48,4 +48,17 @@ test("Beweger: je zwei Gewinner und Verlierer nach Franken", () => {
   const b = beweger([t(5), t(-3), t(40), t(0.2), t(-30), t(12), t(-1)]);
   assert.deepEqual(b.hoch.map((x) => x.tag.chf), [40, 12]);
   assert.deepEqual(b.tief.map((x) => x.tag.chf), [-30, -3]);
+});
+
+test("Aufteilung: fünf Farben, Rest als «Weitere», Cash zuletzt, Short nicht im Band", () => {
+  const teile = ["A", "B", "C", "D", "E", "F", "G", "H"].map((name, i) => ({ name, gewicht: 0.2 - i * 0.02 }));
+  const { liste, rest } = aufteilung([...teile, { name: "Short", gewicht: -0.05 }, { name: "Leer", gewicht: null }], 0.1);
+  assert.deepEqual(liste.map((t) => t.k), ["k0", "k1", "k2", "k3", "k4", "kw", "kc"]);
+  assert.deepEqual(rest.map((t) => t.name), ["F", "G", "H"]);
+  assert.ok(Math.abs(liste[5].g - (0.1 + 0.08 + 0.06)) < 1e-9 && liste[5].weitere === true);
+  // sechs Teile: der sechste steht mit Namen da, ohne «Weitere»; ohne Cash keine Cash-Zeile
+  const sechs = aufteilung(teile.slice(0, 6), 0);
+  assert.equal(sechs.liste.length, 6);
+  assert.equal(sechs.rest.length, 0);
+  assert.deepEqual([sechs.liste[5].name, sechs.liste[5].k], ["F", "kw"]);
 });

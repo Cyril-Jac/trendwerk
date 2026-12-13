@@ -421,7 +421,7 @@ tbody tr:last-child td, tbody tr:last-child th { border-bottom: 0; }
 th button { background: none; border: 0; padding: 0; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; min-height: 24px; }
 
 /* Depot 3.4: aufgebaut wie die Depotseite verbreiteter Broker-Apps (Wert und Tag oben, Zeiträume, Beweger, Positionen
-   mit Mini-Chart und umschaltbarer Zahl, Ring für die Aufteilung) */
+   mit Mini-Chart und umschaltbarer Zahl, Aufteilung als schmales Band) */
 .depot-oben { display: grid; gap: 22px; }
 @media (min-width: 64rem) { .depot-oben { grid-template-columns: 17rem minmax(0, 1fr); gap: 40px; align-items: start; } }
 .depot-kopf { display: flex; flex-direction: column; gap: 4px; }
@@ -478,27 +478,33 @@ th button { background: none; border: 0; padding: 0; color: inherit; font: inher
 }
 .cash-strich { display: none; }
 @media (min-width: 48rem) { .cash-strich { display: inline; } }
-@media (min-width: 64rem) { .depot-oben .depot-wert { font-size: 2.75rem; white-space: nowrap; } .ring-flaeche { max-width: 38rem; } }
+@media (min-width: 64rem) { .depot-oben .depot-wert { font-size: 2.75rem; white-space: nowrap; } }
 .pos-blatt-kopf { display: flex; flex-direction: column; gap: 4px; }
 
-/* Ring (Aufteilung) mit Legende */
-.ring-flaeche { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); gap: 18px; align-items: center; margin-top: 14px; }
-.ring { width: 100%; height: auto; overflow: visible; }
-.ring circle { fill: none; stroke-width: 20; transform: rotate(-90deg); transform-origin: 70px 70px; }
-.ring-grund { stroke: var(--flaeche-2); }
-.ring-zahl { font: 500 22px var(--serif); fill: var(--tinte); text-anchor: middle; }
-.ring-text { font: 400 11px var(--sans); fill: var(--schiefer); text-anchor: middle; }
-.ring-legende { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: var(--t-ui); }
-.ring-legende li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding-bottom: 6px; border-bottom: 1px solid var(--linie); }
-.ring-legende li:last-child { border-bottom: 0; }
-.ring-name { min-width: 0; overflow-wrap: anywhere; line-height: 1.3; }
-.farbe { width: 12px; height: 12px; }
-.k0 { --k: #2340a8; } .k1 { --k: #b4741c; } .k2 { --k: #5b7a9a; } .k3 { --k: #6f8a4e; } .k4 { --k: #8c4f6b; } .k5 { --k: #3d6f6a; } .kw { --k: #a59c8c; } .kc { --k: #cfc6b4; }
-@media (prefers-color-scheme: dark) {
-  .k0 { --k: #97a8ff; } .k1 { --k: #d99a45; } .k2 { --k: #8fb0d1; } .k3 { --k: #a3c27f; } .k4 { --k: #c98aa8; } .k5 { --k: #79b3ab; } .kw { --k: #7a7263; } .kc { --k: #4a443a; }
+/* Aufteilung: schmales Band über das ganze Depot, Legende in Spalten (Farben geprüft: Helligkeit, Buntheit, Abstand
+   benachbarter Farben auch bei Farbschwäche; Cash schraffiert wie im Gewichtsband, «Weitere» grau) */
+.aufteilung-flaeche { margin: 14px 0 0; }
+.aufteilung-band { display: flex; gap: 2px; height: 10px; }
+.aufteilung-band span { flex: 1 1 0; min-width: 2px; background: var(--k); }
+.aufteilung-band span:first-child { border-radius: 2px 0 0 2px; }
+.aufteilung-band span:last-child { border-radius: 0 2px 2px 0; }
+.aufteilung-legende { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 6px 20px; font-size: var(--t-meta); line-height: 1.3; }
+.aufteilung-legende li { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.aufteilung-legende .farbe { flex: none; width: 10px; height: 10px; border-radius: 2px; margin-top: 0.2em; }
+.aufteilung-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.aufteilung-prozent { white-space: nowrap; }
+.weitere-knopf { flex: 1; min-width: 0; min-height: 24px; margin: -4px 0; padding: 0; background: none; border: 0; color: var(--akzent); font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 0.18em; cursor: pointer; }
+.aufteilung-weitere { margin: 8px 0 0; }
+@media (min-width: 48rem) {
+  .aufteilung-legende { display: flex; flex-wrap: wrap; gap: 6px 28px; }
+  .aufteilung-name, .weitere-knopf { flex: none; }
 }
-.ring-teil { stroke: var(--k); }
-.farbe { background: var(--k); }
+.farbe { width: 12px; height: 12px; background: var(--k); }
+.k0 { --k: #2d54bc; } .k1 { --k: #dea143; } .k2 { --k: #007596; } .k3 { --k: #cf88c8; } .k4 { --k: #5f3d8e; } .kw { --k: #a59c8c; }
+.kc { --k: repeating-linear-gradient(45deg, var(--flaeche-2) 0 3px, var(--linie-stark) 3px 5px); }
+@media (prefers-color-scheme: dark) {
+  .k0 { --k: #6586e7; } .k1 { --k: #ca8e2c; } .k2 { --k: #007596; } .k3 { --k: #c579be; } .k4 { --k: #714ca6; } .kw { --k: #9c9484; }
+}
 .abstand-gross { margin-top: 32px; }
 
 .knopf-text {

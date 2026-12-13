@@ -116,3 +116,18 @@ export function beweger<T extends { tag: Tag | null }>(zeilen: T[]): { hoch: T[]
     tief: mit.filter((z) => z.tag!.chf < 0).sort((a, b) => a.tag!.chf - b.tag!.chf).slice(0, 2),
   };
 }
+
+/** Teil der Aufteilung mit Farbklasse (k0–k4 je eine geprüfte Farbe, kw grau, kc Cash schraffiert). */
+export interface Anteil { name: string; g: number; k: string; weitere?: true }
+/** Aufteilung für Band und Legende: die fünf grössten Teile, ein Rest ab zwei Teilen als «Weitere», Cash zuletzt.
+ *  Teile ohne positives Gewicht (Short) erscheinen nicht im Band. */
+export function aufteilung(teile: { name: string; gewicht: number | null }[], cash: number | null): { liste: Anteil[]; rest: { name: string; gewicht: number }[] } {
+  const sortiert = teile.filter((t) => (t.gewicht || 0) > 0).map((t) => ({ name: t.name, gewicht: t.gewicht as number }))
+    .sort((a, b) => b.gewicht - a.gewicht);
+  const n = sortiert.length <= 6 ? sortiert.length : 5;    // ein einzelner sechster Teil braucht kein «Weitere»
+  const haupt = sortiert.slice(0, n), rest = sortiert.slice(n), c = Math.max(0, cash || 0);
+  const liste: Anteil[] = haupt.map((t, i) => ({ name: t.name, g: t.gewicht, k: i < 5 ? `k${i}` : "kw" }));
+  if (rest.length) liste.push({ name: "Weitere", g: rest.reduce((s, t) => s + t.gewicht, 0), k: "kw", weitere: true });
+  if (c > 0) liste.push({ name: "Cash", g: c, k: "kc" });
+  return { liste, rest };
+}
