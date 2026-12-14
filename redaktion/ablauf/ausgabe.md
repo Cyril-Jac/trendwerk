@@ -26,18 +26,40 @@ TW_RK=<Wert> python3 -m werk.redaktion start --art ausgabe --neu
 ```
 Lies danach `/tmp/redaktion/statut.md` vollständig und `/tmp/redaktion/lage.md`.
 
-## 2. Recherche (Rolle Rechercheur, eigene Instanz, Modell sonnet)
-Starte einen Unteragenten mit `model: "sonnet"`. Auftrag: den Text von `/tmp/tw/redaktion/rollen/rechercheur.md` befolgen, Arbeitsordner `/tmp/redaktion`, dazu deine Hinweise: welche offenen Calls und Fahrplan-Punkte besonders zu prüfen sind (aus `lage.md`) und die Lücken, die du siehst. Notiere die Tokenzahl aus dem Ergebnis des Unteragenten:
+## 2. Recherche in drei Stufen (Rolle Rechercheur, eigene Instanz, Modell sonnet)
+Die Tiefe gehört dorthin, wo entschieden wird: breit und knapp suchen, dann zwei Titel gründlich prüfen.
+
+**Auftrag A (Treiber und Grobauswahl).** Starte einen Unteragenten mit `model: "sonnet"`. Auftrag: den Text von `/tmp/tw/redaktion/rollen/rechercheur.md` befolgen, Auftrag A, Arbeitsordner `/tmp/redaktion`, dazu deine Hinweise: welche offenen Calls, Fahrplan-Punkte und fälligen Treiber besonders zu prüfen sind (aus `lage.md`) und die Lücken, die du siehst. Gib keine Firmen vor; Kandidaten leitet der Rechercheur aus Treibern ab, nicht aus dem Terminkalender. Prüfe danach:
 ```bash
-python3 -m werk.redaktion tokens rechercheur claude-sonnet-5-5 <Tokens>
+python3 -m werk.redaktion kandidaten
 ```
-Hole danach die Kurse für alle Kandidaten, ihre Themen-ETFs und alle offenen Calls mit ihren Themen-ETFs (höchstens 30 Symbole):
+Meldet der Befehl Mängel (Treiber, Rolle, Wirkung, Belege, zweite Reihe), geht die Liste an denselben Rechercheur zurück (SendMessage), bis sie vollständig ist. Ein Kandidat ohne Treiber fliegt raus.
+
+**Kurse und Kennzahlen** für alle Kandidaten, ihre Themen-ETFs und alle offenen Calls mit ihren Themen-ETFs (höchstens 30 Symbole), danach die Kennzahlen aus den Berichten bei der US-Börsenaufsicht für die Kandidaten ohne Börsenendung (ohne Text, höchstens 12):
 ```bash
 TW_RK=<Wert> python3 -m werk.redaktion kurse SYMBOL1 SYMBOL2 …
+TW_RK=<Wert> python3 -m werk.redaktion einreichungen SYMBOL1 SYMBOL2 …
 ```
-Meldet der Befehl für ein Symbol «keine Kurse», ist es meist veraltet (Umbenennung, neue Titelgattung). Such das gültige Symbol über den Namen und hol dessen Kurse; erst wenn auch die Suche nichts Handelbares findet, gilt der Titel als nicht handelbar:
+Meldet `kurse` für ein Symbol «keine Kurse», ist es meist veraltet (Umbenennung, neue Titelgattung). Such das gültige Symbol über den Namen und hol dessen Kurse; erst wenn auch die Suche nichts Handelbares findet, gilt der Titel als nicht handelbar:
 ```bash
 TW_RK=<Wert> python3 -m werk.redaktion suche Firmenname
+```
+Meldet `einreichungen`, dass die SEC nicht erreichbar oder nicht eingerichtet ist, geht der Lauf ohne weiter; das ist eine Lücke, kein Grund zu warten.
+
+**Auswahl.** Du wählst aus der Grobauswahl die **zwei** Titel für die Tiefenprüfung: die, bei denen der Treiber am stärksten auf die Firma wirkt und der Kurs (`kurse.md`, Kennzahlen) am wenigsten davon zu zeigen scheint. Das ist eine Auswahl, kein Urteil über Kauf; das Urteil fällt der Autor. Hol für diese zwei und die offenen Calls ohne Börsenendung den Text der wichtigen Einreichungen (höchstens sechs Symbole):
+```bash
+TW_RK=<Wert> python3 -m werk.redaktion einreichungen --text SYMBOL1 SYMBOL2 …
+```
+
+**Auftrag B (Tiefenprüfung).** An denselben Rechercheur (SendMessage), sonst eine neue Instanz mit Verweis auf die vorhandenen Dateien: Auftrag B für die zwei Titel, mit `kurse.md` und `einreichungen.md`. Prüfe danach:
+```bash
+python3 -m werk.redaktion kandidaten --tief SYMBOL1 SYMBOL2
+```
+bis keine Mängel mehr gemeldet werden. Hol Kurse nach, wenn neue Symbole dazugekommen sind.
+
+Notiere die Tokenzahl aus den Ergebnissen des Unteragenten (Summe beider Aufträge):
+```bash
+python3 -m werk.redaktion tokens rechercheur claude-sonnet-5-5 <Tokens>
 ```
 
 ## 3. Schreiben (Rolle Autor, eigene Instanz, Modell opus)
@@ -60,9 +82,11 @@ python3 -m werk.redaktion pruefen --endgueltig
 bis keine Fehler mehr da sind. Tokens notieren.
 
 ## 6. Chefredaktion
-Lies den fertigen Entwurf einmal ganz. Prüfe nur zwei Dinge:
+Lies den fertigen Entwurf einmal ganz. Prüfe nur diese Dinge:
 - **Widersprüche:** Sagt er etwas anderes als frühere Ausgaben (`lage.md`), ohne es zu erklären? Dann zurück an den Autor.
 - **Statut:** Pflicht zur Haltung, bester Kandidat mit klarem Ja oder Nein, keine Tatsache ohne Beleg.
+- **Kandidaten:** Steht bei jedem geprüften Kandidaten der Treiber (künftiges Ereignis oder Trend) vorne, und nicht ein Termin für Quartalszahlen? Sonst zurück an den Autor.
+- **Treiber:** Sind die fälligen Treiber geschlossen oder begründet verlängert, die neuen aus `treiber.json`, an denen ein Kandidat hängt, übernommen, und hat jeder ein eigenes Urteil zur Wahrscheinlichkeit? Die Prüfung `pruefen` meldet das Formale; du prüfst, ob es stimmt.
 Du änderst keinen Inhalt selbst.
 
 ## 7. Veröffentlichen

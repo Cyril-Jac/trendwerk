@@ -12,6 +12,9 @@ ARTEN = {"ausgabe", "eilmeldung", "these", "quartal"}
 HALTUNGEN = {"bleibt", "aendert", "raus", "bedingung_erfuellt", "bedingung_faellt"}
 AUSF = {"markt", "limit", "kurs_bedingung", "ereignis_bedingung"}
 BELEG = re.compile(r"\[(F\d{1,4}|F-[A-Z]-\d{4}-\d{2}-\d{2}(?:-\d+)?-\d+|D:[A-Z]+:[^\]\s]{1,40}:\d{4}-\d{2}-\d{2}|N\d{1,3}|C-\d{4})\]")
+TREIBER_MARKE = re.compile(r"\[T-?\d{1,4}\]")
+ROLLEN = {"profiteur", "verlierer", "zweite_reihe"}
+MAX_OFFENE_TREIBER = 20
 ZAHL = re.compile(r"(?<![\w.,])[-+−]?\d{1,3}(?:['’\s]\d{3})*(?:[.,]\d+)?(?:\s?%|\s?Prozent| Mrd\.?| Mio\.?)?")
 DATUM = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 MIN_BEGRUENDUNG = 60
@@ -46,7 +49,87 @@ def texte(e: dict) -> list[tuple[str, str]]:
     for k in e.get("kandidaten") or []:
         if isinstance(k, dict):
             aus.append((f"kandidat {k.get('name')}", k.get("grund") or ""))
+    for x in e.get("treiber") or []:
+        if isinstance(x, dict):
+            aus.append((f"treiber {x.get('id') or x.get('lokal')}", " ".join(str(x.get(k) or "") for k in ("beschreibung", "aenderung")).strip()))
     return aus
+
+
+def _plus_tage(heute: str, tage: int) -> str:
+    return (dt.date.fromisoformat(heute) + dt.timedelta(days=tage)).isoformat()
+
+
+def treiber_pruefen(e: dict, lage: dict, lokale: dict, alte: dict, heute: str, F: list, H: list) -> None:
+    """Treiber-Liste der Zeitung (wie die Edge Function): neu, aenderung oder schluss; fällige schliessen; höchstens 20 offen."""
+    liste = e.get("treiber") or []
+    if not isinstance(liste, list):
+        F.append("treiber: Liste erwartet")
+        return
+    offen = {x["id"]: x for x in lage.get("treiber") or []}
+    in_jahr = _plus_tage(heute, 366)
+    gesehen, neu, zu = set(), 0, 0
+    for x in liste:
+        k = x.get("id") or x.get("lokal") or "?"
+        art = x.get("eintrag")
+        if art not in ("neu", "aenderung", "schluss"):
+            F.append(f"treiber {k}: eintrag neu, aenderung oder schluss")
+            continue
+        if not _t(x.get("aenderung")):
+            F.append(f"treiber {k}: aenderung fehlt (was neu ist, was sich bewegt hat oder warum geschlossen)")
+        w = x.get("wahrscheinlichkeit")
+        if w is not None and not (isinstance(w, (int, float)) and 0 <= w <= 1):
+            F.append(f"treiber {k}: wahrscheinlichkeit als Zahl von 0 bis 1")
+        if x.get("bis") is not None and not DATUM.match(str(x.get("bis"))):
+            F.append(f"treiber {k}: bis als Datum JJJJ-MM-TT")
+        for f in x.get("firmen") or []:
+            if not (_t(f.get("symbol")) and f.get("rolle") in ROLLEN and _t(f.get("wirkung"))):
+                F.append(f"treiber {k}: jede Firma mit symbol, rolle (profiteur, verlierer, zweite_reihe) und wirkung")
+        zw = x.get("zwischenschritte") or []
+        if not all(_t(z.get("ereignis")) and DATUM.match(str(z.get("bis") or "")) and str(z.get("bis")) <= in_jahr for z in zw):
+            F.append(f"treiber {k}: zwischenschritte mit ereignis und bis innert 12 Monaten")
+        if x.get("bis") and str(x.get("bis")) > in_jahr and not zw:
+            F.append(f"treiber {k}: bis über 12 Monate nur mit zwischenschritten")
+        for b in x.get("fakten") or []:
+            if str(b).startswith("F-") and b not in alte:
+                F.append(f"treiber {k}: Beleg {b} nicht in der Faktenbank der Lage")
+            elif re.match(r"^F\d", str(b)) and b not in lokale:
+                F.append(f"treiber {k}: Beleg {b} fehlt in fakten.json")
+        if art == "neu":
+            if not re.match(r"^T\d{1,3}$", str(x.get("lokal") or "")):
+                F.append("neuer Treiber ohne lokale Kennung T1, T2 …")
+            if x.get("lokal") in gesehen:
+                F.append(f"Treiber {x.get('lokal')} doppelt")
+            gesehen.add(x.get("lokal"))
+            if not (_t(x.get("titel")) and x.get("art") in ("ereignis", "trend") and len(str(x.get("beschreibung") or "").strip()) >= 40):
+                F.append(f"{k}: titel, art (ereignis, trend) und beschreibung (mindestens ein Satz) nötig")
+            if not (DATUM.match(str(x.get("bis") or "")) and str(x.get("bis")) >= heute):
+                F.append(f"{k}: bis (künftiges Datum) nötig")
+            if not x.get("firmen"):
+                F.append(f"{k}: mindestens eine Firma")
+            if not x.get("fakten"):
+                F.append(f"{k}: mindestens ein Beleg")
+            neu += 1
+        else:
+            if x.get("id") not in offen:
+                F.append(f"Treiber {x.get('id')}: unbekannt oder nicht offen")
+            if x.get("id") in gesehen:
+                F.append(f"Treiber {x.get('id')} doppelt")
+            gesehen.add(x.get("id"))
+            if art == "schluss":
+                zu += 1
+                if x.get("status") not in ("eingetreten", "verworfen", "abgelaufen"):
+                    F.append(f"{x.get('id')}: status eingetreten, verworfen oder abgelaufen")
+            elif x.get("status") not in (None, "offen"):
+                F.append(f"{x.get('id')}: den Status ändert nur ein schluss")
+    if e.get("art") == "ausgabe":
+        for tid, x in offen.items():
+            if str(x.get("bis")) < heute and not any(y.get("id") == tid and (y.get("eintrag") == "schluss" or (
+                    y.get("eintrag") == "aenderung" and str(y.get("bis") or "") >= heute)) for y in liste):
+                F.append(f"Treiber {tid} ({x.get('titel')}) ist fällig: schliessen oder mit neuem bis begründet verlängern")
+        if len(offen) - zu + neu > MAX_OFFENE_TREIBER:
+            F.append(f"Höchstens {MAX_OFFENE_TREIBER} offene Treiber: schliessen, was nicht mehr trägt")
+        if not liste:
+            H.append("treiber fehlt: Welche Treiber haben sich bewegt, welche sind neu, welche fällig?")
 
 
 def saetze(text: str) -> list[str]:
@@ -134,6 +217,11 @@ def pruefen(e: dict, lage: dict, kurse: dict, fakten: list[dict], heute: str, en
                 F.append(f"{stelle}: Verweis [{b}] auf einen Call, den es im Entwurf nicht gibt")
             elif b.startswith("C-") and b not in alle_calls:
                 F.append(f"{stelle}: Verweis [{b}] auf einen unbekannten Call")
+        if TREIBER_MARKE.search(t):
+            F.append(f"{stelle}: Treiber im Text mit Namen nennen; Kennungen wie [T-0001] zeigt die App nicht an")
+
+    # ---------- Treiber
+    treiber_pruefen(e, lage, lokale, alte, heute, F, H)
 
     # ---------- Pflicht zur Haltung
     haltungen = {h.get("call"): h for h in e.get("haltungen") or []}

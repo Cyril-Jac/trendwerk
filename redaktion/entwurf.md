@@ -45,6 +45,18 @@ Alle Symbole, Namen, Themen und Zahlen im Beispiel sind Platzhalter. Sie sagen n
       "fakten": ["F4", "F5"]
     }
   ],
+  "treiber": [
+    {"eintrag": "neu", "lokal": "T1", "titel": "<Kurzer Name>", "art": "ereignis",
+     "beschreibung": "Was eintreten kann, wer entscheidet, bis wann.", "bis": "2027-06-30",
+     "zwischenschritte": [{"ereignis": "<Schritt>", "bis": "2027-02-28"}],
+     "wahrscheinlichkeit": 0.35, "markt": {"slug": "<schlüssel>", "frage": "<Frage>"},
+     "firmen": [{"symbol": "SYMBOL", "name": "<Name>", "rolle": "zweite_reihe", "wirkung": "Wie stark, mit Beleg [F6]."}],
+     "fakten": ["F6", "F7"], "aenderung": "Neu aufgenommen, weil … [F6]."},
+    {"eintrag": "aenderung", "id": "T-0001", "wahrscheinlichkeit": 0.5, "fakten": ["F8"],
+     "aenderung": "Was sich bewegt hat und warum die Wahrscheinlichkeit steigt [F8]."},
+    {"eintrag": "schluss", "id": "T-0002", "status": "eingetreten", "fakten": ["F9"],
+     "aenderung": "Eingetreten am … [F9]. Die Zeitung hatte das für wahrscheinlich gehalten."}
+  ],
   "fahrplan_pruefung": [],
   "gegenlesung": [
     {"einwand": "…", "antwort": "…", "geaendert": true}
@@ -56,6 +68,15 @@ Alle Symbole, Namen, Themen und Zahlen im Beispiel sind Platzhalter. Sie sagen n
 Die App zeigt auf der Startseite nur ein Briefing; die Ausgabe liest man kapitelweise. Darum bei jeder Ausgabe:
 - `kurz`: genau drei Kernsätze, je höchstens 180 Zeichen. Sie sagen, was sich geändert hat, was mit den offenen Calls ist und ob gekauft wird. Zahlen darin brauchen Belege wie im Text.
 - `kandidaten`: jeder geprüfte Titel mit `urteil` (`ja`, `nein`, `bedingt`) und einem Satz `grund`. Die ausführliche Prüfung steht weiter im Abschnitt; die Liste ersetzt sie nicht.
+
+## Treiber
+Die Liste künftiger Ereignisse und Trends, an denen Kandidaten und Calls hängen. Sie bleibt über die Ausgaben hinaus bestehen; jede Bewegung wird mit der Ausgabe gespeichert.
+- `eintrag`: `neu` (mit lokaler Kennung `T1`, `T2` …; die Zeitung vergibt `T-0001` …), `aenderung` oder `schluss` (mit `id`).
+- Neu braucht `titel`, `art` (`ereignis` oder `trend`), `beschreibung`, `bis` (Datum, höchstens zwölf Monate; weiter nur mit `zwischenschritte` innerhalb dieser Frist), `firmen` (je `symbol`, `rolle`: `profiteur`, `verlierer` oder `zweite_reihe`, und `wirkung`), `fakten`.
+- Jeder Eintrag braucht `aenderung`: was neu ist, was sich bewegt hat oder warum geschlossen. Bei einer Änderung stehen nur die Felder, die sich ändern; neue `fakten` kommen zu den alten dazu.
+- `wahrscheinlichkeit` ist das Urteil des Autors, von 0 bis 1. `markt` nur mit einem Prognosemarkt aus den Datenfakten.
+- In einer Ausgabe muss jeder fällige Treiber (`bis` vorbei) geschlossen oder mit neuem `bis` verlängert werden. Höchstens 20 offene.
+- Im Fliesstext stehen Treiber mit Namen, nicht mit Kennung.
 
 ## Ausführungsarten
 - `{"typ": "markt"}` – zur nächsten Eröffnung nach der Veröffentlichung.

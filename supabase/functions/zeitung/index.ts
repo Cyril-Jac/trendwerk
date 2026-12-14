@@ -10,6 +10,9 @@
 // GET  /zeitung/redaktion/lage                 alles, was die Redaktion für eine Ausgabe braucht
 // GET  /zeitung/redaktion/kurse?symbole=A,B    Kurse aus dem Archiv, fehlende oder alte frisch von Yahoo (höchstens 12 Symbole)
 // GET  /zeitung/{redaktion|auskunft}/suche?q=  gültige Yahoo-Symbole zu einem Namen (Symbole ändern sich)
+// GET  /zeitung/redaktion/einreichungen?symbole=A,B[&text=1]  SEC: Kennzahlen und Einreichungen (180 Tage), Text der wichtigen
+//                                                 8-K/6-K nur mit text=1 (höchstens 6 Symbole)
+// GET  /zeitung/redaktion/treiber?id=T-0001     ein Treiber mit ganzem Verlauf und seinen Fakten
 // POST /zeitung/redaktion/veroeffentlichen     Entwurf → Ausgabe mit Calls, Fakten, Haltungen (Zeitstempel vom Server)
 // POST /zeitung/redaktion/statut-vorschlag     neue Statut-Fassung vorschlagen (in Kraft erst mit Cyrils Ja in der App)
 // POST /zeitung/{redaktion|auskunft|werk}/lauf Laufprotokoll
@@ -19,7 +22,7 @@
 // POST /zeitung/auskunft/antwort               {id, antwort, quellen, modell}
 // POST /zeitung/auskunft/anfrage               {id, ergebnis, prognose, modell}
 // POST /zeitung/auskunft/fehler                {id, art: frage|anfrage, grund}
-// GET  /zeitung/werk/symbole | prognosen | depot | schluessel | kurse?symbole=&seit=
+// GET  /zeitung/werk/symbole | prognosen | depot | schluessel | treiber | kurse?symbole=&seit=
 // POST /zeitung/werk/kurse | instrumente | daten | ereignisse | stand
 // verify_jwt = false (eigene Prüfung). Schlüssel im Header x-zeitung-key oder Authorization: Bearer.
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -260,6 +263,149 @@ async function kurseHolen(liste: string[], tage = 400) {
   return aus;
 }
 
+// ------------------------------------------------------------------ Einreichungen bei der US-Börsenaufsicht (SEC EDGAR)
+// Gegenprobe für Kandidaten und offene Calls: Was hat die Firma selbst offengelegt? Die KI-Sitzung der Redaktion erreicht
+// EDGAR nicht (und ein Abruf ohne Treffer der Websuche verlangt eine Freigabe); darum holt die Edge Function. EDGAR weist
+// Abrufe ohne erklärten Absender ab: Cyril trägt die Kontaktadresse in der App unter Betrieb ein («sec_kontakt»).
+const ITEMS: Record<string, string> = {
+  "1.01": "Wesentlicher Vertrag abgeschlossen", "1.02": "Wesentlicher Vertrag beendet", "1.03": "Konkurs oder Zwangsverwaltung",
+  "1.05": "Wesentlicher Cybervorfall", "2.01": "Kauf oder Verkauf von Vermögenswerten abgeschlossen", "2.02": "Geschäftszahlen",
+  "2.03": "Direkte Finanzverpflichtung oder Verpflichtung aus ausserbilanzieller Vereinbarung",
+  "2.04": "Ereignis, das eine Finanzverpflichtung beschleunigt oder erhöht", "2.05": "Kosten für Abbau oder Restrukturierung",
+  "2.06": "Wesentliche Wertminderung", "3.01": "Kotierung gefährdet oder Börsenwechsel", "3.02": "Nicht registrierter Verkauf von Aktien",
+  "3.03": "Rechte der Aktionäre geändert", "4.01": "Wechsel der Revisionsstelle", "4.02": "Frühere Abschlüsse nicht mehr verlässlich",
+  "5.01": "Kontrollwechsel", "5.02": "Wechsel in Geschäftsleitung oder Verwaltungsrat", "5.03": "Statuten oder Geschäftsjahr geändert",
+  "5.07": "Abstimmung der Aktionäre", "7.01": "Information nach Regulation FD", "8.01": "Übrige Ereignisse", "9.01": "Abschlüsse und Beilagen",
+};
+const SEC_FORMEN = /^(8-K|6-K|10-Q|10-K|20-F|40-F|SC 13D|SC 13G|SCHEDULE 13D|S-1|S-3|S-4|424B\d|DEF 14A|DEFM14A|SC TO-T|425)(\/A)?$/;
+let secKarte: { bis: number; karte: Map<string, { cik: string; name: string }> } | null = null;
+async function secKopf(): Promise<Record<string, string> | null> {
+  const k = (await geheim("sec_kontakt")).trim();
+  return k ? { "User-Agent": `Trendwerk-Zeitung ${k}` } : null;
+}
+function htmlText(h: string): string {
+  return h.replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, " ").replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d|table)>/gi, "\n")
+    .replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;|&#xa0;/gi, " ").replace(/&amp;/gi, "&").replace(/&#8217;|&rsquo;|&#x2019;/gi, "'")
+    .replace(/&#822[01];|&[lr]dquo;|&#x201[cd];/gi, '"').replace(/&#8212;|&mdash;/gi, "—").replace(/&#[0-9]+;|&#x[0-9a-f]+;|&[a-z]+;/gi, " ")
+    .replace(/[ \t\r\f\v]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{2,}/g, "\n").trim();
+}
+// US-Titel: ohne Börsenendung (Yahoo «.SW», «.DE» …); Aktienklassen schreibt die SEC mit Bindestrich (BRK-B)
+const secTicker = (s: string) => (/^\^|=|\.[A-Z]{1,3}$/i.test(s) ? null : s.toUpperCase().replace(".", "-"));
+// Kennzahlen aus den Quartals- und Jahresberichten (XBRL), je Begriff klein und maschinenlesbar. Hier steht, was eine These
+// brechen kann (Garantien, Schulden, Verpflichtungen), auch wenn keine Kurzmeldung (8-K) darauf hinweist.
+const XBRL: [string, string, string][] = [
+  ["us-gaap", "GuaranteeObligationsMaximumExposure", "Höchstbetrag aus Garantien"],
+  ["us-gaap", "UnrecordedUnconditionalPurchaseObligationBalanceSheetAmount", "Feste Abnahmeverpflichtungen (nicht bilanziert)"],
+  ["us-gaap", "LossContingencyAccrualAtCarryingValue", "Rückstellungen für Rechtsfälle und Eventualverluste"],
+  ["us-gaap", "LongTermDebt", "Langfristige Schulden"],
+  ["us-gaap", "CashAndCashEquivalentsAtCarryingValue", "Flüssige Mittel"],
+  ["us-gaap", "RevenueFromContractWithCustomerExcludingAssessedTax", "Umsatz"],
+  ["us-gaap", "NetIncomeLoss", "Reingewinn"],
+  ["dei", "EntityCommonStockSharesOutstanding", "Ausstehende Aktien"],
+];
+async function kennzahlen(cik: string, kopf: Record<string, string>) {
+  const aus: Record<string, unknown>[] = [];
+  for (const [ns, tag, name] of XBRL) {
+    await new Promise((x) => setTimeout(x, 110));   // EDGAR erlaubt höchstens zehn Abrufe je Sekunde
+    const r = await fetch(`https://data.sec.gov/api/xbrl/companyconcept/CIK${cik}/${ns}/${tag}.json`, { headers: kopf });
+    if (!r.ok) continue;   // 404: die Firma meldet diesen Begriff nicht
+    const j = await r.json();
+    for (const [einheit, werte] of Object.entries((j?.units || {}) as Record<string, Record<string, unknown>[]>)) {
+      // Flussgrössen (Umsatz, Gewinn) stehen im Quartalsbericht als Quartal und als Jahr bisher: kürzeste Periode zuerst,
+      // verglichen wird mit der gleich langen Periode ein Jahr davor
+      const tage = (x: Record<string, unknown>) => (x.start ? (Date.parse(String(x.end)) - Date.parse(String(x.start))) / 86400_000 : 0);
+      const w = werte.filter((x) => ["10-Q", "10-K", "10-K/A", "20-F", "40-F"].includes(String(x.form)))
+        .sort((a, b) => String(b.end).localeCompare(String(a.end)) || tage(a) - tage(b) || String(b.filed).localeCompare(String(a.filed)));
+      if (!w.length) continue;
+      const neu = w[0], ende = Date.parse(String(neu.end));
+      const vor = w.find((x) => Math.abs(tage(x) - tage(neu)) < 20 && Math.abs(ende - Date.parse(String(x.end)) - 365 * 86400_000) < 20 * 86400_000);
+      aus.push({ begriff: tag, name, einheit, wert: neu.val, stichtag: neu.end, periode_tage: Math.round(tage(neu)) || null,
+        form: neu.form, eingereicht: neu.filed,
+        vorjahr: vor ? { wert: vor.val, stichtag: vor.end } : null,
+        url: `https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${cik}&type=${encodeURIComponent(String(neu.form))}` });
+      break;
+    }
+  }
+  return aus;
+}
+// Kurzmeldungen, die eine These brechen oder stützen können; Geschäftszahlen (2.02) und Regulation FD (7.01) sind meist
+// schon bekannt und eingepreist, Abstimmungen (5.07) selten wichtig
+const WICHTIG = new Set(["1.01", "1.02", "1.03", "1.05", "2.01", "2.03", "2.04", "2.05", "2.06", "3.01", "3.02", "3.03", "4.01", "4.02",
+  "5.01", "5.02", "8.01"]);
+async function beilage(cik: string, acc: string, kopf: Record<string, string>): Promise<string | null> {
+  const r = await fetch(`https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${acc.replace(/-/g, "")}/index.json`, { headers: kopf });
+  if (!r.ok) return null;
+  const teile = ((await r.json())?.directory?.item || []) as { name: string; type?: string }[];
+  const ex = teile.find((x) => /ex-?99/i.test(x.name) && /\.htm/i.test(x.name));
+  return ex ? `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${acc.replace(/-/g, "")}/${ex.name}` : null;
+}
+async function einreichungen(liste: string[], mitText = false) {
+  const kopf = await secKopf();
+  if (!kopf) {
+    return { titel: {}, hinweis: "SEC-Zugang nicht eingerichtet: Die Kontaktadresse fehlt (App, Betrieb). Einreichungen über die Websuche suchen oder als Lücke vermerken." };
+  }
+  if (!secKarte || secKarte.bis < Date.now()) {
+    const r = await fetch("https://www.sec.gov/files/company_tickers.json", { headers: kopf });
+    pruef(r.ok, `SEC antwortet mit ${r.status}${r.status === 403 ? " (Kontaktadresse in der App prüfen)" : ""}`, 502);
+    const j = await r.json() as Record<string, { cik_str: number; ticker: string; title: string }>;
+    secKarte = { bis: Date.now() + 6 * 3600_000,
+      karte: new Map(Object.values(j).map((x) => [String(x.ticker).toUpperCase(), { cik: String(x.cik_str).padStart(10, "0"), name: x.title }])) };
+  }
+  const ab = new Date(Date.now() - 180 * 86400_000).toISOString().slice(0, 10);
+  const textAb = new Date(Date.now() - 120 * 86400_000).toISOString().slice(0, 10);
+  const titel: Record<string, unknown> = {};
+  for (const s of liste) {
+    const tk = secTicker(s), t = tk ? secKarte.karte.get(tk) : undefined;
+    if (!t) {
+      titel[s] = { hinweis: tk ? "Kein Ticker bei der SEC: nicht in den USA registriert (ausländische Firmen oft unter ihrem ADR-Kürzel)."
+        : "Keine US-Kotierung: Primärquelle ist die Investor-Relations-Seite der Firma (über die Websuche)." };
+      continue;
+    }
+    const sr = await fetch(`https://data.sec.gov/submissions/CIK${t.cik}.json`, { headers: kopf });
+    if (!sr.ok) { titel[s] = { cik: t.cik, name: t.name, hinweis: `SEC antwortet mit ${sr.status}` }; continue; }
+    const r = ((await sr.json())?.filings?.recent || {}) as Record<string, string[]>;
+    const ein: Record<string, unknown>[] = [];
+    const nummern: string[] = [];
+    for (let i = 0; i < (r.form || []).length && ein.length < 40; i++) {
+      const datum = String(r.filingDate[i]);
+      if (datum < ab) break;   // neueste zuerst
+      const form = String(r.form[i]);
+      if (!SEC_FORMEN.test(form)) continue;
+      const acc = String(r.accessionNumber[i]);
+      const items = String(r.items?.[i] || "").split(",").map((x) => x.trim()).filter(Boolean);
+      nummern.push(acc);
+      ein.push({ form, datum, bericht: r.reportDate?.[i] || null, items: items.map((nr) => ({ nr, was: ITEMS[nr] || null })),
+        beschreibung: r.primaryDocDescription?.[i] || null,
+        url: `https://www.sec.gov/Archives/edgar/data/${Number(t.cik)}/${acc.replace(/-/g, "")}/${r.primaryDocument[i]}` });
+    }
+    // Text nur auf Wunsch (Tiefenprüfung, offene Calls): die drei jüngsten wichtigen 8-K bzw. 6-K der letzten 120 Tage,
+    // je höchstens 8000 Zeichen; verweist die Meldung nur auf eine Beilage, kommt die erste Beilage 99 dazu
+    let n = 0;
+    for (let k = 0; mitText && k < ein.length && n < 3; k++) {
+      const e = ein[k];
+      if (String(e.datum) < textAb || !/^(8-K|6-K)/.test(String(e.form))) continue;
+      const items = (e.items as { nr: string }[]).map((x) => x.nr);
+      if (String(e.form).startsWith("8-K") && !items.some((x) => WICHTIG.has(x))) continue;
+      await new Promise((x) => setTimeout(x, 120));
+      const dr = await fetch(String(e.url), { headers: kopf });
+      if (!dr.ok) continue;
+      let text = htmlText(await dr.text());
+      if (text.length < 1500) {
+        const b = await beilage(t.cik, nummern[k], kopf);
+        if (b) {
+          await new Promise((x) => setTimeout(x, 120));
+          const br = await fetch(b, { headers: kopf });
+          if (br.ok) { text += "\n\nBeilage (" + b + "):\n" + htmlText(await br.text()); e.beilage = b; }
+        }
+      }
+      e.text = text.slice(0, 8000);
+      n++;
+    }
+    titel[s] = { cik: t.cik, name: t.name, kennzahlen: await kennzahlen(t.cik, kopf), einreichungen: ein };
+  }
+  return { abgerufen: new Date().toISOString(), titel };
+}
+
 // ------------------------------------------------------------------ Redaktion
 const OFFEN = new Set(["wartet", "order_offen", "laufend", "faellig"]);
 async function callsMitStand(): Promise<Row[]> {
@@ -299,6 +445,15 @@ async function lage() {
   if (letzte.length) fakten = await q(SB.from("zt_fakten").select("*").in("ausgabe_id", letzte).limit(400));
   const fehlend = [...ids].filter((i) => !fakten.some((f) => f.id === i));
   if (fehlend.length) fakten = fakten.concat(await q(SB.from("zt_fakten").select("*").in("id", fehlend.slice(0, 300))));
+  // Treiber: die offenen mit ihrer letzten Bewegung, dazu ihre Fakten (Wissen über drei Ausgaben hinaus)
+  const treiber = await q<Row>(SB.from("zt_treiber").select("*").eq("status", "offen").order("id"));
+  const verlauf = treiber.length ? await q<Row>(SB.from("zt_treiber_verlauf").select("treiber_id,ausgabe_id,eintrag,daten,erfasst_at")
+    .in("treiber_id", treiber.map((x) => String(x.id))).order("id", { ascending: false }).limit(400)) : [];
+  const geschlossen = await q<Row>(SB.from("zt_treiber").select("id,titel,art,status,abschluss,bis,wahrscheinlichkeit").neq("status", "offen")
+    .order("aktualisiert_at", { ascending: false }).limit(10));
+  const tIds = new Set<string>();
+  for (const x of treiber) for (const f of (x.fakten as string[]) || []) if (!fakten.some((g) => g.id === f)) tIds.add(f);
+  if (tIds.size) fakten = fakten.concat(await q(SB.from("zt_fakten").select("*").in("id", [...tIds].slice(0, 300))));
   const offeneSymbole = [...new Set(offen.map((c) => String(c.symbol)))];
   const daten = await q<Record<string, unknown>>(SB.from("zt_daten").select("quelle,schluessel,datum,wert,url")
     .gte("datum", new Date(Date.now() - 45 * 86400_000).toISOString().slice(0, 10)).order("datum", { ascending: false }).limit(600));
@@ -312,6 +467,9 @@ async function lage() {
     geschlossene_calls: calls.filter((c) => !c.offen).map((c) => ({ id: c.id, symbol: c.symbol, name: c.name, art: c.art,
       veroeffentlicht_at: c.veroeffentlicht_at, these: String(c.these || "").slice(0, 400), stand: c.stand })),
     fakten, daten: datenAuswahl,
+    treiber: treiber.map((x) => ({ ...x, letzte: verlauf.find((v) => v.treiber_id === x.id) ?? null,
+      bewegungen: verlauf.filter((v) => v.treiber_id === x.id).length })),
+    treiber_geschlossen: geschlossen,
     zeugnis: await stand("zeugnis_autor"), markt: await stand("markt"), anlaesse: await stand("anlaesse"),
     kostenmodell: await stand("kostenmodell"),
   };
@@ -326,7 +484,7 @@ const txt = (x: unknown, max = 60000) => typeof x === "string" && x.trim().lengt
 
 function ersetzen(wert: unknown, karte: Map<string, string>): unknown {
   if (typeof wert === "string") {
-    return wert.replace(/\[(F\d{1,4}|N\d{1,3})\]/g, (m, k) => (karte.has(k) ? `[${karte.get(k)}]` : m));
+    return wert.replace(/\[(F\d{1,4}|N\d{1,3}|T\d{1,3})\]/g, (m, k) => (karte.has(k) ? `[${karte.get(k)}]` : m));
   }
   if (Array.isArray(wert)) return wert.map((x) => ersetzen(x, karte));
   if (wert && typeof wert === "object") {
@@ -387,6 +545,55 @@ async function veroeffentlichen(e: Record<string, unknown>) {
     pruef(["belegt", "teilweise", "spekulation"].includes(String(c.faktenlage)), `${k}: Faktenlage belegt, teilweise oder spekulation`);
     pruef(SYMBOL.test(String(c.benchmark_thema || "")), `${k}: Themen-ETF (Yahoo-Symbol) nötig`);
   }
+  // Treiber: neu (lokal T1 …), aenderung oder schluss (Kennung T-0001). Fällige offene Treiber müssen in einer Ausgabe
+  // geschlossen oder mit neuem Datum begründet verlängert werden; höchstens 20 offene.
+  const tListe = ((e.treiber as Record<string, unknown>[]) || []);
+  pruef(Array.isArray(tListe) && tListe.length <= 40, "treiber: Liste (höchstens 40 Einträge)");
+  const offeneT = await q<Row>(SB.from("zt_treiber").select("id,bis").eq("status", "offen"));
+  const heute = heuteZh();
+  const inJahr = new Date(Date.now() + 366 * 86400_000).toISOString().slice(0, 10);
+  const gesehenT = new Set<string>();
+  let neuT = 0, zuT = 0;
+  for (const x of tListe) {
+    const art = String(x.eintrag || "");
+    pruef(["neu", "aenderung", "schluss"].includes(art), "treiber: eintrag neu, aenderung oder schluss");
+    pruef(txt(x.aenderung, 4000), `treiber ${x.id || x.lokal}: aenderung (was neu ist oder warum) nötig`);
+    if (x.wahrscheinlichkeit != null) pruef(Number(x.wahrscheinlichkeit) >= 0 && Number(x.wahrscheinlichkeit) <= 1, `treiber ${x.id || x.lokal}: wahrscheinlichkeit 0 bis 1`);
+    if (x.bis != null) pruef(DATUM.test(String(x.bis)), `treiber ${x.id || x.lokal}: bis als Datum`);
+    for (const f of (x.firmen as Record<string, unknown>[] | undefined) || []) {
+      pruef(SYMBOL.test(String(f.symbol)) && ["profiteur", "verlierer", "zweite_reihe"].includes(String(f.rolle)) && txt(f.wirkung, 2000),
+        `treiber ${x.id || x.lokal}: Firma mit symbol, rolle (profiteur, verlierer, zweite_reihe) und wirkung`);
+    }
+    const zw = (x.zwischenschritte as Record<string, unknown>[] | undefined) || [];
+    pruef(Array.isArray(zw) && zw.every((z) => txt(z.ereignis, 1000) && DATUM.test(String(z.bis)) && String(z.bis) <= inJahr),
+      `treiber ${x.id || x.lokal}: zwischenschritte mit ereignis und bis (innert 12 Monaten)`);
+    if (x.bis != null && String(x.bis) > inJahr) pruef(zw.length > 0, `treiber ${x.id || x.lokal}: über 12 Monate nur mit Zwischenschritten`);
+    if (art === "neu") {
+      pruef(/^T\d{1,3}$/.test(String(x.lokal)), "neuer Treiber ohne lokale Kennung T1, T2 …");
+      pruef(!gesehenT.has(String(x.lokal)), `Treiber ${x.lokal} doppelt`);
+      gesehenT.add(String(x.lokal));
+      pruef(txt(x.titel, 200) && ["ereignis", "trend"].includes(String(x.art)) && txt(x.beschreibung, 4000) && String(x.beschreibung).trim().length >= 40,
+        `${x.lokal}: titel, art (ereignis, trend) und beschreibung nötig`);
+      pruef(DATUM.test(String(x.bis)) && String(x.bis) >= heute, `${x.lokal}: bis (künftiges Datum) nötig`);
+      pruef(Array.isArray(x.firmen) && (x.firmen as unknown[]).length > 0, `${x.lokal}: mindestens eine Firma`);
+      pruef(Array.isArray(x.fakten) && (x.fakten as unknown[]).length > 0, `${x.lokal}: mindestens ein Beleg`);
+      neuT++;
+    } else {
+      pruef(offeneT.some((o) => o.id === x.id), `Treiber ${x.id} unbekannt oder nicht offen`);
+      pruef(!gesehenT.has(String(x.id)), `Treiber ${x.id} doppelt`);
+      gesehenT.add(String(x.id));
+      if (art === "schluss") {
+        pruef(["eingetreten", "verworfen", "abgelaufen"].includes(String(x.status)), `${x.id}: status eingetreten, verworfen oder abgelaufen`);
+        zuT++;
+      } else pruef(x.status == null || x.status === "offen", `${x.id}: Status ändert nur ein schluss`);
+    }
+  }
+  if (e.art === "ausgabe") {
+    const faellig = offeneT.filter((o) => String(o.bis) < heute).map((o) => String(o.id))
+      .filter((id) => !tListe.some((x) => x.id === id && (x.eintrag === "schluss" || (x.eintrag === "aenderung" && String(x.bis || "") >= heute))));
+    pruef(faellig.length === 0, `Treiber fällig: ${faellig.join(", ")} schliessen oder mit neuem bis begründet verlängern`, 422);
+    pruef(offeneT.length - zuT + neuT <= 20, "höchstens 20 offene Treiber: schliessen, was nicht mehr trägt", 422);
+  }
   for (const f of ((e.fahrplan_pruefung as Record<string, unknown>[]) || [])) {
     pruef(calls.some((c) => c.id === f.call), `Fahrplan-Urteil zu unbekanntem Call ${f.call}`);
     pruef(URTEILE.has(String(f.urteil)), `Fahrplan-Urteil ${f.urteil} unbekannt`);
@@ -408,6 +615,15 @@ async function veroeffentlichen(e: Record<string, unknown>) {
     const cid = `C-${String(naechster++).padStart(4, "0")}`;
     karte.set(String(c.lokal), cid);
     callIds.push({ lokal: String(c.lokal), id: cid });
+  }
+  const tnr = await q<{ id: string }>(SB.from("zt_treiber").select("id").order("id", { ascending: false }).limit(1));
+  let naechsterT = tnr[0] ? Number(String(tnr[0].id).slice(2)) + 1 : 1;
+  const treiberIds: { lokal: string; id: string }[] = [];
+  for (const x of tListe) {
+    if (x.eintrag !== "neu") continue;
+    const tid = `T-${String(naechsterT++).padStart(4, "0")}`;
+    karte.set(String(x.lokal), tid);
+    treiberIds.push({ lokal: String(x.lokal), id: tid });
   }
   const r = ersetzen(e, karte) as Record<string, unknown>;
   const rb = r.bester_kandidat as Record<string, unknown> | undefined;
@@ -437,9 +653,24 @@ async function veroeffentlichen(e: Record<string, unknown>) {
       daten: { punkt: f.punkt, urteil: f.urteil, begruendung: f.begruendung ?? null,
         fakten: ((f.fakten as string[]) || []).map((x) => karte.get(x) || x) } })),
   ];
-  const { data, error } = await SB.rpc("zt_veroeffentlichen", { b: { ausgabe, fakten: faktZeilen, calls: callZeilen, ereignisse } });
+  const felder = ["titel", "art", "beschreibung", "bis", "zwischenschritte", "wahrscheinlichkeit", "markt", "firmen", "status", "aenderung"];
+  const treiberZeilen = ((r.treiber as Record<string, unknown>[]) || []).map((x) => ({
+    id: x.eintrag === "neu" ? karte.get(String(x.lokal)) : x.id, eintrag: x.eintrag,
+    ...Object.fromEntries(felder.filter((k) => x[k] !== undefined).map((k) => [k, x[k]])),
+    fakten: ((x.fakten as string[]) || []).map((f) => karte.get(f) || f),
+  }));
+  const { data, error } = await SB.rpc("zt_veroeffentlichen", { b: { ausgabe, fakten: faktZeilen, calls: callZeilen, ereignisse, treiber: treiberZeilen } });
   if (error) throw new Fehler(422, "Veröffentlichung abgelehnt: " + error.message);
-  return { ...(data as Record<string, unknown>), nummer, calls: callIds, fakten: faktZeilen.length, probe };
+  return { ...(data as Record<string, unknown>), nummer, calls: callIds, treiber: treiberIds, fakten: faktZeilen.length, probe };
+}
+
+async function treiberVoll(id: string) {
+  pruef(/^T-\d{4}$/.test(id), "id T-0001 erwartet");
+  const t = await q<Row>(SB.from("zt_treiber").select("*").eq("id", id));
+  pruef(t.length, "Treiber unbekannt", 404);
+  const verlauf = await q(SB.from("zt_treiber_verlauf").select("ausgabe_id,eintrag,daten,erfasst_at").eq("treiber_id", id).order("id"));
+  const ids = (t[0].fakten as string[]) || [];
+  return { treiber: t[0], verlauf, fakten: ids.length ? await q(SB.from("zt_fakten").select("*").in("id", ids)) : [] };
 }
 
 // ------------------------------------------------------------------ Auskunft
@@ -480,8 +711,10 @@ async function werkSymbole() {
   const st = await q<{ stand: string }>(SB.from("depot_positionen").select("stand").order("stand", { ascending: false }).limit(1));
   const pos = st.length ? await q<Record<string, unknown>>(SB.from("depot_positionen").select("symbol").eq("stand", st[0].stand)) : [];
   const inst = await q<Record<string, unknown>>(SB.from("zt_instrumente").select("*"));
+  const tr = await q<Row>(SB.from("zt_treiber").select("firmen").eq("status", "offen"));
+  const treiber = [...new Set(tr.flatMap((x) => ((x.firmen as Row[]) || []).map((f) => String(f.symbol))))];
   return { calls, anfragen: anfragen.map((a) => ({ symbol: a.symbol, prognose: a.prognose })), depot: pos.map((p) => p.symbol), instrumente: inst,
-    abdeckung: await stand("kurs_abdeckung") };
+    treiber, abdeckung: await stand("kurs_abdeckung") };
 }
 async function werkPrognosen() {
   const calls = await callsMitStand();
@@ -580,6 +813,8 @@ Deno.serve(async (req) => {
       if (pfad === "lage" && G) return json(await lage());
       if (pfad === "kurse" && G) return json(await kurseHolen(symbole(url, 12), Number(url.searchParams.get("tage") || 400)));
       if (pfad === "suche" && G) return json(await suche(String(url.searchParams.get("q") || "").trim()));
+      if (pfad === "einreichungen" && G) return json(await einreichungen(symbole(url, 6), url.searchParams.get("text") === "1"));
+      if (pfad === "treiber" && G) return json(await treiberVoll(String(url.searchParams.get("id") || "")));
       if (pfad === "veroeffentlichen" && P) return json(await veroeffentlichen(body));
       if (pfad === "statut-vorschlag" && P) {
         pruef(/^\d+\.\d+$/.test(String(body.version)) && txt(body.text, 100000) && txt(body.begruendung, 8000), "version, text, begruendung");
@@ -625,8 +860,14 @@ Deno.serve(async (req) => {
       if (pfad === "symbole" && G) return json(await werkSymbole());
       if (pfad === "prognosen" && G) return json(await werkPrognosen());
       if (pfad === "depot" && G) return json(await werkDepot());
+      if (pfad === "treiber" && G) {
+        return json({ treiber: await q(SB.from("zt_treiber").select("id,titel,markt,bis").eq("status", "offen").not("markt", "is", null)) });
+      }
       // Schlüssel der Kursquellen (Cyril hinterlegt sie in der App unter Betrieb); nur die Werk-Rolle kommt hierher
-      if (pfad === "schluessel" && G) return json({ massive: (await geheim("massive_apikey")) || null, eodhd: (await geheim("eodhd_apikey")) || null });
+      if (pfad === "schluessel" && G) {
+        return json({ massive: (await geheim("massive_apikey")) || null, eodhd: (await geheim("eodhd_apikey")) || null,
+          sec: (await geheim("sec_kontakt")) || null });
+      }
       if (pfad === "kurse" && G) {
         const s = symbole(url, 60);
         const seit = url.searchParams.get("seit") || "2024-01-01";
