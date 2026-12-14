@@ -3,6 +3,8 @@
     TW_RK=<Schlüssel> python3 -m werk.redaktion start --art ausgabe      Lage holen, Arbeitsordner anlegen, Lauf melden
     TW_RK=<Schlüssel> python3 -m werk.redaktion kurse SYMBOL1 SYMBOL2 …   Kursbilder holen
     TW_RK=<Schlüssel> python3 -m werk.redaktion suche Firmenname        gültiges Yahoo-Symbol finden (Archiv, sonst Yahoo)
+                      python3 -m werk.redaktion kandidaten               kandidaten.json prüfen (Treiber, Wirkung, Belege)
+    TW_RK=<Schlüssel> python3 -m werk.redaktion einreichungen SYM1 …     Einreichungen bei der SEC holen (Gegenprobe)
                       python3 -m werk.redaktion pruefen [--endgueltig]   Entwurf prüfen (ohne Schlüssel)
                       python3 -m werk.redaktion tokens autor claude-opus-5-5 123456
     TW_RK=<Schlüssel> python3 -m werk.redaktion einreichen               prüfen und veröffentlichen
@@ -10,8 +12,8 @@
                       python3 -m werk.redaktion anlass                   Anlässe für eine Eilmeldung (Exit 3: keine)
     TW_RK=<Schlüssel> python3 -m werk.redaktion statut-vorschlag DATEI --version 1.0 --begruendung "…"
 
-Arbeitsordner: $ARBEIT oder /tmp/redaktion. Darin: lage.json, lage.md, statut.md, entwurf.json, fakten.json, kurse/, kurse.md,
-einwaende.json, faktenpruefung.json, tokens.json, prueflog.md, ergebnis.json."""
+Arbeitsordner: $ARBEIT oder /tmp/redaktion. Darin: lage.json, lage.md, statut.md, entwurf.json, fakten.json, kandidaten.json,
+kurse/, kurse.md, einreichungen.json, einreichungen.md, einwaende.json, faktenpruefung.json, tokens.json, prueflog.md, ergebnis.json."""
 from __future__ import annotations
 
 import argparse
@@ -209,6 +211,100 @@ def befehl_suche(a):
     return 0
 
 
+# ------------------------------------------------------------------ Kandidaten: aus einem Treiber, nicht aus dem Terminkalender
+def kandidaten_pruefen(k: dict, fakten: list) -> list[str]:
+    """Jeder Kandidat braucht einen Treiber (künftiges Ereignis oder Trend) mit Zeitpunkt und Beleg, die Wirkung auf genau
+    diese Firma und was der Kurs schon annimmt. Frische Quartalszahlen sind Beleg, nie der Grund für die Aufnahme."""
+    F = []
+    ids = {str(f.get("lokal")) for f in fakten or []}
+    liste = (k or {}).get("kandidaten")
+    if not isinstance(liste, list) or not liste:
+        return ["kandidaten.json: keine Kandidaten"]
+    for c in liste:
+        n = c.get("name") or c.get("symbol") or "?"
+        t = c.get("treiber") or {}
+        if t.get("art") not in ("ereignis", "trend"):
+            F.append(f"{n}: treiber.art muss «ereignis» oder «trend» sein")
+        if len(str(t.get("beschreibung") or "").strip()) < 40:
+            F.append(f"{n}: treiber.beschreibung fehlt (das künftige Ereignis oder der Trend in ein bis zwei Sätzen)")
+        if not str(t.get("bis") or "").strip():
+            F.append(f"{n}: treiber.bis fehlt (Datum oder Zeitraum, bis wann es sich zeigt)")
+        tf = t.get("fakten") or []
+        if not tf or any(str(x) not in ids for x in tf):
+            F.append(f"{n}: treiber.fakten muss auf Fakten in fakten.json zeigen")
+        if len(str(c.get("wirkung") or "").strip()) < 40:
+            F.append(f"{n}: wirkung fehlt (warum gerade diese Firma am Treiber hängt, positiv oder negativ)")
+        if not str(c.get("eingepreist") or "").strip():
+            F.append(f"{n}: eingepreist fehlt (was der Kurs schon anzunehmen scheint, sonst «nicht belegt»)")
+        if not c.get("symbol") or not c.get("themen_etf"):
+            F.append(f"{n}: symbol und themen_etf nötig")
+    return F
+
+
+def befehl_kandidaten(a):
+    F = kandidaten_pruefen(lies("kandidaten.json", {}), lies("fakten.json", []))
+    for x in F:
+        print(f"- {x}")
+    print(f"{len(F)} Mängel" if F else "Kandidaten in Ordnung")
+    return 1 if F else 0
+
+
+# ------------------------------------------------------------------ Einreichungen bei der SEC (Gegenprobe)
+def einreichungen_text(d: dict) -> str:
+    m = ["# Einreichungen bei der US-Börsenaufsicht (SEC)", "",
+         f"Abgerufen {d.get('abgerufen') or '–'}, die letzten 180 Tage, Text der 8-K und 6-K der letzten 120 Tage (ohne Beilagen).",
+         "Stufe A. Als Fakt zitierbar mit der Adresse der Einreichung als quelle_url und ihrem Datum; die Adresse nicht abrufen, "
+         "der Text steht hier. Einreichungen kommen oft spät und sind dann meist eingepreist: Sie sind Gegenprobe (steht dort "
+         "etwas, das eine These bricht oder stützt?), keine Voraussetzung für ein Urteil.", ""]
+    if d.get("hinweis"):
+        m += [f"**Hinweis:** {d['hinweis']}", ""]
+    for sym, t in (d.get("titel") or {}).items():
+        m.append(f"## {sym}{' – ' + t['name'] if t.get('name') else ''}")
+        if t.get("hinweis"):
+            m += [str(t["hinweis"]), ""]
+            continue
+        ein = t.get("einreichungen") or []
+        if not ein:
+            m += ["Keine Einreichungen in den letzten 180 Tagen.", ""]
+            continue
+        for e in ein:
+            items = "; ".join(f"Item {i.get('nr')}{' ' + i['was'] if i.get('was') else ''}" for i in e.get("items") or [])
+            zusatz = items or (e.get("beschreibung") or "")
+            m.append(f"- {e.get('datum')} {e.get('form')}{' – ' + zusatz if zusatz else ''} · {e.get('url')}")
+        for e in ein:
+            if e.get("text"):
+                m += ["", f"### {e.get('form')} vom {e.get('datum')} · {e.get('url')}", "", str(e["text"])]
+        m.append("")
+    return "\n".join(m)
+
+
+def befehl_einreichungen(a):
+    syms = list(dict.fromkeys(s.strip() for s in a.symbole if s.strip()))
+    d = lies("einreichungen.json", {"titel": {}}) or {"titel": {}}
+    d.pop("hinweis", None)
+    for i in range(0, len(syms), 3):
+        try:
+            j = netz.get("redaktion", "einreichungen", symbole=",".join(syms[i:i + 3]))
+        except netz.Fehler as e:   # die SEC ist Gegenprobe, kein Muss: ohne Antwort geht der Lauf weiter
+            print(f"SEC nicht erreichbar ({e}); weiter ohne, Lücke vermerken")
+            d["hinweis"] = "SEC war in diesem Lauf nicht erreichbar."
+            break
+        d["titel"].update(j.get("titel") or {})
+        d["abgerufen"] = j.get("abgerufen") or d.get("abgerufen")
+        if j.get("hinweis"):
+            d["hinweis"] = j["hinweis"]
+            print(j["hinweis"])
+            break
+    schreib("einreichungen.json", d)
+    schreib("einreichungen.md", einreichungen_text(d))
+    for s in syms:
+        t = (d["titel"].get(s) or {})
+        ein = t.get("einreichungen") or []
+        mit_text = sum(1 for e in ein if e.get("text"))
+        print(f"{s}: {t.get('hinweis') or f'{len(ein)} Einreichungen, {mit_text} mit Text'}")
+    return 0
+
+
 def kurse_laden() -> dict:
     aus = {}
     for p in (ORDNER / "kurse").glob("*.json") if (ORDNER / "kurse").exists() else []:
@@ -302,6 +398,9 @@ def main(argv=None):
     k.add_argument("--tage", type=int, default=400)
     su = sub.add_parser("suche")
     su.add_argument("begriff", nargs="+")
+    sub.add_parser("kandidaten")
+    ei = sub.add_parser("einreichungen")
+    ei.add_argument("symbole", nargs="+")
     pr = sub.add_parser("pruefen")
     pr.add_argument("--endgueltig", action="store_true")
     t = sub.add_parser("tokens")
@@ -318,7 +417,7 @@ def main(argv=None):
     sv.add_argument("--version", required=True)
     sv.add_argument("--begruendung", required=True)
     a = p.parse_args(argv)
-    f = {"start": befehl_start, "kurse": befehl_kurse, "suche": befehl_suche, "pruefen": befehl_pruefen, "tokens": befehl_tokens, "einreichen": befehl_einreichen,
+    f = {"start": befehl_start, "kurse": befehl_kurse, "suche": befehl_suche, "kandidaten": befehl_kandidaten, "einreichungen": befehl_einreichungen, "pruefen": befehl_pruefen, "tokens": befehl_tokens, "einreichen": befehl_einreichen,
          "ende": befehl_ende, "anlass": befehl_anlass, "statut-vorschlag": befehl_statut}[a.befehl]
     try:
         return f(a)

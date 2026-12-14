@@ -65,6 +65,7 @@ function StatutBlatt({ s, zu }) {
 const SCHLUESSEL = [
     { n: "massive_apikey", k: "massive", name: "Massive (US-Aktien)", wo: "Dashboard → Keys → «Copy to Clipboard»", url: "https://massive.com/dashboard/keys" },
     { n: "eodhd_apikey", k: "eodhd", name: "EODHD (Europa, Kanada, SMI)", wo: "Dashboard → «API token» markieren und kopieren", url: "https://eodhd.com/cp/dashboard" },
+    { n: "sec_kontakt", k: "sec", name: "SEC-Kontakt", wo: "deine E-Mail; die SEC verlangt einen Absender", url: "https://www.sec.gov/os/accessing-edgar-data" },
 ];
 function QuellenSchluessel() {
     const [stand, setStand] = useState(null);
@@ -77,11 +78,11 @@ function QuellenSchluessel() {
             await quellenSchluesselSetzen(n, wert[n] || "");
             setWert({ ...wert, [n]: "" });
             setStand(await quellenSchluesselStand());
-            setMeldung("Gespeichert. Der nächste Werk-Lauf prüft die Kurse damit.");
+            setMeldung("Gespeichert.");
         }
         catch (e) {
             setMeldung(e.message);
         }
     };
-    return (_jsxs("section", { "aria-labelledby": "qs", children: [_jsx("h2", { id: "qs", class: "abschnitt-titel", children: "Schl\u00FCssel f\u00FCr Kursquellen" }), _jsx("p", { class: "meta", children: "Zweitquellen, gegen die jeder Kurs von Yahoo gepr\u00FCft wird. Den Schl\u00FCssel im Konto der Quelle kopieren und hier einf\u00FCgen." }), SCHLUESSEL.map((s) => (_jsxs("form", { class: "felder abstand-o", onSubmit: (e) => speichern(e, s.n), children: [_jsxs("label", { class: "feld", children: [s.name, ": ", stand?.[s.k] ? `hinterlegt seit ${datum(stand[s.k])}` : "noch kein Schlüssel", _jsx("input", { type: "password", autoComplete: "off", spellcheck: false, placeholder: "Schl\u00FCssel einf\u00FCgen", value: wert[s.n] || "", onInput: (x) => setWert({ ...wert, [s.n]: x.target.value }) })] }), _jsxs("p", { class: "meta", children: ["Wo: ", _jsx("a", { href: s.url, target: "_blank", rel: "noopener noreferrer", children: s.wo })] }), _jsx("button", { class: "knopf", type: "submit", disabled: !(wert[s.n] || "").trim(), children: "Speichern" })] }, s.n))), meldung && _jsx("p", { class: "meta", role: "status", children: meldung })] }));
+    return (_jsxs("section", { "aria-labelledby": "qs", children: [_jsx("h2", { id: "qs", class: "abschnitt-titel", children: "Schl\u00FCssel f\u00FCr Datenquellen" }), _jsx("p", { class: "meta", children: "Zweitquellen f\u00FCr die Kurse und der Absender f\u00FCr die SEC; nie angezeigt." }), SCHLUESSEL.map((s) => (_jsxs("form", { class: "felder abstand-o", onSubmit: (e) => speichern(e, s.n), children: [_jsxs("label", { class: "feld", children: [s.name, ": ", stand?.[s.k] ? `hinterlegt seit ${datum(stand[s.k])}` : "fehlt", _jsx("input", { type: s.k === "sec" ? "email" : "password", autoComplete: "off", spellcheck: false, placeholder: s.k === "sec" ? "E-Mail-Adresse" : "Schlüssel einfügen", value: wert[s.n] || "", onInput: (x) => setWert({ ...wert, [s.n]: x.target.value }) })] }), _jsxs("p", { class: "meta", children: ["Wo: ", _jsx("a", { href: s.url, target: "_blank", rel: "noopener noreferrer", children: s.wo })] }), _jsx("button", { class: "knopf", type: "submit", disabled: !(wert[s.n] || "").trim(), children: "Speichern" })] }, s.n))), meldung && _jsx("p", { class: "meta", role: "status", children: meldung })] }));
 }

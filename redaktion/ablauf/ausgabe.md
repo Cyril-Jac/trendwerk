@@ -27,7 +27,21 @@ TW_RK=<Wert> python3 -m werk.redaktion start --art ausgabe --neu
 Lies danach `/tmp/redaktion/statut.md` vollständig und `/tmp/redaktion/lage.md`.
 
 ## 2. Recherche (Rolle Rechercheur, eigene Instanz, Modell sonnet)
-Starte einen Unteragenten mit `model: "sonnet"`. Auftrag: den Text von `/tmp/tw/redaktion/rollen/rechercheur.md` befolgen, Arbeitsordner `/tmp/redaktion`, dazu deine Hinweise: welche offenen Calls und Fahrplan-Punkte besonders zu prüfen sind (aus `lage.md`) und die Lücken, die du siehst. Notiere die Tokenzahl aus dem Ergebnis des Unteragenten:
+Starte einen Unteragenten mit `model: "sonnet"`. Auftrag: den Text von `/tmp/tw/redaktion/rollen/rechercheur.md` befolgen, Arbeitsordner `/tmp/redaktion`, dazu deine Hinweise: welche offenen Calls und Fahrplan-Punkte besonders zu prüfen sind (aus `lage.md`) und die Lücken, die du siehst. Gib keine Firmen vor; Kandidaten leitet der Rechercheur aus Treibern ab (künftige Ereignisse oder Trends), nicht aus dem Terminkalender.
+
+Prüfe danach die Kandidaten:
+```bash
+python3 -m werk.redaktion kandidaten
+```
+Meldet der Befehl Mängel (Treiber, Wirkung, «eingepreist» oder Belege fehlen), geht die Liste an denselben Rechercheur zurück (SendMessage), bis sie vollständig ist. Ein Kandidat ohne künftigen Treiber fliegt raus.
+
+Dann die Gegenprobe mit den Einreichungen bei der US-Börsenaufsicht, für die US-kotierten Kandidaten und die offenen Calls (Titel ohne Börsenendung, höchstens 12):
+```bash
+TW_RK=<Wert> python3 -m werk.redaktion einreichungen SYMBOL1 SYMBOL2 …
+```
+Das schreibt `einreichungen.md` mit dem Text der jüngsten 8-K und 6-K. Gib die Datei demselben Rechercheur (Auftrag: Abschnitt «Gegenprobe» seiner Rolle). Meldet der Befehl, dass die SEC nicht erreichbar oder nicht eingerichtet ist, geht der Lauf ohne weiter; das ist eine Lücke, kein Grund zu warten. Einreichungen sind Gegenprobe, nicht Voraussetzung: Sie kommen oft spät und sind meist eingepreist.
+
+Notiere die Tokenzahl aus dem Ergebnis des Unteragenten:
 ```bash
 python3 -m werk.redaktion tokens rechercheur claude-sonnet-5-5 <Tokens>
 ```
@@ -63,6 +77,7 @@ bis keine Fehler mehr da sind. Tokens notieren.
 Lies den fertigen Entwurf einmal ganz. Prüfe nur zwei Dinge:
 - **Widersprüche:** Sagt er etwas anderes als frühere Ausgaben (`lage.md`), ohne es zu erklären? Dann zurück an den Autor.
 - **Statut:** Pflicht zur Haltung, bester Kandidat mit klarem Ja oder Nein, keine Tatsache ohne Beleg.
+- **Kandidaten:** Steht bei jedem geprüften Kandidaten der Treiber (künftiges Ereignis oder Trend) vorne, und nicht ein Termin für Quartalszahlen? Sonst zurück an den Autor.
 Du änderst keinen Inhalt selbst.
 
 ## 7. Veröffentlichen

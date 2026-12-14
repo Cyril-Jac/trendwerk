@@ -136,12 +136,13 @@ function StatutBlatt({ s, zu }: { s: Statut; zu: () => void }) {
 
 // Schlüssel für die Zweitquellen der Kurse. Eingefügt wird hier, gelesen nur vom nächtlichen Werk-Lauf;
 // die App zeigt danach nur noch, seit wann ein Schlüssel da ist.
-const SCHLUESSEL: { n: QuelleSchluessel; k: "massive" | "eodhd"; name: string; wo: string; url: string }[] = [
+const SCHLUESSEL: { n: QuelleSchluessel; k: "massive" | "eodhd" | "sec"; name: string; wo: string; url: string }[] = [
   { n: "massive_apikey", k: "massive", name: "Massive (US-Aktien)", wo: "Dashboard → Keys → «Copy to Clipboard»", url: "https://massive.com/dashboard/keys" },
   { n: "eodhd_apikey", k: "eodhd", name: "EODHD (Europa, Kanada, SMI)", wo: "Dashboard → «API token» markieren und kopieren", url: "https://eodhd.com/cp/dashboard" },
+  { n: "sec_kontakt", k: "sec", name: "SEC-Kontakt", wo: "deine E-Mail; die SEC verlangt einen Absender", url: "https://www.sec.gov/os/accessing-edgar-data" },
 ];
 function QuellenSchluessel() {
-  const [stand, setStand] = useState<{ massive?: string | null; eodhd?: string | null } | null>(null);
+  const [stand, setStand] = useState<{ massive?: string | null; eodhd?: string | null; sec?: string | null } | null>(null);
   const [wert, setWert] = useState<Record<string, string>>({});
   const [meldung, setMeldung] = useState("");
   useEffect(() => { quellenSchluesselStand().then(setStand).catch(() => setStand({})); }, []);
@@ -151,19 +152,19 @@ function QuellenSchluessel() {
       await quellenSchluesselSetzen(n, wert[n] || "");
       setWert({ ...wert, [n]: "" });
       setStand(await quellenSchluesselStand());
-      setMeldung("Gespeichert. Der nächste Werk-Lauf prüft die Kurse damit.");
+      setMeldung("Gespeichert.");
     } catch (e) {
       setMeldung((e as Error).message);
     }
   };
   return (
     <section aria-labelledby="qs">
-      <h2 id="qs" class="abschnitt-titel">Schlüssel für Kursquellen</h2>
-      <p class="meta">Zweitquellen, gegen die jeder Kurs von Yahoo geprüft wird. Den Schlüssel im Konto der Quelle kopieren und hier einfügen.</p>
+      <h2 id="qs" class="abschnitt-titel">Schlüssel für Datenquellen</h2>
+      <p class="meta">Zweitquellen für die Kurse und der Absender für die SEC; nie angezeigt.</p>
       {SCHLUESSEL.map((s) => (
         <form key={s.n} class="felder abstand-o" onSubmit={(e) => speichern(e, s.n)}>
-          <label class="feld">{s.name}: {stand?.[s.k] ? `hinterlegt seit ${datum(stand[s.k]!)}` : "noch kein Schlüssel"}
-            <input type="password" autoComplete="off" spellcheck={false} placeholder="Schlüssel einfügen" value={wert[s.n] || ""}
+          <label class="feld">{s.name}: {stand?.[s.k] ? `hinterlegt seit ${datum(stand[s.k]!)}` : "fehlt"}
+            <input type={s.k === "sec" ? "email" : "password"} autoComplete="off" spellcheck={false} placeholder={s.k === "sec" ? "E-Mail-Adresse" : "Schlüssel einfügen"} value={wert[s.n] || ""}
               onInput={(x) => setWert({ ...wert, [s.n]: (x.target as HTMLInputElement).value })} />
           </label>
           <p class="meta">Wo: <a href={s.url} target="_blank" rel="noopener noreferrer">{s.wo}</a></p>

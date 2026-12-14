@@ -10,6 +10,7 @@
 // GET  /zeitung/redaktion/lage                 alles, was die Redaktion für eine Ausgabe braucht
 // GET  /zeitung/redaktion/kurse?symbole=A,B    Kurse aus dem Archiv, fehlende oder alte frisch von Yahoo (höchstens 12 Symbole)
 // GET  /zeitung/{redaktion|auskunft}/suche?q=  gültige Yahoo-Symbole zu einem Namen (Symbole ändern sich)
+// GET  /zeitung/redaktion/einreichungen?symbole=A,B  Einreichungen bei der SEC (180 Tage), Text der 8-K/6-K (höchstens 6 Symbole)
 // POST /zeitung/redaktion/veroeffentlichen     Entwurf → Ausgabe mit Calls, Fakten, Haltungen (Zeitstempel vom Server)
 // POST /zeitung/redaktion/statut-vorschlag     neue Statut-Fassung vorschlagen (in Kraft erst mit Cyrils Ja in der App)
 // POST /zeitung/{redaktion|auskunft|werk}/lauf Laufprotokoll
@@ -258,6 +259,84 @@ async function kurseHolen(liste: string[], tage = 400) {
         abw: z.zweitquelle_abw ?? null })) };
   }
   return aus;
+}
+
+// ------------------------------------------------------------------ Einreichungen bei der US-Börsenaufsicht (SEC EDGAR)
+// Gegenprobe für Kandidaten und offene Calls: Was hat die Firma selbst offengelegt? Die KI-Sitzung der Redaktion erreicht
+// EDGAR nicht (und ein Abruf ohne Treffer der Websuche verlangt eine Freigabe); darum holt die Edge Function. EDGAR weist
+// Abrufe ohne erklärten Absender ab: Cyril trägt die Kontaktadresse in der App unter Betrieb ein («sec_kontakt»).
+const ITEMS: Record<string, string> = {
+  "1.01": "Wesentlicher Vertrag abgeschlossen", "1.02": "Wesentlicher Vertrag beendet", "1.03": "Konkurs oder Zwangsverwaltung",
+  "1.05": "Wesentlicher Cybervorfall", "2.01": "Kauf oder Verkauf von Vermögenswerten abgeschlossen", "2.02": "Geschäftszahlen",
+  "2.03": "Direkte Finanzverpflichtung oder Verpflichtung aus ausserbilanzieller Vereinbarung",
+  "2.04": "Ereignis, das eine Finanzverpflichtung beschleunigt oder erhöht", "2.05": "Kosten für Abbau oder Restrukturierung",
+  "2.06": "Wesentliche Wertminderung", "3.01": "Kotierung gefährdet oder Börsenwechsel", "3.02": "Nicht registrierter Verkauf von Aktien",
+  "3.03": "Rechte der Aktionäre geändert", "4.01": "Wechsel der Revisionsstelle", "4.02": "Frühere Abschlüsse nicht mehr verlässlich",
+  "5.01": "Kontrollwechsel", "5.02": "Wechsel in Geschäftsleitung oder Verwaltungsrat", "5.03": "Statuten oder Geschäftsjahr geändert",
+  "5.07": "Abstimmung der Aktionäre", "7.01": "Information nach Regulation FD", "8.01": "Übrige Ereignisse", "9.01": "Abschlüsse und Beilagen",
+};
+const SEC_FORMEN = /^(8-K|6-K|10-Q|10-K|20-F|40-F|SC 13D|SC 13G|SCHEDULE 13D|S-1|S-3|S-4|424B\d|DEF 14A|DEFM14A|SC TO-T|425)(\/A)?$/;
+let secKarte: { bis: number; karte: Map<string, { cik: string; name: string }> } | null = null;
+async function secKopf(): Promise<Record<string, string> | null> {
+  const k = (await geheim("sec_kontakt")).trim();
+  return k ? { "User-Agent": `Trendwerk-Zeitung ${k}` } : null;
+}
+function htmlText(h: string): string {
+  return h.replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, " ").replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d|table)>/gi, "\n")
+    .replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;|&#xa0;/gi, " ").replace(/&amp;/gi, "&").replace(/&#8217;|&rsquo;|&#x2019;/gi, "'")
+    .replace(/&#822[01];|&[lr]dquo;|&#x201[cd];/gi, '"').replace(/&#8212;|&mdash;/gi, "—").replace(/&#[0-9]+;|&#x[0-9a-f]+;|&[a-z]+;/gi, " ")
+    .replace(/[ \t\r\f\v]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{2,}/g, "\n").trim();
+}
+// US-Titel: ohne Börsenendung (Yahoo «.SW», «.DE» …); Aktienklassen schreibt die SEC mit Bindestrich (BRK-B)
+const secTicker = (s: string) => (/^\^|=|\.[A-Z]{1,3}$/i.test(s) ? null : s.toUpperCase().replace(".", "-"));
+async function einreichungen(liste: string[]) {
+  const kopf = await secKopf();
+  if (!kopf) {
+    return { titel: {}, hinweis: "SEC-Zugang nicht eingerichtet: Die Kontaktadresse fehlt (App, Betrieb). Einreichungen über die Websuche suchen oder als Lücke vermerken." };
+  }
+  if (!secKarte || secKarte.bis < Date.now()) {
+    const r = await fetch("https://www.sec.gov/files/company_tickers.json", { headers: kopf });
+    pruef(r.ok, `SEC antwortet mit ${r.status}${r.status === 403 ? " (Kontaktadresse in der App prüfen)" : ""}`, 502);
+    const j = await r.json() as Record<string, { cik_str: number; ticker: string; title: string }>;
+    secKarte = { bis: Date.now() + 6 * 3600_000,
+      karte: new Map(Object.values(j).map((x) => [String(x.ticker).toUpperCase(), { cik: String(x.cik_str).padStart(10, "0"), name: x.title }])) };
+  }
+  const ab = new Date(Date.now() - 180 * 86400_000).toISOString().slice(0, 10);
+  const textAb = new Date(Date.now() - 120 * 86400_000).toISOString().slice(0, 10);
+  const titel: Record<string, unknown> = {};
+  for (const s of liste) {
+    const tk = secTicker(s), t = tk ? secKarte.karte.get(tk) : undefined;
+    if (!t) {
+      titel[s] = { hinweis: tk ? "Kein Ticker bei der SEC: nicht in den USA registriert (ausländische Firmen oft unter ihrem ADR-Kürzel)."
+        : "Keine US-Kotierung: Primärquelle ist die Investor-Relations-Seite der Firma (über die Websuche)." };
+      continue;
+    }
+    const sr = await fetch(`https://data.sec.gov/submissions/CIK${t.cik}.json`, { headers: kopf });
+    if (!sr.ok) { titel[s] = { cik: t.cik, name: t.name, hinweis: `SEC antwortet mit ${sr.status}` }; continue; }
+    const r = ((await sr.json())?.filings?.recent || {}) as Record<string, string[]>;
+    const ein: Record<string, unknown>[] = [];
+    for (let i = 0; i < (r.form || []).length && ein.length < 40; i++) {
+      const datum = String(r.filingDate[i]);
+      if (datum < ab) break;   // neueste zuerst
+      const form = String(r.form[i]);
+      if (!SEC_FORMEN.test(form)) continue;
+      const acc = String(r.accessionNumber[i]);
+      const items = String(r.items?.[i] || "").split(",").map((x) => x.trim()).filter(Boolean);
+      ein.push({ form, datum, bericht: r.reportDate?.[i] || null, items: items.map((nr) => ({ nr, was: ITEMS[nr] || null })),
+        beschreibung: r.primaryDocDescription?.[i] || null,
+        url: `https://www.sec.gov/Archives/edgar/data/${Number(t.cik)}/${acc.replace(/-/g, "")}/${r.primaryDocument[i]}` });
+    }
+    // Text der 8-K und 6-K der letzten 120 Tage, höchstens fünf je Titel; Beilagen (Medienmitteilungen) bleiben weg
+    let n = 0;
+    for (const e of ein) {
+      if (n >= 5 || String(e.datum) < textAb || !/^(8-K|6-K)/.test(String(e.form))) continue;
+      await new Promise((x) => setTimeout(x, 120));   // EDGAR erlaubt höchstens zehn Abrufe je Sekunde
+      const dr = await fetch(String(e.url), { headers: kopf });
+      if (dr.ok) { e.text = htmlText(await dr.text()).slice(0, 15000); n++; }
+    }
+    titel[s] = { cik: t.cik, name: t.name, einreichungen: ein };
+  }
+  return { abgerufen: new Date().toISOString(), titel };
 }
 
 // ------------------------------------------------------------------ Redaktion
@@ -580,6 +659,7 @@ Deno.serve(async (req) => {
       if (pfad === "lage" && G) return json(await lage());
       if (pfad === "kurse" && G) return json(await kurseHolen(symbole(url, 12), Number(url.searchParams.get("tage") || 400)));
       if (pfad === "suche" && G) return json(await suche(String(url.searchParams.get("q") || "").trim()));
+      if (pfad === "einreichungen" && G) return json(await einreichungen(symbole(url, 6)));
       if (pfad === "veroeffentlichen" && P) return json(await veroeffentlichen(body));
       if (pfad === "statut-vorschlag" && P) {
         pruef(/^\d+\.\d+$/.test(String(body.version)) && txt(body.text, 100000) && txt(body.begruendung, 8000), "version, text, begruendung");
@@ -626,7 +706,10 @@ Deno.serve(async (req) => {
       if (pfad === "prognosen" && G) return json(await werkPrognosen());
       if (pfad === "depot" && G) return json(await werkDepot());
       // Schlüssel der Kursquellen (Cyril hinterlegt sie in der App unter Betrieb); nur die Werk-Rolle kommt hierher
-      if (pfad === "schluessel" && G) return json({ massive: (await geheim("massive_apikey")) || null, eodhd: (await geheim("eodhd_apikey")) || null });
+      if (pfad === "schluessel" && G) {
+        return json({ massive: (await geheim("massive_apikey")) || null, eodhd: (await geheim("eodhd_apikey")) || null,
+          sec: (await geheim("sec_kontakt")) || null });
+      }
       if (pfad === "kurse" && G) {
         const s = symbole(url, 60);
         const seit = url.searchParams.get("seit") || "2024-01-01";

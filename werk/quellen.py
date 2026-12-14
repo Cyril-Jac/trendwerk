@@ -14,7 +14,11 @@ try:
 except Exception:   # Form 4 enthält keine Entitäten; DOCTYPE wird abgelehnt
     from xml.etree import ElementTree as ET
 
-SEC_AGENT = {"User-Agent": os.environ.get("SEC_USER_SEC_AGENT") or "trendwerk-zeitung github-actions"}
+# EDGAR weist Abrufe ohne erklärten Absender mit E-Mail ab («Undeclared Automated Tool»). Die Adresse kommt aus der
+# Umgebung (SEC_USER_AGENT) oder aus der App (Betrieb, «sec_kontakt»), nie aus dem Code.
+def sec_kopf(kontakt: str | None = None) -> dict | None:
+    ua = (os.environ.get("SEC_USER_AGENT") or "").strip() or (f"Trendwerk-Zeitung {kontakt.strip()}" if kontakt and kontakt.strip() else "")
+    return {"User-Agent": ua} if "@" in ua else None
 CODES = {"P": "Kauf", "S": "Verkauf", "A": "Zuteilung", "M": "Ausübung", "F": "Steuerabzug", "G": "Schenkung"}
 GAMMA = "https://gamma-api.polymarket.com"
 
@@ -30,8 +34,10 @@ FRED_REIHEN = {
     "UNRATE": "US-Arbeitslosenquote (%)",
     "CPIAUCSL": "US-Konsumentenpreise (Index)",
 }
-# Suchwörter für Prognosemärkte mit Bezug zu den Märkten
-POLY_SUCHE = ["Fed rate", "recession", "tariff", "inflation", "ECB", "SNB", "oil price", "S&P 500"]
+# Suchwörter für Prognosemärkte mit Bezug zu den Märkten: Makro, dazu künftige Ereignisse, aus denen die Redaktion
+# Kandidaten ableitet (Zulassungen, Exportregeln, Übernahmen, Konflikte, Rohstoffe, Wahlen)
+POLY_SUCHE = ["Fed rate", "recession", "tariff", "inflation", "ECB", "SNB", "oil price", "S&P 500",
+              "FDA approval", "export controls", "acquisition", "ceasefire", "OPEC", "election", "AI model", "Taiwan"]
 
 
 def csv_lesen(text):

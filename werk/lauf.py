@@ -41,16 +41,17 @@ def quellen_schluessel() -> dict:
     hinterlegten, die nur der Werk-Lauf über die Edge Function lesen darf. Einmal je Lauf; ohne Antwort einfach ohne."""
     global _SCHLUESSEL
     if _SCHLUESSEL is None:
-        env = {k: os.environ.get(k) or None for k in ("MASSIVE_APIKEY", "EODHD_APIKEY", "STOOQ_APIKEY")}
-        if not (env["MASSIVE_APIKEY"] and env["EODHD_APIKEY"]):
+        env = {k: os.environ.get(k) or None for k in ("MASSIVE_APIKEY", "EODHD_APIKEY", "STOOQ_APIKEY", "SEC_KONTAKT")}
+        if not (env["MASSIVE_APIKEY"] and env["EODHD_APIKEY"] and env["SEC_KONTAKT"]):
             try:
                 s = netz.get("werk", "schluessel")
                 env["MASSIVE_APIKEY"] = env["MASSIVE_APIKEY"] or s.get("massive")
                 env["EODHD_APIKEY"] = env["EODHD_APIKEY"] or s.get("eodhd")
+                env["SEC_KONTAKT"] = env["SEC_KONTAKT"] or s.get("sec")
             except Exception as e:
                 log(f"Schlüssel der Kursquellen nicht lesbar ({type(e).__name__}); weiter ohne")
         _SCHLUESSEL = {k: v for k, v in env.items() if v}
-        log("Kursquellen mit Schlüssel: " + (", ".join(k.split("_")[0].title() for k in _SCHLUESSEL) or "keine"))
+        log("Quellen mit Schlüssel: " + (", ".join(k.split("_")[0].title() for k in _SCHLUESSEL) or "keine"))
     return _SCHLUESSEL
 
 
@@ -425,9 +426,12 @@ def teil_daten():
     progn = netz.get("werk", "prognosen")
     us = sorted({c["symbol"] for c in progn["calls"] if boersen.endung(c["symbol"]) == "" and (c.get("stand") or {}).get("zustand")
                  in (None, "wartet", "order_offen", "laufend", "faellig")})
-    if us:
+    kopf = quellen.sec_kopf(quellen_schluessel().get("SEC_KONTAKT"))
+    if us and not kopf:
+        log("SEC: keine Kontaktadresse (App, Betrieb), Insider-Geschäfte übersprungen")
+    if us and kopf:
         try:
-            karte = quellen.cik_karte(s.get("https://www.sec.gov/files/company_tickers.json", headers=quellen.SEC_AGENT, timeout=30).json())
+            karte = quellen.cik_karte(s.get("https://www.sec.gov/files/company_tickers.json", headers=kopf, timeout=30).json())
         except Exception:
             karte = {}
         ab = (dt.date.today() - dt.timedelta(days=90)).isoformat()
@@ -436,11 +440,11 @@ def teil_daten():
             if not cik:
                 continue
             try:
-                sub = s.get(f"https://data.sec.gov/submissions/CIK{cik}.json", headers=quellen.SEC_AGENT, timeout=30).json()
+                sub = s.get(f"https://data.sec.gov/submissions/CIK{cik}.json", headers=kopf, timeout=30).json()
                 gesch = []
                 for f in quellen.form4_liste(sub, ab, grenze=15):
                     xml = s.get(f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{f['acc'].replace('-', '')}/{f['doc']}",
-                                headers=quellen.SEC_AGENT, timeout=30).text
+                                headers=kopf, timeout=30).text
                     gesch += quellen.form4_lesen(xml)
                     time.sleep(0.15)
                 zeilen.append({"quelle": "edgar", "schluessel": sym, "datum": h,
