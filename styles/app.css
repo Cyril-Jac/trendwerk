@@ -422,7 +422,7 @@ th button { background: none; border: 0; padding: 0; color: inherit; font: inher
 .positionen { list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid var(--tinte); }
 .positionen > li { border-bottom: 1px solid var(--linie); }
 .pos-zeile, .cash-zeile {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; min-height: 56px;
+  display: grid; grid-template-columns: minmax(0, 1fr) 64px auto; gap: 4px 12px; align-items: center; min-height: 56px;
   width: 100%; padding: 11px 0; border: 0; background: none; color: inherit; text-align: left; font: inherit;
 }
 .pos-zeile { cursor: pointer; }
@@ -430,7 +430,7 @@ th button { background: none; border: 0; padding: 0; color: inherit; font: inher
 .pos-name { display: flex; flex-direction: column; min-width: 0; }
 .pos-name b { font: 500 var(--t-lese)/1.3 var(--serif); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .pos-name .meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.spark { display: none; width: 80px; height: 26px; }
+.spark { display: block; width: 64px; height: 26px; }
 .spark polyline { fill: none; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .spark.plus polyline { stroke: var(--gewinn); } .spark.minus polyline { stroke: var(--verlust); }
 .pos-wert { display: none; text-align: right; }
@@ -448,7 +448,7 @@ th button { background: none; border: 0; padding: 0; color: inherit; font: inher
   .pos-wert { display: block; }
   .positionen .pos-zahl { display: flex !important; }
   .pos-zahl.gewicht .meta, .cash-betrag { display: none; }
-  .spark { display: block; }
+  .spark { width: 80px; }
 }
 .cash-strich { display: none; }
 @media (min-width: 48rem) { .cash-strich { display: inline; } }

@@ -232,6 +232,15 @@ def lose(trades: list[dict], cfd: set[str], reihen: dict | None = None, waehrung
     return alle
 
 
+def einstandskurs(offen: list[dict], menge: float) -> float | None:
+    """Durchschnittlicher Kaufkurs der offenen Lose in der Währung des Titels (FIFO, nach Splits angepasst), wie in der
+    Abrechnung. Nur wenn die offenen Lose genau die gehaltene Menge ergeben und jeder Kauf einen Kurs hat."""
+    rest = sum(x["rest"] for x in offen)
+    if not offen or rest <= 0 or any(not x.get("preis") for x in offen) or abs(rest - abs(menge)) > 1e-6 * max(1.0, abs(menge)):
+        return None
+    return round(sum(x["rest"] * x["preis"] for x in offen) / rest, 4)
+
+
 def zerlegung(p: dict, eigene_lose: list[dict]) -> dict:
     """Gewinn/Verlust seit Kauf in Franken, zerlegt wie in einer Depotabrechnung. Kurs: Kursveränderung zum Wechselkurs am
     Kauftag. Währung: was die Fremdwährung seither auf dem heutigen Wert ausmacht. Kosten: Courtage und Wechselgebühr beim
@@ -239,11 +248,12 @@ def zerlegung(p: dict, eigene_lose: list[dict]) -> dict:
     CFD: Saxos G/V minus Courtage; Finanzierung über Nacht steht nicht in den Saxo-Daten. Dividenden laufen übers Cash."""
     offen = [x for x in eigene_lose if x["rest"] > 1e-9]
     gv = round(_z(p.get("gv_chf")), 2)
+    ek = einstandskurs(offen, _z(p.get("menge")))
     if (p.get("art") or "").upper() == "CFD":
         kosten = sum((x["kosten_chf"] or 0) * x["rest"] / x["menge"] for x in offen) if offen else None
         return {"art": "cfd", "kurs_chf": gv, "waehrung_chf": None, "kosten_chf": round(kosten, 2) if kosten is not None else None,
                 "finanzierung_chf": None, "total_chf": round(gv - (kosten or 0), 2), "investiert_chf": None, "pct": None,
-                "vollstaendig": bool(offen), "kauf_von": min((x["datum"] for x in offen), default=None)}
+                "vollstaendig": bool(offen), "kauf_von": min((x["datum"] for x in offen), default=None), "einstandskurs": ek}
     q, preis_jetzt, wert = abs(_z(p.get("menge"))), _z(p.get("kurs")), _z(p.get("wert_chf"))
     ok = bool(offen) and q * preis_jetzt > 0 and abs(sum(x["rest"] for x in offen) - q) <= 1e-6 * max(1.0, q) \
         and all(x["fx"] and x["preis"] and x["gebuehr_chf"] is not None for x in offen)
@@ -256,7 +266,8 @@ def zerlegung(p: dict, eigene_lose: list[dict]) -> dict:
         einstand = _z(p.get("einstand_chf"))
         return {"art": "kasse", "kurs_chf": gv, "waehrung_chf": None, "kosten_chf": None, "finanzierung_chf": None,
                 "total_chf": gv, "investiert_chf": round(einstand, 2) if einstand > 0 else None,
-                "pct": round(gv / einstand, 5) if einstand > 0 else None, "vollstaendig": False, "kauf_von": None}
+                "pct": round(gv / einstand, 5) if einstand > 0 else None, "vollstaendig": False,
+                "kauf_von": min((x["datum"] for x in offen), default=None) if ek else None, "einstandskurs": ek}
     kosten = sum(x["gebuehr_chf"] * x["rest"] / x["menge"] for x in offen)
     zum_kauf_fx = preis_jetzt * sum(x["rest"] * x["fx"] for x in offen)
     investiert = basis + kosten
@@ -265,7 +276,7 @@ def zerlegung(p: dict, eigene_lose: list[dict]) -> dict:
             "kosten_chf": round(kosten, 2), "finanzierung_chf": None, "total_chf": round(total, 2),
             "investiert_chf": round(investiert, 2), "pct": round(total / investiert, 5) if investiert > 0 else None,
             "vollstaendig": True, "kauf_von": min(x["datum"] for x in offen), "kauf_bis": max(x["datum"] for x in offen),
-            "fx_kauf": round(fx_kauf, 5), "fx_jetzt": round(fx_jetzt, 5), "saxo_gv_chf": gv}
+            "fx_kauf": round(fx_kauf, 5), "fx_jetzt": round(fx_jetzt, 5), "saxo_gv_chf": gv, "einstandskurs": ek}
 
 
 def los_bewerten(los: dict, positionen: dict, reihen: dict, heute: str) -> dict | None:

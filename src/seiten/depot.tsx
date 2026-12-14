@@ -7,7 +7,7 @@ import { depot as depotVon, kostenmodell, offen, useApp, type Ordervorschlag } f
 import { anfrageStellen, instrumentSetzen, kurse as kurseLaden } from "../daten.js";
 import { anteil, chf, chfDiff, datum, kurs, kurzName, pct, wann } from "../format.js";
 import { fxKurs, ticket } from "../rechnen.js";
-import { Diagramm, Kurschart } from "../diagramm.js";
+import { Diagramm, Kurschart, type Marke, type Stufe } from "../diagramm.js";
 import { Blatt, Hinweis, Kennzahl, Klapp, Leer, Segmente, Veraenderung, Zeichen } from "../ui.js";
 import { aufteilung, basisChf, bereich, gvSumme, gvVon, letzterTag, tagPosition, ZEITRAEUME, type GvSumme, type Tag, type Zeitraum } from "../depotrechnen.js";
 import type { Anfrage, CallVoll, DepotAnalyse, Kurszeile, Position, Zeugnis, Zerlegung } from "../typen.js";
@@ -123,7 +123,7 @@ export function Depot() {
   );
 }
 
-/** Mini-Chart des letzten Monats, nur am Laptop in der Spalte «1 Monat»; Farbe nach der Richtung über den Monat. */
+/** Mini-Chart des letzten Monats wie in Broker-Apps; Farbe nach der Richtung über den Monat. */
 function Spark({ werte }: { werte: number[] | null }) {
   if (!werte || werte.length < 3) return <span class="spark" aria-hidden="true" />;
   const lo = Math.min(...werte), hi = Math.max(...werte), w = 72, h = 26;
@@ -267,10 +267,15 @@ function PositionBlatt({ p, tag, stand, zu }: { p: Position; tag: Tag | null; st
   const [zeilen, setZeilen] = useState<Kurszeile[] | null>(null);
   const c = callZu(daten.calls, p);
   const g = gvVon(p), z = p.zerlegung;
+  // Kurse seit kurz vor dem ersten Kauf (mindestens 95 Tage, höchstens gut zwei Jahre): Einstand und Kauftag im Bild
+  const seitKauf = z?.kauf_von ? Math.round((Date.parse(stand || new Date().toISOString().slice(0, 10)) - Date.parse(z.kauf_von)) / 864e5) + 10 : 0;
   useEffect(() => {
     if (!p.yahoo) { setZeilen([]); return; }
-    kurseLaden([p.yahoo], tageZurueck(stand, 95)).then((k) => setZeilen((k[p.yahoo!] || []).filter((x) => !stand || x.datum <= stand))).catch(() => setZeilen([]));
+    kurseLaden([p.yahoo], tageZurueck(stand, Math.min(800, Math.max(95, seitKauf)))).then((k) => setZeilen((k[p.yahoo!] || []).filter((x) => !stand || x.datum <= stand))).catch(() => setZeilen([]));
   }, [p.saxo]);
+  const ek = z?.einstandskurs ?? null;
+  const stufen: Stufe[] = ek ? [{ wert: ek, name: "Einstand", art: "ein" }] : [];
+  const marken: Marke[] = z?.kauf_von ? [{ d: z.kauf_von, text: `${z.kauf_bis && z.kauf_bis !== z.kauf_von ? "Erster Kauf" : "Kauf"}${ek ? `, Einstand ${kurs(ek, p.waehrung)}` : ""}`, art: "ein" }] : [];
   const speichern = async () => {
     if (!p.yahoo) return;
     try {
@@ -284,11 +289,11 @@ function PositionBlatt({ p, tag, stand, zu }: { p: Position; tag: Tag | null; st
       <div class="pos-blatt-kopf">
         <span class="depot-wert klein">{chf(p.wert_chf)}</span>
         {tag && <span class="depot-tag"><Betrag x={tag.chf} /> <Veraenderung x={tag.pct} /> <span class="meta">am {datum(tag.datum, false)}</span></span>}
-        <span class="meta">{p.menge} Stück zu {kurs(p.kurs, p.waehrung)}{p.art === "CFD" ? `, Engagement ${chf(p.engagement_chf)}` : ""}</span>
+        <span class="meta">{p.menge} Stück zu {kurs(p.kurs, p.waehrung)}{ek ? `, Einstand ${kurs(ek, p.waehrung)} (${pct(p.kurs / ek - 1)})` : ""}{p.art === "CFD" ? `, Engagement ${chf(p.engagement_chf)}` : ""}</span>
       </div>
       <div class="abstand-o">
         {zeilen === null ? <p class="meta">Kurse werden geladen.</p> : zeilen.length > 1
-          ? <Kurschart titel={`${p.name}, Tageskurse in ${p.waehrung}`} zeilen={zeilen} stufen={[]} waehrung={p.waehrung} />
+          ? <Kurschart titel={`${p.name}, Tageskurse in ${p.waehrung}`} zeilen={zeilen} stufen={stufen} marken={marken} waehrung={p.waehrung} />
           : <p class="meta">Für diesen Titel liegen noch keine Kurse im Archiv.</p>}
       </div>
       <div class="kennzahlen abstand-o">
