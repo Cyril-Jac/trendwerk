@@ -4,27 +4,50 @@ import json
 from werk import netz, quellen
 from werk import redaktion as R
 
-FAKTEN = [{"lokal": "F1"}, {"lokal": "F2"}]
+FAKTEN = [{"lokal": f"F{i}"} for i in range(1, 11)]
+LAGE = {"fakten": [{"id": "F-A-2026-12-01-1"}], "treiber": [{"id": "T-0001", "titel": "Zollentscheid", "bis": "2027-03-31"}]}
+
+
+def treiber(**anders):
+    x = {"lokal": "T1", "titel": "Zulassung Mittel X", "art": "ereignis",
+         "beschreibung": "Die Behörde entscheidet im zweiten Quartal über die Zulassung des Mittels.",
+         "bis": "2027-06-30", "firmen": [{"symbol": "XYZ", "rolle": "profiteur"}], "fakten": ["F1"]}
+    x.update(anders)
+    return x
 
 
 def kandidat(**anders):
-    k = {"symbol": "XYZ", "name": "Beispiel AG", "themen_etf": "ETF1",
-         "treiber": {"art": "ereignis", "beschreibung": "Die Behörde entscheidet im zweiten Quartal über die Zulassung des Mittels.",
-                     "bis": "2027-06-30", "fakten": ["F1"]},
-         "wirkung": "Das Mittel macht nach eigener Angabe rund ein Drittel des geplanten Umsatzes aus.", "eingepreist": "nicht belegt",
-         "fakten": ["F1", "F2"]}
+    k = {"symbol": "XYZ", "name": "Beispiel AG", "themen_etf": "ETF1", "treiber": "T1", "rolle": "profiteur",
+         "wirkung": "Das Mittel macht nach eigener Angabe rund ein Drittel des geplanten Umsatzes aus.", "fakten": ["F1", "F2"]}
     k.update(anders)
     return k
 
 
-def test_kandidat_braucht_treiber_wirkung_und_belege():
-    assert R.kandidaten_pruefen({"kandidaten": [kandidat()]}, FAKTEN) == []
-    alt = {"symbol": "ABC", "name": "Alt AG", "themen_etf": "ETF1", "anlass": "Zahlen am Donnerstag", "fakten": ["F1"]}
-    m = R.kandidaten_pruefen({"kandidaten": [alt]}, FAKTEN)
-    assert any("treiber.art" in x for x in m) and any("wirkung" in x for x in m) and any("eingepreist" in x for x in m)
-    falsch = kandidat(treiber={"art": "zahlen", "beschreibung": "kurz", "bis": "", "fakten": ["F9"]})
-    m = R.kandidaten_pruefen({"kandidaten": [falsch]}, FAKTEN)
-    assert len([x for x in m if "treiber" in x]) == 4
+def grob():
+    return {"kandidaten": [kandidat(), kandidat(symbol="ABC", name="Zulieferer AG", rolle="zweite_reihe", treiber="T-0001"),
+                           kandidat(symbol="DEF", name="Dritte AG", fakten=["F-A-2026-12-01-1"]),
+                           kandidat(symbol="GHI", name="Vierte AG"), kandidat(symbol="JKL", name="Fünfte AG")]}
+
+
+def test_grobauswahl_an_treibern():
+    tj = {"neu": [treiber()]}
+    assert R.kandidaten_pruefen(grob(), FAKTEN, tj, LAGE) == []
+    # ohne zweite Reihe, mit Kandidat ohne Treiber, Rolle, Wirkung und mit unbekanntem Beleg
+    k = grob()
+    for c in k["kandidaten"]:
+        c["rolle"] = "profiteur"
+    k["kandidaten"][0].update(treiber="Zahlen am Donnerstag", rolle="", wirkung="kurz", fakten=["F99"])
+    m = R.kandidaten_pruefen(k, FAKTEN, tj, LAGE)
+    assert any("zweiten Reihe" in x for x in m) and any("treiber muss" in x for x in m)
+    assert any("rolle" in x for x in m) and any("wirkung" in x for x in m) and any("fakten müssen" in x for x in m)
+    # neuer Treiber: zu weit weg ohne Zwischenschritte, keine Belege
+    m = R.kandidaten_pruefen(grob(), FAKTEN, {"neu": [treiber(bis="2029-12-31", fakten=[])]}, LAGE)
+    assert any("Zwischenschritte" in x or "zwischenschritte" in x for x in m) and any("treiber.json T1: fakten" in x for x in m)
+    # Tiefe: mindestens acht Fakten
+    assert any("Tiefe XYZ" in x for x in R.kandidaten_pruefen(grob(), FAKTEN, tj, LAGE, ["XYZ"]))
+    k = grob()
+    k["kandidaten"][0]["fakten"] = [f"F{i}" for i in range(1, 9)]
+    assert R.kandidaten_pruefen(k, FAKTEN, tj, LAGE, ["XYZ"]) == []
     assert R.kandidaten_pruefen({}, FAKTEN) == ["kandidaten.json: keine Kandidaten"]
 
 
@@ -42,7 +65,15 @@ def test_einreichungen_als_text_und_ohne_kontakt(monkeypatch, tmp_path, capsys):
     md = (tmp_path / "einreichungen.md").read_text(encoding="utf-8")
     assert "2026-10-27 8-K – Item 2.03 Direkte Finanzverpflichtung · https://www.sec.gov/a.htm" in md
     assert "### 8-K vom 2026-10-27" in md and "$43 billion" in md and "Gegenprobe" in md and "Keine US-Kotierung" in md
-    assert "AVGO: 2 Einreichungen, 1 mit Text" in capsys.readouterr().out and aufrufe == ["AVGO,ROG.SW"]
+    assert "AVGO: 0 Kennzahlen, 2 Einreichungen, 1 mit Text" in capsys.readouterr().out and aufrufe == ["AVGO,ROG.SW"]
+    # Kennzahlen aus den Quartals- und Jahresberichten, Text nur auf Abruf
+    antwort["titel"]["AVGO"]["kennzahlen"] = [{"begriff": "LongTermDebt", "name": "Langfristige Schulden", "wert": 6.6e10, "einheit": "USD",
+                                               "stichtag": "2026-08-03", "form": "10-Q", "eingereicht": "2026-09-11", "url": "https://www.sec.gov/c",
+                                               "vorjahr": {"wert": 6.7e10}}]
+    monkeypatch.setattr(netz, "get", lambda rolle, pfad, **p: aufrufe.append(p) or antwort)
+    assert R.main(["einreichungen", "--text", "AVGO"]) == 0 and aufrufe[-1].get("text") == "1"
+    md = (tmp_path / "einreichungen.md").read_text(encoding="utf-8")
+    assert "| Langfristige Schulden (LongTermDebt) | 66.00 Mrd. USD | 2026-08-03 | 67.00 Mrd. |" in md
     # ohne Kontaktadresse oder ohne Antwort geht der Lauf weiter
     monkeypatch.setattr(netz, "get", lambda rolle, pfad, **p: {"titel": {}, "hinweis": "SEC-Zugang nicht eingerichtet"})
     assert R.main(["einreichungen", "NVDA"]) == 0

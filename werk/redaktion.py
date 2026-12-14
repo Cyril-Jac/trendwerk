@@ -3,8 +3,9 @@
     TW_RK=<Schlüssel> python3 -m werk.redaktion start --art ausgabe      Lage holen, Arbeitsordner anlegen, Lauf melden
     TW_RK=<Schlüssel> python3 -m werk.redaktion kurse SYMBOL1 SYMBOL2 …   Kursbilder holen
     TW_RK=<Schlüssel> python3 -m werk.redaktion suche Firmenname        gültiges Yahoo-Symbol finden (Archiv, sonst Yahoo)
-                      python3 -m werk.redaktion kandidaten               kandidaten.json prüfen (Treiber, Wirkung, Belege)
-    TW_RK=<Schlüssel> python3 -m werk.redaktion einreichungen SYM1 …     Einreichungen bei der SEC holen (Gegenprobe)
+                      python3 -m werk.redaktion kandidaten [--tief A B]  treiber.json und kandidaten.json prüfen (Grobauswahl, Tiefe)
+    TW_RK=<Schlüssel> python3 -m werk.redaktion einreichungen [--text] SYM1 …   SEC: Kennzahlen, Einreichungen, mit --text die Texte
+                      python3 -m werk.redaktion treiber [T-0001]         offene Treiber (Lage) oder einer mit ganzem Verlauf (Schlüssel)
                       python3 -m werk.redaktion pruefen [--endgueltig]   Entwurf prüfen (ohne Schlüssel)
                       python3 -m werk.redaktion tokens autor claude-opus-5-5 123456
     TW_RK=<Schlüssel> python3 -m werk.redaktion einreichen               prüfen und veröffentlichen
@@ -12,7 +13,7 @@
                       python3 -m werk.redaktion anlass                   Anlässe für eine Eilmeldung (Exit 3: keine)
     TW_RK=<Schlüssel> python3 -m werk.redaktion statut-vorschlag DATEI --version 1.0 --begruendung "…"
 
-Arbeitsordner: $ARBEIT oder /tmp/redaktion. Darin: lage.json, lage.md, statut.md, entwurf.json, fakten.json, kandidaten.json,
+Arbeitsordner: $ARBEIT oder /tmp/redaktion. Darin: lage.json, lage.md, statut.md, entwurf.json, fakten.json, treiber.json, kandidaten.json,
 kurse/, kurse.md, einreichungen.json, einreichungen.md, einwaende.json, faktenpruefung.json, tokens.json, prueflog.md, ergebnis.json."""
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -117,6 +119,34 @@ def lage_text(l: dict) -> str:
             m.append(f"- {c['id']} {c.get('name')} ({c.get('symbol')}): {s.get('zustand')}, gegen Welt {_p(erg.get('relativ_welt'))}, "
                      f"Vierfeld {(s.get('vierfeld') or {}).get('feld') or '–'}")
         m.append("")
+    tr = l.get("treiber") or []
+    markt = {}
+    for d in l.get("daten") or []:   # neueste zuerst
+        if d.get("quelle") == "polymarket":
+            markt.setdefault(d["schluessel"], d)
+    m.append(f"## Treiber der Zeitung ({len(tr)} offen, höchstens 20) – jede Ausgabe pflegt sie, fällige werden geschlossen\n")
+    if not tr:
+        m.append("Noch keine Treiber. Die Recherche legt die ersten an.\n")
+    for x in tr:
+        faellig = str(x.get("bis")) < str(l.get("heute_zuerich"))
+        w = x.get("wahrscheinlichkeit")
+        mk = (x.get("markt") or {}).get("slug")
+        mj = ((markt.get(mk) or {}).get("wert") or {}).get("ja") if mk else None
+        m.append(f"### {x['id']} – {x.get('titel')} ({x.get('art')}, bis {x.get('bis')}{', FÄLLIG' if faellig else ''})")
+        m.append(f"{str(x.get('beschreibung') or '')[:500]}")
+        m.append(f"Urteil Wahrscheinlichkeit: {'–' if w is None else f'{float(w) * 100:.0f} %'}"
+                 + (f" · Prognosemarkt {mk}: {mj * 100:.0f} %" if mj is not None else (f" · Prognosemarkt {mk}" if mk else "")))
+        if x.get("zwischenschritte"):
+            m.append("Zwischenschritte: " + "; ".join(f"{z.get('ereignis')} (bis {z.get('bis')})" for z in x["zwischenschritte"]))
+        m.append("Firmen: " + "; ".join(f"{f.get('name') or f.get('symbol')} ({f.get('symbol')}, {f.get('rolle')}): {str(f.get('wirkung') or '')[:160]}"
+                                         for f in x.get("firmen") or []))
+        le = x.get("letzte") or {}
+        if le:
+            m.append(f"Zuletzt ({le.get('ausgabe_id')}, {le.get('eintrag')}): {str((le.get('daten') or {}).get('aenderung') or '')[:300]}")
+        m.append(f"Belege: {' '.join('[' + f + ']' for f in x.get('fakten') or [])} · Bewegungen bisher: {x.get('bewegungen', 0)}\n")
+    zu = l.get("treiber_geschlossen") or []
+    if zu:
+        m.append("Zuletzt geschlossen: " + "; ".join(f"{x['id']} {x.get('titel')} → {x.get('status')}" for x in zu) + "\n")
     aus = l.get("letzte_ausgaben") or []
     if aus:
         m.append("## Letzte Ausgaben (neueste zuerst)\n")
@@ -157,7 +187,7 @@ def entwurf_vorlage(art: str, l: dict) -> dict:
         "bester_kandidat": {"symbol": "", "name": "", "kaufen": None, "begruendung": ""} if art == "ausgabe" else None,
         "haltungen": [{"call": c["id"], "haltung": "", "begruendung": "", "aenderung": {}} for c in l.get("offene_calls") or []]
         if art == "ausgabe" else [],
-        "calls": [], "fahrplan_pruefung": [], "gegenlesung": [],
+        "calls": [], "fahrplan_pruefung": [], "gegenlesung": [], "treiber": [],
     }
 
 
@@ -212,37 +242,77 @@ def befehl_suche(a):
 
 
 # ------------------------------------------------------------------ Kandidaten: aus einem Treiber, nicht aus dem Terminkalender
-def kandidaten_pruefen(k: dict, fakten: list) -> list[str]:
-    """Jeder Kandidat braucht einen Treiber (künftiges Ereignis oder Trend) mit Zeitpunkt und Beleg, die Wirkung auf genau
-    diese Firma und was der Kurs schon annimmt. Frische Quartalszahlen sind Beleg, nie der Grund für die Aufnahme."""
+def _plus_tage(tage: int) -> str:
+    return (dt.date.fromisoformat(heute()) + dt.timedelta(days=tage)).isoformat()
+
+
+def treiber_neu_pruefen(tj: dict, ids: set) -> list[str]:
+    """Neue Treiber der Recherche: Ereignis oder Trend, bis spätestens in 12 Monaten (länger nur mit Zwischenschritten),
+    Firmen mit Rolle, Belege. Die Wahrscheinlichkeit schätzt der Autor; ein Prognosemarkt ist dafür ein Beleg."""
     F = []
-    ids = {str(f.get("lokal")) for f in fakten or []}
+    in_jahr = _plus_tage(366)
+    for x in (tj or {}).get("neu") or []:
+        k = x.get("lokal") or x.get("titel") or "?"
+        if not re.match(r"^T\d{1,3}$", str(x.get("lokal") or "")):
+            F.append(f"treiber.json {k}: lokale Kennung T1, T2 … fehlt")
+        if x.get("art") not in ("ereignis", "trend"):
+            F.append(f"treiber.json {k}: art ereignis oder trend")
+        if len(str(x.get("beschreibung") or "").strip()) < 40:
+            F.append(f"treiber.json {k}: beschreibung (was eintreten kann, ein bis zwei Sätze)")
+        b = str(x.get("bis") or "")
+        if not re.match(r"^\d{4}-\d{2}-\d{2}$", b) or b < heute():
+            F.append(f"treiber.json {k}: bis als künftiges Datum")
+        elif b > in_jahr and not x.get("zwischenschritte"):
+            F.append(f"treiber.json {k}: über 12 Monate nur mit zwischenschritten, an denen sich die These zeigt")
+        if not x.get("firmen") or not all(f.get("symbol") and f.get("rolle") in ("profiteur", "verlierer", "zweite_reihe") for f in x.get("firmen")):
+            F.append(f"treiber.json {k}: firmen mit symbol und rolle (profiteur, verlierer, zweite_reihe)")
+        tf = x.get("fakten") or []
+        if not tf or any(str(f) not in ids for f in tf):
+            F.append(f"treiber.json {k}: fakten müssen auf fakten.json oder die Faktenbank zeigen")
+    return F
+
+
+def kandidaten_pruefen(k: dict, fakten: list, tj: dict | None = None, lage: dict | None = None, tief: list | None = None) -> list[str]:
+    """Grobauswahl: fünf bis acht Kandidaten, jeder an einem Treiber (offen in der Lage oder neu in treiber.json), mit Rolle,
+    Wirkung und Beleg, mindestens einer aus der zweiten Reihe (Zulieferer, Engpass) oder ein Verlierer. Tiefe (--tief):
+    die zwei gewählten Titel mit mindestens acht Fakten. Frische Quartalszahlen sind Beleg, nie Grund der Aufnahme."""
+    F = []
+    lage = lage or {}
+    ids = {str(f.get("lokal")) for f in fakten or []} | {str(f.get("id")) for f in lage.get("fakten") or []}
+    bekannte = {x["id"] for x in lage.get("treiber") or []} | {str(x.get("lokal")) for x in (tj or {}).get("neu") or []}
+    F += treiber_neu_pruefen(tj or {}, ids)
     liste = (k or {}).get("kandidaten")
     if not isinstance(liste, list) or not liste:
-        return ["kandidaten.json: keine Kandidaten"]
+        return F + ["kandidaten.json: keine Kandidaten"]
+    if not 3 <= len(liste) <= 8:
+        F.append(f"kandidaten.json: {len(liste)} Kandidaten, erwartet fünf bis acht (Grobauswahl)")
     for c in liste:
         n = c.get("name") or c.get("symbol") or "?"
-        t = c.get("treiber") or {}
-        if t.get("art") not in ("ereignis", "trend"):
-            F.append(f"{n}: treiber.art muss «ereignis» oder «trend» sein")
-        if len(str(t.get("beschreibung") or "").strip()) < 40:
-            F.append(f"{n}: treiber.beschreibung fehlt (das künftige Ereignis oder der Trend in ein bis zwei Sätzen)")
-        if not str(t.get("bis") or "").strip():
-            F.append(f"{n}: treiber.bis fehlt (Datum oder Zeitraum, bis wann es sich zeigt)")
-        tf = t.get("fakten") or []
-        if not tf or any(str(x) not in ids for x in tf):
-            F.append(f"{n}: treiber.fakten muss auf Fakten in fakten.json zeigen")
+        if str(c.get("treiber") or "") not in bekannte:
+            F.append(f"{n}: treiber muss ein offener Treiber (T-0001) oder ein neuer aus treiber.json (T1) sein")
+        if c.get("rolle") not in ("profiteur", "verlierer", "zweite_reihe"):
+            F.append(f"{n}: rolle profiteur, verlierer oder zweite_reihe")
         if len(str(c.get("wirkung") or "").strip()) < 40:
-            F.append(f"{n}: wirkung fehlt (warum gerade diese Firma am Treiber hängt, positiv oder negativ)")
-        if not str(c.get("eingepreist") or "").strip():
-            F.append(f"{n}: eingepreist fehlt (was der Kurs schon anzunehmen scheint, sonst «nicht belegt»)")
+            F.append(f"{n}: wirkung fehlt (warum gerade diese Firma am Treiber hängt, mit Grössenordnung)")
+        cf = c.get("fakten") or []
+        if not cf or any(str(f) not in ids for f in cf):
+            F.append(f"{n}: fakten müssen auf fakten.json oder die Faktenbank zeigen")
         if not c.get("symbol") or not c.get("themen_etf"):
             F.append(f"{n}: symbol und themen_etf nötig")
+    if not any(c.get("rolle") in ("zweite_reihe", "verlierer") for c in liste):
+        F.append("kandidaten.json: mindestens ein Kandidat aus der zweiten Reihe (Zulieferer, Engpass) oder ein Verlierer des Treibers")
+    for s in tief or []:
+        c = next((x for x in liste if x.get("symbol") == s), None)
+        if not c:
+            F.append(f"Tiefe {s}: nicht in kandidaten.json")
+        elif len(c.get("fakten") or []) < 8:
+            F.append(f"Tiefe {s}: {len(c.get('fakten') or [])} Fakten, für die Tiefenprüfung mindestens acht (Bewertung, Erwartungen, "
+                     "Gegenargumente, Einreichungen)")
     return F
 
 
 def befehl_kandidaten(a):
-    F = kandidaten_pruefen(lies("kandidaten.json", {}), lies("fakten.json", []))
+    F = kandidaten_pruefen(lies("kandidaten.json", {}), lies("fakten.json", []), lies("treiber.json", {}), lies("lage.json", {}), a.tief)
     for x in F:
         print(f"- {x}")
     print(f"{len(F)} Mängel" if F else "Kandidaten in Ordnung")
@@ -263,6 +333,14 @@ def einreichungen_text(d: dict) -> str:
         if t.get("hinweis"):
             m += [str(t["hinweis"]), ""]
             continue
+        kz = t.get("kennzahlen") or []
+        if kz:
+            m += ["", "| Kennzahl (Quartals- und Jahresbericht) | Wert | Stichtag | Vorjahr | Bericht |", "|---|---|---|---|---|"]
+            for z in kz:
+                vj = z.get("vorjahr") or {}
+                m.append(f"| {z.get('name')} ({z.get('begriff')}) | {_gross(z.get('wert'))} {z.get('einheit')} | {z.get('stichtag')} | "
+                         f"{_gross(vj.get('wert')) if vj else '–'} | {z.get('form')} vom {z.get('eingereicht')} · {z.get('url')} |")
+            m.append("")
         ein = t.get("einreichungen") or []
         if not ein:
             m += ["Keine Einreichungen in den letzten 180 Tagen.", ""]
@@ -278,13 +356,24 @@ def einreichungen_text(d: dict) -> str:
     return "\n".join(m)
 
 
+def _gross(x) -> str:
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return "–"
+    for grenze, name in ((1e9, "Mrd."), (1e6, "Mio.")):
+        if abs(v) >= grenze:
+            return f"{v / grenze:,.2f} {name}".replace(",", "'")
+    return f"{v:,.0f}".replace(",", "'")
+
+
 def befehl_einreichungen(a):
     syms = list(dict.fromkeys(s.strip() for s in a.symbole if s.strip()))
     d = lies("einreichungen.json", {"titel": {}}) or {"titel": {}}
     d.pop("hinweis", None)
     for i in range(0, len(syms), 3):
         try:
-            j = netz.get("redaktion", "einreichungen", symbole=",".join(syms[i:i + 3]))
+            j = netz.get("redaktion", "einreichungen", symbole=",".join(syms[i:i + 3]), **({"text": "1"} if a.text else {}))
         except netz.Fehler as e:   # die SEC ist Gegenprobe, kein Muss: ohne Antwort geht der Lauf weiter
             print(f"SEC nicht erreichbar ({e}); weiter ohne, Lücke vermerken")
             d["hinweis"] = "SEC war in diesem Lauf nicht erreichbar."
@@ -301,7 +390,24 @@ def befehl_einreichungen(a):
         t = (d["titel"].get(s) or {})
         ein = t.get("einreichungen") or []
         mit_text = sum(1 for e in ein if e.get("text"))
-        print(f"{s}: {t.get('hinweis') or f'{len(ein)} Einreichungen, {mit_text} mit Text'}")
+        n_kz = len(t.get("kennzahlen") or [])
+        print(f"{s}: {t.get('hinweis') or f'{n_kz} Kennzahlen, {len(ein)} Einreichungen, {mit_text} mit Text'}")
+    return 0
+
+
+def befehl_treiber(a):
+    if a.id:
+        d = netz.get("redaktion", "treiber", id=a.id)
+        schreib(f"treiber/{a.id}.json", d)
+        x = d.get("treiber") or {}
+        print(f"{x.get('id')} – {x.get('titel')} ({x.get('art')}, {x.get('status')}, bis {x.get('bis')})")
+        print(x.get("beschreibung") or "")
+        for v in d.get("verlauf") or []:
+            print(f"- {v.get('ausgabe_id')} {v.get('eintrag')}: {(v.get('daten') or {}).get('aenderung')}")
+        print(f"{len(d.get('fakten') or [])} Fakten in treiber/{a.id}.json")
+        return 0
+    for x in (lies("lage.json", {}) or {}).get("treiber") or []:
+        print(f"{x['id']} {x.get('titel')} (bis {x.get('bis')}, {len(x.get('firmen') or [])} Firmen)")
     return 0
 
 
@@ -398,9 +504,13 @@ def main(argv=None):
     k.add_argument("--tage", type=int, default=400)
     su = sub.add_parser("suche")
     su.add_argument("begriff", nargs="+")
-    sub.add_parser("kandidaten")
+    ka = sub.add_parser("kandidaten")
+    ka.add_argument("--tief", nargs="*", default=[])
     ei = sub.add_parser("einreichungen")
+    ei.add_argument("--text", action="store_true", help="auch den Text der wichtigen 8-K und 6-K (Tiefenprüfung, offene Calls)")
     ei.add_argument("symbole", nargs="+")
+    tr = sub.add_parser("treiber")
+    tr.add_argument("id", nargs="?")
     pr = sub.add_parser("pruefen")
     pr.add_argument("--endgueltig", action="store_true")
     t = sub.add_parser("tokens")
@@ -417,7 +527,7 @@ def main(argv=None):
     sv.add_argument("--version", required=True)
     sv.add_argument("--begruendung", required=True)
     a = p.parse_args(argv)
-    f = {"start": befehl_start, "kurse": befehl_kurse, "suche": befehl_suche, "kandidaten": befehl_kandidaten, "einreichungen": befehl_einreichungen, "pruefen": befehl_pruefen, "tokens": befehl_tokens, "einreichen": befehl_einreichen,
+    f = {"start": befehl_start, "kurse": befehl_kurse, "suche": befehl_suche, "kandidaten": befehl_kandidaten, "einreichungen": befehl_einreichungen, "treiber": befehl_treiber, "pruefen": befehl_pruefen, "tokens": befehl_tokens, "einreichen": befehl_einreichen,
          "ende": befehl_ende, "anlass": befehl_anlass, "statut-vorschlag": befehl_statut}[a.befehl]
     try:
         return f(a)

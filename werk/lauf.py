@@ -255,6 +255,18 @@ def markt_bild(reihen: dict, h: str) -> dict:
     return {"stand": h, "werte": werte}
 
 
+def datenzeilen_eindeutig(zeilen: list) -> dict:
+    """Ein Markt kann über ein Thema und einen Treiber kommen: je (quelle, schluessel, datum) eine Zeile, Angaben zusammengeführt."""
+    aus = {}
+    for z in zeilen:
+        k = (z["quelle"], z["schluessel"], z["datum"])
+        if k in aus:
+            aus[k]["wert"] = {**z.get("wert", {}), **aus[k].get("wert", {}), **{x: y for x, y in z.get("wert", {}).items() if x == "treiber"}}
+        else:
+            aus[k] = z
+    return aus
+
+
 def teil_markt():
     h = heute()
     sym = netz.get("werk", "symbole")
@@ -271,7 +283,8 @@ def teil_markt():
     bench = {z["benchmark"] for z in inst.values() if z.get("benchmark")}
     pruefen = call_sym | anf_sym | depot_sym | {WELT, KERN}
     K = Kurse(abdeckung)
-    K.holen(pruefen | bench | set(KONTEXT), pruefen=pruefen)
+    treiber_sym = {x for x in sym.get("treiber") or [] if x}   # Firmen der offenen Treiber: Kurse frisch, ohne KI
+    K.holen(pruefen | bench | treiber_sym | set(KONTEXT), pruefen=pruefen)
     K.holen(fx_symbole([r.get("waehrung") for r in K.reihen.values()] + [c.get("waehrung") for c in calls]))
     K.archiv_ergaenzen()
     geschrieben = K.schreiben()
@@ -423,6 +436,26 @@ def teil_daten():
             zeilen.append({"quelle": "polymarket", "schluessel": m["slug"], "datum": h, "url": f"https://polymarket.com/market/{m['slug']}",
                            "wert": {"frage": m["frage"], "ja": m["ja"], "ende": m["ende"], "volumen_usd": m["volumen_usd"]}})
         time.sleep(0.3)
+    # Prognosemärkte der offenen Treiber: Wahrscheinlichkeit jede Nacht frisch, ohne KI
+    try:
+        tr = netz.get("werk", "treiber").get("treiber") or []
+    except Exception as e:
+        tr = []
+        log(f"Treiber nicht lesbar ({type(e).__name__})")
+    for t in tr:
+        slug = ((t.get("markt") or {}).get("slug") or "").strip()
+        if not slug:
+            continue
+        try:
+            j = s.get(f"{quellen.GAMMA}/markets", params={"slug": slug}, timeout=30).json()
+        except Exception:
+            continue
+        for m in j if isinstance(j, list) else []:
+            z = quellen.markt_zeile(m, t.get("titel"), t.get("titel"))
+            if z:
+                zeilen.append({"quelle": "polymarket", "schluessel": z["slug"], "datum": h, "url": f"https://polymarket.com/market/{z['slug']}",
+                               "wert": {"frage": z["frage"], "ja": z["ja"], "ende": z["ende"], "volumen_usd": z["volumen_usd"], "treiber": t.get("id")}})
+        time.sleep(0.3)
     progn = netz.get("werk", "prognosen")
     us = sorted({c["symbol"] for c in progn["calls"] if boersen.endung(c["symbol"]) == "" and (c.get("stand") or {}).get("zustand")
                  in (None, "wartet", "order_offen", "laufend", "faellig")})
@@ -452,6 +485,7 @@ def teil_daten():
                                "wert": {**quellen.zusammenfassung(gesch), "seit": ab}})
             except Exception:
                 continue
+    zeilen = list(datenzeilen_eindeutig(zeilen).values())
     if zeilen:
         netz.post("werk", "daten", {"zeilen": zeilen})
     log(f"Daten: {len(zeilen)} Datenfakten")
