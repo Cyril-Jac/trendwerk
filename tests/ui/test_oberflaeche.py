@@ -152,7 +152,7 @@ def test_lange_namen(adresse, browser, breite):
                 f"/{s}: Namen nicht ersetzt"
         breit = pg.evaluate("document.documentElement.scrollWidth - window.innerWidth")
         assert breit <= 1, f"/{s} läuft mit langen Namen seitlich über ({breit}px bei {breite}px)"
-        raus = pg.evaluate("""() => [...document.querySelectorAll('main .maerkte li, main .call-kopf, main header.abschnitt h1, main .lage-zelle, main .pos-zeile, main .zahlen-zeile, main .beweger li, main .aufteilung-legende li')]
+        raus = pg.evaluate("""() => [...document.querySelectorAll('main .call-kopf, main header.abschnitt h1, main .pos-zeile, main .zahlen-zeile, main .ideen li, main .heute-schritte li, main .aufteilung-legende li')]
             .filter(e => e.getBoundingClientRect().right > innerWidth + 1).map(e => e.textContent.trim().slice(0, 40))""")
         assert not raus, f"/{s}: ragt heraus {raus}"
     ctx.close()
@@ -197,13 +197,13 @@ def test_startseite_kurz_und_kapitel(adresse, browser):
     pg.goto(f"{adresse}/index.html?test#/")
     pg.wait_for_selector(".kapitel-liste")
     hoehe = pg.evaluate("document.documentElement.scrollHeight")
-    assert hoehe <= 3 * 844, f"Startseite {hoehe}px hoch"
+    assert hoehe <= 2.5 * 844, f"Startseite {hoehe}px hoch"
     assert pg.locator(".kernsaetze li").count() == 3
     n = pg.locator(".kapitel-liste li").count()
-    assert n == 4   # drei Abschnitte und die Entscheide
+    assert n == 7   # sechs Abschnitte und die Entscheide (Länge wie echte Ausgaben)
     pg.locator(".kapitel-liste a").first.click()
     pg.wait_for_selector(".kapitel-titel")
-    assert "Kapitel 1 von 4" in pg.inner_text("main")
+    assert "Kapitel 1 von 7" in pg.inner_text("main")
     pg.goto(f"{adresse}/index.html?test#/ausgabe/A-2026-12-09/4")
     pg.wait_for_selector(".kandidaten")
     assert pg.locator(".kandidaten li").count() == 2
@@ -215,7 +215,8 @@ def test_startseite_kurz_und_kapitel(adresse, browser):
 
 def test_antwort_zuerst(adresse, browser):
     """3.3 «Antwort zuerst»: jede Seite beantwortet ihre Hauptfrage auf dem ersten Handybildschirm (390 × 844, ohne die
-    Leiste unten), Details klappen auf. Entgangenes ist nie grün, der Probebetrieb steht klein im Kopf."""
+    Leiste unten), Details klappen auf. Entgangenes ist nie grün. 3.5: nichts doppelt (keine Kennzahlen, Märkte oder
+    offenen Calls auf Heute, keine Beweger im Depot), der Probebetrieb steht im Duell, nicht im Kopf."""
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, locale="de-CH", timezone_id="Europe/Zurich", has_touch=True)
     pg = ctx.new_page()
     sichtbar = 844 - 62
@@ -229,18 +230,21 @@ def test_antwort_zuerst(adresse, browser):
         pg.wait_for_timeout(200)
 
     oeffnen("", ".heute-entscheid")
-    assert pg.locator(".probeband").count() == 0 and pg.locator(".kopfleiste .probe-marke").count() == 1
+    assert pg.locator(".probe-marke").count() == 0
     assert unten(".heute-entscheid") < 300, "Der Entscheid steht nicht zuoberst"
-    assert unten(".lage") <= sichtbar, "Depot, Duell und Welt nicht auf dem ersten Bildschirm"
+    assert pg.evaluate("document.querySelector('.ausgabe-titel').getBoundingClientRect().top") < sichtbar, "Die Ausgabe beginnt nicht auf dem ersten Bildschirm"
+    for weg in (".lage", ".maerkte", ".boersen", ".heute-calls + .call-liste", ".kap-text .meta"):
+        assert pg.locator(weg).count() == 0, f"{weg} gehört nicht mehr auf Heute"
     assert "1 Min." not in pg.inner_text(".kapitel-liste")
 
     oeffnen("calls", ".call-zeile")
     assert pg.locator(".call-liste li").count() == 3
     assert pg.evaluate("() => Math.max(...[...document.querySelectorAll('.call-liste li')].map((e) => e.getBoundingClientRect().bottom))") <= sichtbar
-    # offene Limit-Order: Abstand zum Limit, neutral (nie grün oder rot)
+    # eine vergleichbare Zahl je Zeile: gegen die Welt; die offene Limit-Order hat keine (nie grün oder rot)
     nl = pg.locator(".call-zeile", has_text="Nordlicht Halbleiter")
-    assert "bis zum Limit" in nl.inner_text()
-    assert nl.locator(".zahl-plus, .zahl-minus").count() == 0
+    assert "Order offen" in nl.inner_text() and nl.locator(".cz-wert").count() == 0
+    assert all("gegen Welt" in x for x in pg.locator(".cz-zahl").all_inner_texts())
+    assert pg.locator(".kursleiter").count() == 0
 
     oeffnen("call/C-0001", ".urteil-satz")
     for sel in (".urteil-satz", ".zahlen-zeile", ".kursleiter", ".these-kurz .lese"):
@@ -248,21 +252,25 @@ def test_antwort_zuerst(adresse, browser):
     assert pg.locator("details.klapp").count() >= 5 and pg.locator("details.klapp[open]").count() == 0
     pg.locator("details.klapp summary", has_text="Kursverlauf").click()
     pg.wait_for_selector("details.klapp[open] svg")
-    pg.evaluate("window.scrollTo(0, document.body.scrollHeight / 2)")
-    pg.wait_for_timeout(150)
+    # Order und Frage stehen am Ende der Seite im Fluss, nichts schwebt über dem Text
+    assert pg.evaluate("getComputedStyle(document.querySelector('.aktionen')).position") == "static"
+    pg.wait_for_timeout(600)   # das Diagramm misst seine Breite und zeichnet neu
+    pg.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+    pg.wait_for_timeout(200)
     knopf = pg.get_by_role("button", name="Frage stellen").bounding_box()
-    assert knopf and knopf["y"] + knopf["height"] <= sichtbar, "Aktionsleiste nicht erreichbar"
+    assert knopf and knopf["y"] + knopf["height"] <= sichtbar, "Aktionen am Ende nicht erreichbar"
 
     oeffnen("depot", ".depot-wert")
-    assert unten(".depot-tag") < sichtbar and pg.locator(".pos-zeile").count() == 5 and pg.locator(".cash-zeile").count() == 1
+    assert unten(".depot-tag") < sichtbar and pg.locator(".pos-zeile").count() == 14 and pg.locator(".cash-zeile").count() == 1
+    assert max(pg.evaluate("[...document.querySelectorAll('.pos-zeile')].map((e) => e.getBoundingClientRect().height)")) < 80, "Positionszeile zu hoch"
     # wie in Broker-Apps: Zeiträume, Beweger des Tages, umschaltbare Zahl je Position, Aufteilung als schmales Band
     satz = pg.inner_text(".verlauf-satz")
     pg.get_by_role("button", name="3M").click()
     pg.wait_for_timeout(150)
     assert pg.inner_text(".verlauf-satz") != satz and "3 Monaten" in pg.inner_text(".verlauf-satz")
-    assert pg.locator(".beweger li").count() == 4
+    assert pg.locator(".beweger").count() == 0 and "Hebel" not in pg.inner_text(".depot-kopf")
     assert pg.locator(".pos-zahl.tag").first.is_visible() and not pg.locator(".pos-zahl.seit").first.is_visible()
-    pg.get_by_role("button", name="Seit Kauf").click()
+    pg.get_by_role("button", name="Seit Kauf", exact=True).click()
     assert pg.locator(".pos-zahl.seit").first.is_visible() and not pg.locator(".pos-zahl.tag").first.is_visible()
     assert pg.locator(".aufteilung-ring circle").count() == pg.locator(".aufteilung-band span").count() == pg.locator(".aufteilung-legende li").count() == 5
     assert pg.locator(".aufteilung-flaeche").bounding_box()["height"] < 140, "Aufteilung zu hoch"
@@ -272,6 +280,30 @@ def test_antwort_zuerst(adresse, browser):
 
     oeffnen("duell", ".duell-tafel")
     assert unten(".duell-tafel") < sichtbar
-    assert pg.locator("details.vorlaeufig").count() == 1 and pg.locator("details.vorlaeufig[open]").count() == 0
+    assert pg.locator(".ideen li").count() >= 3 and pg.locator(".noch-wenig").count() == 1 and pg.locator(".vierfeld").count() == 0
+    assert "Halluzinationsrate" not in pg.inner_text("main") and "Probebetrieb" in pg.inner_text("main")
     ctx.close()
 
+
+
+@pytest.mark.parametrize("breite", [390, 1280])
+def test_schriftsystem(adresse, browser, breite):
+    """3.5: höchstens sechs Schriftstufen (13, 15, 18, 20, 26, 34 px; Belegziffern als Hochstellung dazu), nichts unter
+    13 px, keine Versalien. Gilt für Kopf, Navigation und Inhalt jeder Seite."""
+    ctx = browser.new_context(viewport={"width": breite, "height": 900}, locale="de-CH", timezone_id="Europe/Zurich")
+    pg = ctx.new_page()
+    erlaubt = {13, 15, 18, 20, 26, 34}
+    for s in ["", "ausgabe/A-2026-12-09/1", "ausgabe/A-2026-12-09/7", "calls", "call/C-0001", "call/C-0003", "depot", "duell", "betrieb"]:
+        pg.goto(f"{adresse}/index.html?test#/{s}")
+        pg.wait_for_selector("main#inhalt h1")
+        pg.wait_for_timeout(200)
+        r = pg.evaluate("""() => { const el = [...document.querySelectorAll('main *, nav.leiste *, header.kopfleiste *')]
+            .filter((e) => e.children.length === 0 && e.textContent.trim() && !e.closest('svg'));
+          return { groessen: [...new Set(el.filter((e) => !e.classList.contains('beleg')).map((e) => parseFloat(getComputedStyle(e).fontSize)))],
+            klein: el.filter((e) => parseFloat(getComputedStyle(e).fontSize) < 13).map((e) => e.textContent.trim().slice(0, 20)),
+            versal: el.filter((e) => getComputedStyle(e).textTransform === 'uppercase').map((e) => e.textContent.trim().slice(0, 20)) }; }""")
+        assert not r["klein"], f"/{s}: unter 13 px: {r['klein'][:5]}"
+        assert not r["versal"], f"/{s}: Versalien: {r['versal'][:5]}"
+        fremd = [g for g in r["groessen"] if round(g) not in erlaubt]
+        assert not fremd, f"/{s}: Schriftgrössen ausserhalb der Stufen: {fremd}"
+    ctx.close()

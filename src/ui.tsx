@@ -2,8 +2,8 @@
 // Kursleiter (Stopp – Einstieg – Schluss – Ziel) und Zeitleiste eines Calls.
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { datum, kurs, laenge, pct, richtung, URTEIL, ZUSTAND } from "./format.js";
-import { hauptzahl } from "./lage.js";
+import { anteil, datum, kurs, laenge, pct, richtung, URTEIL, ZUSTAND } from "./format.js";
+import { abstandZumLimit } from "./lage.js";
 import type { CallVoll } from "./typen.js";
 
 // ------------------------------------------------------------------ Zeichen (24er Raster, Strich)
@@ -41,9 +41,8 @@ export function Art({ art }: { art: "kauf" | "warnung" }) {
   return <span class={`art ${art}`}>{art === "kauf" ? "Kauf" : "Warnung"}</span>;
 }
 
-export function Merkmale({ c }: { c: { ueberzeugung: string; faktenlage: string; einsatz: string } }) {
-  const fakten = ({ belegt: "Fakten belegt", teilweise: "Fakten teilweise belegt", spekulation: "spekulativ" } as Record<string, string>)[c.faktenlage] || `Fakten ${c.faktenlage}`;
-  return <p class="merkmale">Überzeugung {c.ueberzeugung} · {fakten} · Einsatz {c.einsatz}</p>;
+export function Merkmale({ c }: { c: { ueberzeugung: string; einsatz: string } }) {
+  return <p class="merkmale">Überzeugung {c.ueberzeugung}, Einsatz {c.einsatz}</p>;
 }
 
 export function Kennzahl({ wert, etikett, gross, zusatz }: { wert: ComponentChildren; etikett: string; gross?: boolean; zusatz?: ComponentChildren }) {
@@ -154,7 +153,7 @@ export function leiterVon(c: CallVoll): Leiter | null {
   };
 }
 
-export function Kursleiter({ c, klein }: { c: CallVoll; klein?: boolean }) {
+export function Kursleiter({ c }: { c: CallVoll }) {
   const l = leiterVon(c);
   if (!l) return null;
   const lo = Math.min(l.stopp, l.ziel, l.ein, l.jetzt), hi = Math.max(l.stopp, l.ziel, l.ein, l.jetzt);
@@ -174,39 +173,46 @@ export function Kursleiter({ c, klein }: { c: CallVoll; klein?: boolean }) {
       <span class="kl-punkt" style={`left:${p(l.jetzt)}`} />
     </div>
   );
-  // In Listen nur die Spur: Lage auf einen Blick, die Zahlen stehen auf der Seite des Calls
-  if (klein) return <div class="kursleiter klein" role="img" aria-label={text}>{spur}</div>;
   return (
     <div class="kursleiter" role="img" aria-label={text}>
-      <div class="kl-oben" aria-hidden="true"><span class="kl-jetzt" style={`left:${Math.min(88, Math.max(12, x(l.jetzt))).toFixed(2)}%`}>{kurs(l.jetzt, l.w)}</span></div>
+      <div class="kl-oben" aria-hidden="true"><span class="kl-jetzt" style={`left:${Math.min(80, Math.max(20, x(l.jetzt))).toFixed(2)}%`}>{l.jetztName}: {kurs(l.jetzt, l.w)}</span></div>
       {spur}
       <div class="kl-unten" aria-hidden="true">
         <span>Stopp <b>{kurs(l.stopp)}</b>{offen && <>{pct(zumStopp)}</>}</span>
-        <span>{l.einName} <b>{kurs(l.ein)}</b>{l.jetztName}</span>
+        <span>{l.einName} <b>{kurs(l.ein)}</b></span>
         <span>Ziel <b>{kurs(l.ziel)}</b>{offen && <>{pct(zumZiel)}</>}</span>
       </div>
     </div>
   );
 }
 
-// ------------------------------------------------------------------ Call als Zeile (Listen auf Heute, Calls und in der Ausgabe)
-/** Eine Zeile je Call: Art, Name, die eine Zahl mit ihrer Bedeutung und die Kursleiter als Spur. */
-export function CallZeile({ c, neu, ohneLeiter }: { c: CallVoll; neu?: boolean; ohneLeiter?: boolean }) {
-  const h = hauptzahl(c);
+// ------------------------------------------------------------------ Call als Zeile (Listen auf Calls und in der Ausgabe)
+/** Stand eines Calls in Worten, für Listen. */
+export function standText(c: CallVoll): string {
+  const s = c.stand, a = c.ausfuehrung;
+  if (!s || s.zustand === "wartet") return "wird zur nächsten Eröffnung ausgeführt";
+  if (s.zustand === "order_offen") {
+    const d = abstandZumLimit(c);
+    return ["Order offen", a.typ === "limit" ? `Limit ${kurs(a.limit, c.waehrung)}` : "", d != null && d > 0 ? `Kurs noch ${anteil(d)} darüber` : ""].filter(Boolean).join(", ");
+  }
+  if (s.ausstieg) return `abgeschlossen am ${datum(s.ausstieg.datum, false)}`;
+  if (s.einstieg) return `läuft seit ${datum(s.einstieg.datum, false)}`;
+  return ZUSTAND[s.zustand] || s.zustand;
+}
+
+/** Eine Zeile je Call: Name, Stand in Worten und eine einzige, vergleichbare Zahl: Vorsprung gegen die Welt
+ *  (bei Warnungen so gerechnet, dass Plus heisst: die Warnung liegt richtig). Ohne Messung keine Zahl. */
+export function CallZeile({ c, neu }: { c: CallVoll; neu?: boolean }) {
+  const r = c.stand?.ergebnis?.relativ_welt;
   return (
     <a class="call-zeile" href={`#/call/${c.id}`}>
       <div class="call-kopf">
         <div class="cz-links">
-          <div class="cz-name"><Art art={c.art} /> <b class={laenge(c.name)} title={c.name}>{c.name}</b></div>
-          <div class="meta">{c.symbol} · {c.stand ? ZUSTAND[c.stand.zustand] : "neu"} · seit {datum(c.veroeffentlicht_at, false)}{neu && <span class="neu-text"> · neue Antwort</span>}</div>
+          <div class="cz-name"><b class={laenge(c.name)} title={c.name}>{c.name}</b></div>
+          <div class="meta"><Art art={c.art} />, {standText(c)}{neu && <span class="neu-text">, neue Antwort</span>}</div>
         </div>
-        <div class="cz-zahl">
-          {h.text && <span class={`cz-wert${h.ton ? " zahl-" + h.ton : ""}`}>{h.text}</span>}
-          <span class="meta">{h.etikett}</span>
-          {h.urteil && <span class={`cz-urteil ${h.urteil}`}>{h.urteil === "richtig" ? "liegt richtig" : "liegt falsch"}</span>}
-        </div>
+        {r != null && <div class="cz-zahl"><span class={`cz-wert${richtung(r) ? " zahl-" + richtung(r) : ""}`}>{pct(r)}</span><span class="meta">gegen Welt</span></div>}
       </div>
-      {!ohneLeiter && <Kursleiter c={c} klein />}
     </a>
   );
 }

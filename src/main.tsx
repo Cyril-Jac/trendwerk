@@ -87,7 +87,7 @@ function Huelle() {
   }, []);
 
   if (!daten) {
-    return <><Kopf laedt={laedt} offline={offline} geladen={null} probe={false} />
+    return <><Kopf laedt={laedt} offline={offline} geladen={null} />
       <main id="inhalt">{fehler ? <div class="fehlerband" role="alert">{fehler}<button class="knopf leise" onClick={neuLaden}>Nochmals</button></div> : <Laden />}</main>
       <Navigation seite={w.seite} /></>;
   }
@@ -95,7 +95,7 @@ function Huelle() {
   return (
     <AppKontext.Provider value={app}>
       <a class="sprung" href="#inhalt">Zum Inhalt</a>
-      <Kopf laedt={laedt} offline={offline} geladen={daten.geladen} probe={probe(daten)} />
+      <Kopf laedt={laedt} offline={offline} geladen={daten.geladen} />
       <Navigation seite={w.seite} daten={daten} />
       <main id="inhalt" tabIndex={-1}>
         {fehler && <div class="fehlerband" role="alert"><span>{fehler}</span><button class="knopf leise klein" onClick={neuLaden}>Nochmals</button></div>}
@@ -114,15 +114,15 @@ function Huelle() {
   );
 }
 
-function Kopf({ laedt, offline, geladen, probe }: { laedt: boolean; offline: boolean; geladen: string | null; probe: boolean }) {
+/** Kopf: Wortmarke und Einstellungen. Der Stand erscheint nur, wenn er etwas sagt (offline, alt oder am Laden). */
+function Kopf({ laedt, offline, geladen }: { laedt: boolean; offline: boolean; geladen: string | null }) {
   const alt = geladen ? jetzt().getTime() - Date.parse(geladen) > 6 * 3600_000 : false;
+  const text = offline ? `offline, Stand ${wann(geladen)}` : laedt && !geladen ? "lädt" : alt ? `Stand ${wann(geladen)}` : "";
   return (
     <header class="kopfleiste">
       <a class="wortmarke" href="#/">Trendwerk</a>
-      {probe && <a class="probe-marke" href="#/duell" title="Probebetrieb: Calls zählen im Duell getrennt">Probe<span class="unsichtbar">betrieb: Calls zählen im Duell getrennt</span></a>}
       <span class="stand" role="status">
-        <span class={`stand-punkt${offline ? " aus" : alt ? " alt" : ""}`} aria-hidden="true" />
-        {offline ? `offline, Stand ${wann(geladen)}` : laedt ? "lädt" : geladen ? <><span class="nur-breit">aktualisiert </span>{wann(geladen)}</> : ""}
+        {text && <><span class={`stand-punkt${offline ? " aus" : " alt"}`} aria-hidden="true" />{text}</>}
       </span>
       <a class="knopf-symbol" href="#/betrieb" aria-label="Betrieb und Einstellungen"><Zeichen n="zahnrad" /></a>
     </header>
@@ -147,11 +147,6 @@ function Navigation({ seite, daten }: { seite: string; daten?: Daten }) {
   );
 }
 
-/** Probebetrieb, solange ein Statut 0.x gilt (oder ohne Statut die neueste Ausgabe als Probe markiert ist). */
-function probe(d: Daten): boolean {
-  const s = d.statut.find((x) => x.status === "in_kraft");
-  return s ? s.version.startsWith("0.") : !!d.ausgaben[0]?.probe;
-}
 
 if ("serviceWorker" in navigator && !TEST) {
   // Neue Hülle übernommen: einmal neu laden, damit sofort der neue Code läuft (nicht beim allerersten Besuch)

@@ -1,14 +1,16 @@
 // Duell: oben die Anzeigetafel (du gegen den Autor, je Idee gegen die Welt) mit einem Satz, wer warum vorne liegt, dann
-// jede Idee einzeln und die Aufschlüsselung. Die Bilanz des Autors (Horizont, Vierfeld, Kalibrierung) erscheint erst,
-// wenn sie etwas aussagt (Schwelle des Statuts); vorher steht sie aufklappbar als vorläufig da. Handwerk immer.
+// jede Idee einzeln als Rangliste und die Aufschlüsselung. Die Bilanz des Autors (Horizont, Vierfeld, Kalibrierung)
+// erscheint erst, wenn sie etwas aussagt (Schwelle des Statuts); vorher steht nur, wie weit es noch ist. Die
+// Qualitätszahlen der Redaktion stehen unter Betrieb.
 import { useState } from "preact/hooks";
 import { depot as depotVon, duell, useApp, zeugnis as zeugnisVon } from "../kontext.js";
 import { zuordnungSetzen } from "../daten.js";
-import { anteil, chfDiff, datum, pct } from "../format.js";
+import { anteil, chfDiff, datum, kurzName, pct } from "../format.js";
 import { Kennzahl, Klapp, Leer, Segmente, Veraenderung } from "../ui.js";
 import { duellStand, duellWarum, prozentpunkte } from "../lage.js";
 import type { Block, Vergleich, Zeugnis as Z } from "../typen.js";
-import { Streuung, type Punkt } from "../karten.js";
+
+interface Idee { d: string; v: number; name: string; wer: "autor" | "du" }
 
 export function Duell() {
   const { daten } = useApp();
@@ -16,62 +18,61 @@ export function Duell() {
   const [teil, setTeil] = useState<"probe" | "offiziell">(za && za.offiziell.n_calls > 0 ? "offiziell" : "probe");
   const du = duell(daten);
   const d = depotVon(daten);
-  const anf = daten.stand.zeugnis_anfragen as Z | undefined;
   const probe = !!daten.statut.find((x) => x.status === "in_kraft")?.version.startsWith("0.") || !!daten.ausgaben[0]?.probe;
   const a = du?.autor.mittel_relativ_welt, m = du?.du.mittel_relativ_welt;
   const { vorne, abstand } = duellStand(a, m);
   const z = za ? za[teil] : null;
-  const punkte: Punkt[] = [
+  const punkte: Idee[] = [
     // wie das Werk: nur ausgeführte Calls ab Beginn des Vergleichs
     ...daten.calls.filter((c) => c.stand?.einstieg && c.stand.ergebnis?.relativ_welt != null && c.veroeffentlicht_at.slice(0, 10) >= (du?.seit || "")).map((c) => ({ d: c.veroeffentlicht_at, v: c.stand!.ergebnis!.relativ_welt!, name: c.name, wer: "autor" as const })),
     ...(du?.v.lose || []).filter((l) => l.relativ_welt != null).map((l) => ({ d: l.datum, v: l.relativ_welt!, name: l.name || l.symbol, wer: "du" as const })),
   ];
   return (
     <div class="spalte weit">
-      <div class="seitentitel"><h1>Duell</h1><span class="meta">{du ? `Stand ${datum(du.stand)}` : ""}</span></div>
+      <div class="seitentitel"><h1>Duell</h1><span class="meta">{du ? `Stand ${datum(du.stand, false)}` : ""}</span></div>
       {du ? <>
         <div class="duell-tafel">
           <div class={`duell-seite${vorne === "autor" ? " vorne" : ""}`}>
-            <span class="kapital">Autor{vorne === "autor" ? " · vorne" : ""}</span>
+            <span class="kapital">Autor{vorne === "autor" ? ", vorne" : ""}</span>
             <span class="duell-zahl"><Veraenderung x={a} /></span>
-            <span class="meta">{du.autor.n} {du.autor.n === 1 ? "Call" : "Calls"} · Treffer {anteil(du.autor.trefferquote)}</span>
+            <span class="meta">{du.autor.n} {du.autor.n === 1 ? "Call" : "Calls"}, {anteil(du.autor.trefferquote)} Treffer</span>
           </div>
           <div class={`duell-seite${vorne === "du" ? " vorne" : ""}`}>
-            <span class="kapital">Du{vorne === "du" ? " · vorne" : ""}</span>
+            <span class="kapital">Du{vorne === "du" ? ", vorne" : ""}</span>
             <span class="duell-zahl"><Veraenderung x={m} /></span>
-            <span class="meta">{du.du.n} {du.du.n === 1 ? "Kauf" : "Käufe"} · Treffer {anteil(du.du.trefferquote)}</span>
+            <span class="meta">{du.du.n} {du.du.n === 1 ? "Kauf" : "Käufe"}, {anteil(du.du.trefferquote)} Treffer</span>
           </div>
         </div>
         <p class="duell-urteil">{vorne && abstand != null
           ? `${vorne === "autor" ? "Der Autor liegt" : "Du liegst"} ${prozentpunkte(abstand).replace("Pkt.", "Prozentpunkte")} vorne.`
           : "Noch kein Vorsprung messbar."} {duellWarum(du.v)}
           {d?.verlauf.differenz_chf.welt != null && ` Dein ganzes Depot steht gegen ein Schattendepot im Welt-ETF bei ${chfDiff(d.verlauf.differenz_chf.welt)}.`}</p>
-        <p class="meta">Massstab ist die Welt (±0): je Idee gegen den Welt-ETF über dasselbe Zeitfenster, nach Kosten, seit {datum(du.seit)}.
-          {probe && " Probebetrieb: Die Calls dieser Zeit zählen getrennt, die offizielle Bilanz beginnt mit Statut 1.0."}</p>
-        <h3 class="abstand-o">Jede Idee einzeln</h3>
-        <Streuung punkte={punkte} mittel={{ autor: a ?? null, du: m ?? null }} />
+        <p class="meta">Gemessen je Idee gegen den Welt-ETF im selben Zeitfenster, nach Kosten, seit {datum(du.seit)}.
+          {probe && " Probebetrieb: Diese Calls zählen getrennt; die offizielle Bilanz beginnt mit Statut 1.0."}</p>
+        {punkte.length > 0 && <>
+          <h2 class="abschnitt-titel abstand-gross">Jede Idee einzeln</h2>
+          <ul class="ideen">
+            {punkte.slice().sort((x, y) => y.v - x.v).map((x, i) => (
+              <li key={i}><span><b>{kurzName(x.name)}</b><br /><span class="meta">{x.wer === "autor" ? "Call des Autors" : "Dein Kauf"}, {datum(x.d, false)}</span></span>
+                <span class="wert"><Veraenderung x={x.v} /></span></li>
+            ))}
+          </ul>
+        </>}
         <DuGegenAutor v={du.v} />
       </> : <p class="meta">Der Vergleich entsteht im nächsten Abendlauf.</p>}
 
       <hr class="trenner" />
       <h2 class="abschnitt-titel">Bilanz des Autors</h2>
       {z ? <>
-        <Segmente<"probe" | "offiziell"> etikett="Zeitraum" wert={teil} setzen={setTeil} optionen={[["offiziell", "Offiziell (ab Statut 1.0)"], ["probe", "Probebetrieb"]]} />
+        {za!.offiziell.n_calls > 0 && <Segmente<"probe" | "offiziell"> etikett="Zeitraum" wert={teil} setzen={setTeil} optionen={[["offiziell", "Offiziell"], ["probe", "Probebetrieb"]]} />}
         <div class="abstand-o"><Autor z={z} /></div>
       </> : <Leer titel="Die Bilanz entsteht nach dem ersten Abendlauf.">Sie misst jeden Call ab der nächsten Eröffnung nach seiner Veröffentlichung.</Leer>}
-      <hr class="trenner" />
-      <section aria-labelledby="anf-z">
-        <h2 id="anf-z" class="abschnitt-titel">Anfrage-Analysen</h2>
-        {anf && anf.n_calls ? <BlockKarte z={anf} /> : <p class="meta">Noch keine gemessene Anfrage-Analyse.</p>}
-      </section>
-      {za && <p class="meta abstand-o">{za.methode}</p>}
     </div>
   );
 }
 
 function Autor({ z }: { z: Z }) {
   if (!z.n_calls) return <Leer titel="Noch keine Calls in diesem Zeitraum.">Die Messung beginnt mit dem ersten Kauf oder der ersten Warnung.</Leer>;
-  const q = z.qualitaet;
   const horizonte = Object.entries(z.horizonte).filter(([, b]) => b.n > 0);
   const statistik = <>
     {(horizonte.length > 0 || z.geschlossen.n > 0) && <>
@@ -106,26 +107,13 @@ function Autor({ z }: { z: Z }) {
   </>;
   return (
     <section aria-label="Bilanz des Autors">
-      <div class="karte">
-        <div class="kennzahlen">
-          <Kennzahl gross wert={<Veraenderung x={z.alle.mittel_relativ_welt} />} etikett="Je Call gegen die Welt" zusatz="im Mittel, nach Kosten" />
-          <Kennzahl wert={<Veraenderung x={z.alle.einsatzgewichtet_relativ_welt} />} etikett="Nach Einsatz gewichtet" zusatz="grosse Calls zählen mehr" />
-          <Kennzahl wert={anteil(z.alle.trefferquote)} etikett="Trefferquote" zusatz={`${z.alle.n} ausgeführt`} />
-          <Kennzahl wert={`${z.n_calls}`} etikett="Calls" zusatz={`seit ${datum(z.seit)}`} />
-        </div>
+      <div class="kennzahlen">
+        <Kennzahl wert={<Veraenderung x={z.alle.mittel_relativ_welt} />} etikett="Je Call gegen die Welt" zusatz="im Mittel, nach Kosten" />
+        <Kennzahl wert={anteil(z.alle.trefferquote)} etikett="Trefferquote" zusatz={`${z.alle.n} von ${z.n_calls} Calls ausgeführt`} />
       </div>
-      {z.zwischenstand ? <>
-        <p class="noch-wenig"><b>Noch zu wenig Daten für ein Urteil.</b> Es braucht {z.schwelle.geschlossen} abgeschlossene Calls und {z.schwelle.tage} Tage, bisher {z.geschlossen.n} und {z.tage}. Bis dahin sagen Horizonte, Vierfeld und Kalibrierung wenig aus.</p>
-        <Klapp titel="Vorläufige Auswertung" klasse="vorlaeufig" vorschau="Horizont, Vierfeld, Kalibrierung">{statistik}</Klapp>
-      </> : statistik}
-
-      <h3 class="abstand-o">Handwerk</h3>
-      <div class="karte"><div class="kennzahlen">
-        <Kennzahl wert={anteil(q.halluzinationsrate)} etikett="Halluzinationsrate" zusatz={`${q.aussagen_gestrichen} von ${q.aussagen_geprueft} Aussagen beanstandet`} />
-        <Kennzahl wert={anteil(q.laehmungsrate)} etikett="Lähmungsrate" zusatz={`${q.haltungen_fehlend} von ${q.haltungen_noetig} Haltungen fehlen`} />
-        <Kennzahl wert={anteil(q.kandidat_klar_quote)} etikett="Klarer Entscheid" zusatz="Ja oder Nein zum besten Kandidaten" />
-        <Kennzahl wert={anteil(q.diesmal_nichts_quote)} etikett="Diesmal nichts" zusatz="Anteil der Ausgaben" />
-      </div></div>
+      {z.zwischenstand
+        ? <p class="noch-wenig"><b>Für ein Urteil ist es zu früh.</b> Es braucht {z.schwelle.geschlossen} abgeschlossene Calls und {z.schwelle.tage} Tage, bisher {z.geschlossen.n} und {z.tage}. Dann erscheinen hier Horizonte, Vierfeld und Kalibrierung.</p>
+        : statistik}
       {z.nicht_ausgefuehrt.n > 0 && <p class="meta">{z.nicht_ausgefuehrt.n} Calls nicht ausgeführt; ein Marktkauf hätte im Mittel {pct(z.nicht_ausgefuehrt.mittel_verpasst_relativ_welt)} gegen die Welt gebracht.</p>}
     </section>
   );
@@ -141,15 +129,6 @@ function Kalibrierung({ titel, daten, reihenfolge }: { titel: string; daten: Rec
       </table>
     </div>
   );
-}
-
-function BlockKarte({ z }: { z: Z }) {
-  return <div class="karte"><div class="kennzahlen">
-    <Kennzahl wert={<Veraenderung x={z.alle.mittel_relativ_welt} />} etikett="im Mittel gegen die Welt" />
-    <Kennzahl wert={anteil(z.alle.trefferquote)} etikett={`Trefferquote (${z.alle.n})`} />
-    <Kennzahl wert={`${z.n_calls}`} etikett="gemessene Analysen" />
-    <Kennzahl wert={z.zwischenstand ? "vorläufig" : "Urteil"} etikett="Aussagekraft" />
-  </div></div>;
 }
 
 function DuGegenAutor({ v }: { v: Vergleich }) {

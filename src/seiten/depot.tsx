@@ -1,8 +1,7 @@
 // Depot ohne KI, aufgebaut wie die Depotseite verbreiteter Broker- und Tracker-Apps (Trade Republic, Saxo, Parqet):
-// oben der Depotwert mit der Veränderung des letzten Tages, darunter die Wertentwicklung mit Zeiträumen (1W bis Max)
-// gegen das Schattendepot Welt, die Gewinner und Verlierer des Tages, die Positionen mit Mini-Chart und umschaltbarer
-// Zahl (Tag, seit Kauf, Gewicht) samt Cash, dann die Aufteilung als schmales Band mit Legende. Am Laptop stehen alle
-// Spalten nebeneinander.
+// oben der Depotwert mit der Veränderung des letzten Tages, Gewinn/Verlust seit Kauf und Cash, darunter die
+// Wertentwicklung gegen das Schattendepot Welt mit Zeiträumen, die Positionen (eine Zeile je Titel, umschaltbare Zahl:
+// Tag, seit Kauf, Gewicht) samt Cash, dann die Aufteilung. Am Laptop stehen alle Spalten nebeneinander, mit Mini-Chart.
 import { useEffect, useState } from "preact/hooks";
 import { depot as depotVon, kostenmodell, offen, useApp, type Ordervorschlag } from "../kontext.js";
 import { anfrageStellen, instrumentSetzen, kurse as kurseLaden } from "../daten.js";
@@ -10,10 +9,10 @@ import { anteil, chf, chfDiff, datum, kurs, kurzName, pct, wann } from "../forma
 import { fxKurs, ticket } from "../rechnen.js";
 import { Diagramm, Kurschart } from "../diagramm.js";
 import { Blatt, Hinweis, Kennzahl, Klapp, Leer, Segmente, Veraenderung, Zeichen } from "../ui.js";
-import { aufteilung, basisChf, bereich, beweger, gvSumme, gvVon, letzterTag, tagPosition, ZEITRAEUME, type GvSumme, type Tag, type Zeitraum } from "../depotrechnen.js";
-import type { Anfrage, CallVoll, DepotAnalyse, Kurszeile, Position, Zerlegung } from "../typen.js";
+import { aufteilung, basisChf, bereich, gvSumme, gvVon, letzterTag, tagPosition, ZEITRAEUME, type GvSumme, type Tag, type Zeitraum } from "../depotrechnen.js";
+import type { Anfrage, CallVoll, DepotAnalyse, Kurszeile, Position, Zeugnis, Zerlegung } from "../typen.js";
 
-type Sicht = "thema" | "region" | "waehrung" | "art" | "topf";
+type Sicht = "thema" | "region" | "waehrung" | "art";
 type Zeige = "tag" | "seit" | "gewicht";
 interface Zeile { p: Position; tag: Tag | null; spark: number[] | null }
 
@@ -43,25 +42,23 @@ export function Depot() {
     const fx = fxSymbol(p.waehrung);
     return { p, tag: z ? tagPosition(p, z, fx ? k![fx] || null : null, d.stand) : null, spark: z && z.length > 2 ? z.slice(-23).map((x) => x.schluss) : null };
   });
-  const bw = beweger(zeilen);
   const gs = gvSumme(d.positionen);
+  const mitCfd = d.positionen.some((p) => p.art === "CFD");
   const tagDatum = zeilen.find((z) => z.tag)?.tag?.datum || lt?.datum || d.stand;
   const zrText = zr === "MAX" ? `seit ${datum(b?.ab, false)}` : zr === "YTD" ? "seit Jahresbeginn" : `in ${ZEITRAEUME.find((x) => x[0] === zr)![1].replace("W", " Woche").replace("1M", "1 Monat").replace("3M", "3 Monaten")}`;
   return (
     <div class="depot">
-      <div class="seitentitel"><h1>Depot</h1><span class="meta">Saxo-Stand {datum(d.stand)}</span></div>
+      <div class="seitentitel"><h1>Depot</h1><span class="meta">Saxo, {datum(d.stand, false)}</span></div>
 
       <div class="depot-oben">
         <section class="depot-kopf" aria-label="Depotwert">
-          <span class="kapital">Depotwert mit Cash</span>
+          <span class="kapital">Wert mit Cash</span>
           <div class="depot-wert">{chf(d.depotwert_chf)}</div>
           {lt && <p class="depot-tag"><Betrag x={lt.chf} /> <Veraenderung x={lt.pct} /> <span class="meta">am {datum(lt.datum, false)}</span></p>}
           <ul class="nebenzahlen">
-            <li><span class="kapital">Offene G/V</span>
-              <button type="button" class="gv-knopf" aria-haspopup="dialog" onClick={() => setGvOffen(true)}><Betrag x={gs.total} /> <span class="gv-mehr">Details</span></button></li>
+            <li><span class="kapital">Gewinn/Verlust seit Kauf</span>
+              <button type="button" class="gv-knopf" aria-haspopup="dialog" aria-label={`Gewinn/Verlust seit Kauf ${chfDiff(gs.total)}, aufschlüsseln`} onClick={() => setGvOffen(true)}><Betrag x={gs.total} /><span class="gv-mehr" aria-hidden="true" /></button></li>
             <li><span class="kapital">Cash</span>{chf(d.cash_chf)}</li>
-            <li><span class="kapital">Engagement</span>{chf(d.engagement_chf)}</li>
-            <li><span class="kapital">Hebel</span>{d.hebel == null ? "–" : d.hebel.toLocaleString("de-CH", { maximumFractionDigits: 2 }) + "×"}</li>
           </ul>
         </section>
 
@@ -71,29 +68,12 @@ export function Depot() {
               ? <>{b.vorsprungChf >= 0 ? "Vorsprung" : "Rückstand"} gegen die Welt {zrText}: <Betrag x={b.vorsprungChf} /></>
               : <>Depot <Veraenderung x={b.rendite.depot} /> {zrText}</>}</p>
             <Diagramm key={zr} titel={`Seit ${datum(b.ab)}, zeitgewichtet in CHF`} flaeche={[0, 1]}
-              reihen={[{ name: "Depot", punkte: b.depot }, { name: "Welt", punkte: b.welt }, { name: "Kern 2× USA", punkte: b.kern }]}
-              beschreibung="Zeitgewichtete Rendite des Depots gegen zwei Schattendepots mit denselben Ein- und Auszahlungen: Welt-ETF und Kern (2× MSCI USA)." />
-            <div class="zeitraum voll" role="group" aria-label="Zeitraum">
-              {ZEITRAEUME.map(([w, t]) => <button key={w} type="button" aria-pressed={w === zr ? "true" : "false"} onClick={() => setZr(w)}>{t}</button>)}
-            </div>
+              reihen={[{ name: "Depot", punkte: b.depot }, { name: "Welt", punkte: b.welt }]}
+              beschreibung="Zeitgewichtete Rendite des Depots gegen ein Schattendepot im Welt-ETF mit denselben Ein- und Auszahlungen." />
+            <Segmente<Zeitraum> etikett="Zeitraum" wert={zr} setzen={setZr} optionen={ZEITRAEUME.map(([w, t]) => [w, t] as [Zeitraum, string])} />
           </> : <p class="meta">Die Wertentwicklung erscheint, sobald der Verlauf zwei Tage hat.</p>}
         </section>
       </div>
-
-      {(bw.hoch.length > 0 || bw.tief.length > 0) && (
-        <section class="beweger abstand-gross" aria-labelledby="bw-titel">
-          <h2 id="bw-titel" class="abschnitt-titel">Bewegt am {datum(tagDatum, false)}</h2>
-          <ul>
-            {[...bw.hoch, ...bw.tief].map((z) => (
-              <li key={z.p.saxo}><button type="button" onClick={() => setPos(z.p)}>
-                <span class="bw-name">{kurzName(z.p.name)}</span>
-                <span class={`bw-pct ${z.tag!.pct >= 0 ? "zahl-plus" : "zahl-minus"}`}>{pct(z.tag!.pct)}</span>
-                <span class="meta"><Betrag x={z.tag!.chf} /></span>
-              </button></li>
-            ))}
-          </ul>
-        </section>
-      )}
 
       <section class="abstand-gross" aria-labelledby="pos-titel">
         <div class="zeile"><h2 id="pos-titel" class="abschnitt-titel">Positionen <span class="meta">{d.anzahl}</span></h2>
@@ -107,7 +87,7 @@ export function Depot() {
             return (
               <li key={p.saxo}>
                 <button class="pos-zeile" onClick={() => setPos(p)}>
-                  <span class="pos-name"><b>{p.name}</b><span class="meta">{p.art}{p.hebel !== 1 ? ` ${p.hebel}×` : ""} · {p.thema}{c ? ` · ${c.id}` : ""}</span></span>
+                  <span class="pos-name"><b title={p.name}>{kurzName(p.name)}</b><span class="meta">{p.thema}{p.art === "CFD" ? ", CFD" : ""}{p.hebel !== 1 ? `, Hebel ${p.hebel}×` : ""}{c ? ", Call der Redaktion" : ""}</span></span>
                   <Spark werte={spark} />
                   <span class="pos-wert">{chf(p.wert_chf)}</span>
                   <span class="pos-zahl tag"><Betrag x={tag?.chf} /><span class="meta">{tag ? <Veraenderung x={tag.pct} /> : "kein Kurs"}</span></span>
@@ -131,9 +111,9 @@ export function Depot() {
       <section class="aufteilung abstand-gross" aria-labelledby="aufteilung">
         <h2 id="aufteilung" class="abschnitt-titel">Aufteilung</h2>
         <Segmente<Sicht> etikett="Aufteilung nach" wert={sicht} setzen={setSicht}
-          optionen={[["thema", "Thema"], ["region", "Region"], ["waehrung", "Währung"], ["art", "Art"], ["topf", "Topf"]]} />
+          optionen={[["thema", "Thema"], ["region", "Region"], ["waehrung", "Währung"], ["art", "Art"]]} />
         <Aufteilung key={sicht} teile={d.nach[sicht]} cash={d.cash_quote} />
-        <p class="meta">Gewicht = Engagement am Depotwert (mit Hebel).</p>
+        {mitCfd && <p class="meta">CFD zählen mit dem ganzen Engagement, nicht nur mit dem Einsatz.</p>}
       </section>
 
       <Anfragen />
@@ -143,7 +123,7 @@ export function Depot() {
   );
 }
 
-/** Mini-Chart des letzten Monats wie in Broker-Apps; Farbe nach der Richtung über den Monat. */
+/** Mini-Chart des letzten Monats, nur am Laptop in der Spalte «1 Monat»; Farbe nach der Richtung über den Monat. */
 function Spark({ werte }: { werte: number[] | null }) {
   if (!werte || werte.length < 3) return <span class="spark" aria-hidden="true" />;
   const lo = Math.min(...werte), hi = Math.max(...werte), w = 72, h = 26;
@@ -438,9 +418,11 @@ function Anfragen() {
   };
   const a = daten.anfragen.find((x) => x.id === offenId) || null;
   const inArbeit = daten.anfragen.filter((x) => x.status === "offen").length;
+  const z = daten.stand.zeugnis_anfragen as Zeugnis | undefined;
   return (
     <Klapp titel="Anfrage-Analyse" klasse="abstand-gross" vorschau={daten.anfragen.length ? `${daten.anfragen.length} ${daten.anfragen.length === 1 ? "Anfrage" : "Anfragen"}${inArbeit ? `, ${inArbeit} in Arbeit` : ""}` : "Einen Titel im Reinraum prüfen lassen"}>
-      <p class="meta">Eine eigene Instanz prüft einen Titel im Reinraum: Sie erfährt nur das Symbol, nicht wer fragt oder warum. Ihr Urteil wird gemessen wie ein Call; die Redaktion sieht es nie.</p>
+      <p class="meta">Eine eigene Instanz prüft einen Titel im Reinraum: Sie erfährt nur das Symbol, nicht wer fragt oder warum. Ihr Urteil wird gemessen wie ein Call; die Redaktion sieht es nie.
+        {z && z.n_calls > 0 && z.alle.mittel_relativ_welt != null && ` Bisher ${z.n_calls} gemessen, im Mittel ${pct(z.alle.mittel_relativ_welt)} gegen die Welt${z.zwischenstand ? " (vorläufig)" : ""}.`}</p>
       <form onSubmit={stellen} class="reihe" aria-label="Anfrage stellen">
         <label class="feld"><span class="unsichtbar">Symbol</span><input placeholder="Symbol, z. B. NOVN.SW" value={symbol} onInput={(e) => setSymbol((e.target as HTMLInputElement).value)} /></label>
         <button class="knopf" type="submit">Anfragen</button>
