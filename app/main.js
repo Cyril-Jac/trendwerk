@@ -7,9 +7,9 @@ import { jetzt, setzeJetzt, wann } from "./format.js";
 import { Laden, Zeichen } from "./ui.js";
 import { neueAntworten, neueAusgabe, neueCalls } from "./lage.js";
 import { AusgabeSeite, KapitelSeite, Zeitung } from "./seiten/zeitung.js";
-import { CallSeite, Calls } from "./seiten/calls.js";
+import { CallSeite } from "./seiten/calls.js";
 import { Depot, OrderBlatt } from "./seiten/depot.js";
-import { Duell } from "./seiten/zeugnis.js";
+import { Redaktion } from "./seiten/redaktion.js";
 import { Betrieb } from "./seiten/betrieb.js";
 import { Chat } from "./seiten/chat.js";
 import { Anmeldung } from "./seiten/anmeldung.js";
@@ -24,13 +24,15 @@ function weg() {
         return { seite: "ausgabe", id: decodeURIComponent(t[1]), ganz: t[2] === "ganz" };
     if (s === "call" && t[1])
         return { seite: "call", id: decodeURIComponent(t[1]) };
-    if (s === "zeugnis")
-        return { seite: "duell" };
-    if (["calls", "depot", "duell", "betrieb"].includes(s))
-        return { seite: s };
+    if (["calls", "duell", "zeugnis", "redaktion"].includes(s))
+        return { seite: "redaktion" };
+    if (s === "depot")
+        return { seite: "depot", id: t[1] ? decodeURIComponent(t[1]) : undefined };
+    if (s === "betrieb")
+        return { seite: "betrieb" };
     return { seite: "zeitung" };
 }
-const TITEL = { zeitung: "Heute", ausgabe: "Ausgabe", kapitel: "Kapitel", calls: "Calls", call: "Call", depot: "Depot", duell: "Duell", betrieb: "Betrieb" };
+const TITEL = { zeitung: "Heute", ausgabe: "Ausgabe", kapitel: "Kapitel", redaktion: "Redaktion", call: "Call", depot: "Depot", betrieb: "Betrieb" };
 function Wurzel() {
     const [angemeldet, setAngemeldet] = useState(TEST ? true : null);
     const [meldung, setMeldung] = useState("");
@@ -109,7 +111,7 @@ function Huelle() {
         return _jsxs(_Fragment, { children: [_jsx(Kopf, { laedt: laedt, offline: offline, geladen: null }), _jsx("main", { id: "inhalt", children: fehler ? _jsxs("div", { class: "fehlerband", role: "alert", children: [fehler, _jsx("button", { class: "knopf leise", onClick: neuLaden, children: "Nochmals" })] }) : _jsx(Laden, {}) }), _jsx(Navigation, { seite: w.seite })] });
     }
     const app = { daten, offline, fehler, laedt, neuLaden, setzeDaten: (f) => setDaten((d) => (d ? f(d) : d)), chat: setChat, order: setOrder };
-    return (_jsxs(AppKontext.Provider, { value: app, children: [_jsx("a", { class: "sprung", href: "#inhalt", children: "Zum Inhalt" }), _jsx(Kopf, { laedt: laedt, offline: offline, geladen: daten.geladen }), _jsx(Navigation, { seite: w.seite, daten: daten }), _jsxs("main", { id: "inhalt", tabIndex: -1, children: [fehler && _jsxs("div", { class: "fehlerband", role: "alert", children: [_jsx("span", { children: fehler }), _jsx("button", { class: "knopf leise klein", onClick: neuLaden, children: "Nochmals" })] }), w.seite === "zeitung" && _jsx(Zeitung, {}), w.seite === "ausgabe" && _jsx(AusgabeSeite, { id: w.id, ganz: w.ganz }, `${w.id}${w.ganz}`), w.seite === "kapitel" && _jsx(KapitelSeite, { id: w.id, n: w.n }, w.id), w.seite === "calls" && _jsx(Calls, {}), w.seite === "call" && _jsx(CallSeite, { id: w.id }, w.id), w.seite === "depot" && _jsx(Depot, {}), w.seite === "duell" && _jsx(Duell, {}), w.seite === "betrieb" && _jsx(Betrieb, {})] }), chat && _jsx(Chat, { b: chat, zu: () => setChat(null) }), order && _jsx(OrderBlatt, { v: order, zu: () => setOrder(null) })] }));
+    return (_jsxs(AppKontext.Provider, { value: app, children: [_jsx("a", { class: "sprung", href: "#inhalt", children: "Zum Inhalt" }), _jsx(Kopf, { laedt: laedt, offline: offline, geladen: daten.geladen }), _jsx(Navigation, { seite: w.seite, daten: daten }), _jsxs("main", { id: "inhalt", tabIndex: -1, children: [fehler && _jsxs("div", { class: "fehlerband", role: "alert", children: [_jsx("span", { children: fehler }), _jsx("button", { class: "knopf leise klein", onClick: neuLaden, children: "Nochmals" })] }), w.seite === "zeitung" && _jsx(Zeitung, {}), w.seite === "ausgabe" && _jsx(AusgabeSeite, { id: w.id, ganz: w.ganz }, `${w.id}${w.ganz}`), w.seite === "kapitel" && _jsx(KapitelSeite, { id: w.id, n: w.n }, w.id), w.seite === "redaktion" && _jsx(Redaktion, {}), w.seite === "call" && _jsx(CallSeite, { id: w.id }, w.id), w.seite === "depot" && _jsx(Depot, { offen: w.id }, w.id || "depot"), w.seite === "betrieb" && _jsx(Betrieb, {})] }), chat && _jsx(Chat, { b: chat, zu: () => setChat(null) }), order && _jsx(OrderBlatt, { v: order, zu: () => setOrder(null) })] }));
 }
 function Kopf({ laedt, offline, geladen }) {
     const alt = geladen ? jetzt().getTime() - Date.parse(geladen) > 6 * 3600000 : false;
@@ -121,9 +123,9 @@ function Navigation({ seite, daten }) {
     const antworten = daten ? neueAntworten(daten.fragen) : new Set();
     const neuHeute = !!daten && ((neueAusgabe(daten.ausgaben[0]?.id) && !p(["zeitung", "ausgabe", "kapitel"]))
         || [...antworten].some((k) => k.startsWith("ausgabe:")));
-    const neuCalls = !!daten && ([...antworten].some((k) => k.startsWith("call:")) || (neueCalls(daten.calls) > 0 && seite !== "calls"));
+    const neuCalls = !!daten && ([...antworten].some((k) => k.startsWith("call:")) || (neueCalls(daten.calls) > 0 && seite !== "redaktion"));
     const punkt = (n) => n ? _jsxs(_Fragment, { children: [_jsx("span", { class: "neu-punkt", "aria-hidden": "true" }), _jsx("span", { class: "unsichtbar", children: ", neu" })] }) : null;
-    return (_jsxs("nav", { class: "leiste", "aria-label": "Hauptnavigation", children: [_jsxs("a", { href: "#/", "aria-current": p(["zeitung", "ausgabe", "kapitel"]), children: [_jsx(Zeichen, { n: "zeitung" }), "Heute", punkt(neuHeute)] }), _jsxs("a", { href: "#/calls", "aria-current": p(["calls", "call"]), children: [_jsx(Zeichen, { n: "calls" }), "Calls", punkt(neuCalls)] }), _jsxs("a", { href: "#/depot", "aria-current": p(["depot"]), children: [_jsx(Zeichen, { n: "depot" }), "Depot"] }), _jsxs("a", { href: "#/duell", "aria-current": p(["duell"]), children: [_jsx(Zeichen, { n: "duell" }), "Duell"] })] }));
+    return (_jsxs("nav", { class: "leiste", "aria-label": "Hauptnavigation", children: [_jsxs("a", { href: "#/", "aria-current": p(["zeitung", "ausgabe", "kapitel"]), children: [_jsx(Zeichen, { n: "zeitung" }), "Heute", punkt(neuHeute)] }), _jsxs("a", { href: "#/depot", "aria-current": p(["depot"]), children: [_jsx(Zeichen, { n: "depot" }), "Depot"] }), _jsxs("a", { href: "#/redaktion", "aria-current": p(["redaktion", "call"]), children: [_jsx(Zeichen, { n: "calls" }), "Redaktion", punkt(neuCalls)] })] }));
 }
 if ("serviceWorker" in navigator && !TEST) {
     const alt = !!navigator.serviceWorker.controller;

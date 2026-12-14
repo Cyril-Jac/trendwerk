@@ -114,7 +114,10 @@ const ZUSATZ = /\b(?:UCITS|ETF|ETC|Acc|Dist|1C|USD|EUR|CHF|Inc|Corp|Corporation|
 export function kurzName(name, symbol) {
     if (!name)
         return symbol || "";
-    const k = name.replace(/\((?:EUR|USD|CHF|GBP|Acc|Dist)\)/gi, " ").replace(ZUSATZ, " ").replace(/\s{2,}/g, " ").replace(/[\s,.–-]+$/, "").trim();
+    let k = name.replace(/\((?:EUR|USD|CHF|GBP|Acc|Dist)\)/gi, " ").replace(ZUSATZ, " ").replace(/\s{2,}/g, " ").replace(/[\s,.–-]+$/, "").trim();
+    if (/\bLeveraged\b/i.test(k))
+        k = `${k.replace(/\b(?:Leveraged|Daily)\b/gi, " ").replace(/\s{2,}/g, " ").trim()} 2×`;
+    k = k.replace(/\b(Usa|Uk|Emu|Acwi)\b/g, (x) => x.toUpperCase()).replace(/\s[A-C]$/, "").trim();
     return k.length >= 2 ? k : name;
 }
 const MARKT = {

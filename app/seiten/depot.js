@@ -2,46 +2,62 @@ import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "preact/jsx-ru
 import { useEffect, useState } from "preact/hooks";
 import { depot as depotVon, kostenmodell, offen, useApp } from "../kontext.js";
 import { anfrageStellen, instrumentSetzen, kurse as kurseLaden } from "../daten.js";
-import { anteil, chf, chfDiff, datum, kurs, kurzName, pct, wann } from "../format.js";
+import { anteil, chf, chfDiff, datum, datumLang, kurs, kurzName, marktName, pct, wann } from "../format.js";
 import { fxKurs, ticket } from "../rechnen.js";
 import { Diagramm, Kurschart } from "../diagramm.js";
 import { Blatt, Hinweis, Kennzahl, Klapp, Leer, Segmente, Veraenderung, Zeichen } from "../ui.js";
-import { aufteilung, basisChf, bereich, gvSumme, gvVon, letzterTag, tagPosition, ZEITRAEUME } from "../depotrechnen.js";
+import { anteileNach, anteilAmDepot, aufteilung, bereich, depotTag, gvSumme, gvVon, tagPosition, ZEITRAEUME } from "../depotrechnen.js";
+import { erwaehnungen } from "../erwaehnung.js";
 const fxSymbol = (w) => (!w || w.toUpperCase() === "CHF" ? null : `${w.toUpperCase()}CHF=X`);
 const tageZurueck = (iso, n) => new Date(Date.parse((iso || new Date().toISOString().slice(0, 10)) + "T12:00:00Z") - n * 864e5).toISOString().slice(0, 10);
 async function depotKurse(d) {
     const sym = [...new Set([...d.positionen.map((p) => p.yahoo).filter(Boolean), ...d.positionen.map((p) => fxSymbol(p.waehrung)).filter(Boolean)])];
     return sym.length ? kurseLaden(sym, tageZurueck(d.stand, 45)) : {};
 }
-export function Depot() {
+export function useDepotZeilen(d) {
+    const [k, setK] = useState(null);
+    useEffect(() => { if (d)
+        depotKurse(d).then(setK).catch(() => setK({})); }, [d?.berechnet]);
+    if (!d || !k)
+        return null;
+    return d.positionen.slice().sort((x, y) => y.wert_chf - x.wert_chf).map((p) => {
+        const z = p.yahoo ? (k[p.yahoo] || []).filter((x) => !d.stand || x.datum <= d.stand) : [];
+        const fx = fxSymbol(p.waehrung);
+        return { p, tag: tagPosition(p, z, fx ? k[fx] || null : null, d.stand), spark: z.length > 2 ? z.slice(-23).map((x) => x.schluss) : null };
+    });
+}
+export function hebelSatz(d) {
+    if (!d.engagement_chf || !d.depotwert_chf || d.engagement_chf / d.depotwert_chf < 1.05)
+        return null;
+    return `Mit Hebel und CFD bewegt dein Depot ${chf(d.engagement_chf)} Markt, ${(d.engagement_chf / d.depotwert_chf).toLocaleString("de-CH", { maximumFractionDigits: 1 })}-mal seinen Wert.`;
+}
+export function Depot({ offen: offenSaxo } = {}) {
     const { daten, order } = useApp();
     const d = depotVon(daten);
     const [sicht, setSicht] = useState("thema");
     const [zeige, setZeige] = useState("tag");
     const [zr, setZr] = useState("1M");
-    const [pos, setPos] = useState(null);
+    const [pos, setPos] = useState(() => (offenSaxo && d?.positionen.find((p) => p.saxo === offenSaxo)) || null);
     const [gvOffen, setGvOffen] = useState(false);
-    const [k, setK] = useState(null);
-    useEffect(() => { if (d)
-        depotKurse(d).then(setK).catch(() => setK({})); }, [d?.berechnet]);
+    const geladen = useDepotZeilen(d);
     if (!d)
         return _jsx(Leer, { titel: "Die Depot-Sicht entsteht nach dem n\u00E4chsten Abendlauf.", children: "Sie rechnet nach US-B\u00F6rsenschluss aus den Saxo-Daten." });
-    const v = d.verlauf, b = bereich(v, zr), lt = letzterTag(v);
-    const zeilen = d.positionen.slice().sort((x, y) => Math.abs(y.engagement_chf) - Math.abs(x.engagement_chf)).map((p) => {
-        const z = k && p.yahoo ? (k[p.yahoo] || []).filter((x) => !d.stand || x.datum <= d.stand) : null;
-        const fx = fxSymbol(p.waehrung);
-        return { p, tag: z ? tagPosition(p, z, fx ? k[fx] || null : null, d.stand) : null, spark: z && z.length > 2 ? z.slice(-23).map((x) => x.schluss) : null };
-    });
+    const v = d.verlauf, b = bereich(v, zr);
+    const zeilen = geladen || d.positionen.slice().sort((x, y) => y.wert_chf - x.wert_chf).map((p) => ({ p, tag: null, spark: null }));
+    const lt = geladen ? depotTag(geladen) : null;
     const gs = gvSumme(d.positionen);
-    const mitCfd = d.positionen.some((p) => p.art === "CFD");
-    const tagDatum = zeilen.find((z) => z.tag)?.tag?.datum || lt?.datum || d.stand;
+    const tagDatum = lt?.datum || d.stand;
+    const schliessen = () => { setPos(null); if (location.hash.startsWith("#/depot/"))
+        history.replaceState(null, "", "#/depot"); };
     const zrText = zr === "MAX" ? `seit ${datum(b?.ab, false)}` : zr === "YTD" ? "seit Jahresbeginn" : `in ${ZEITRAEUME.find((x) => x[0] === zr)[1].replace("W", " Woche").replace("1M", "1 Monat").replace("3M", "3 Monaten")}`;
-    return (_jsxs("div", { class: "depot", children: [_jsxs("div", { class: "seitentitel", children: [_jsx("h1", { children: "Depot" }), _jsxs("span", { class: "meta", children: ["Saxo, ", datum(d.stand, false)] })] }), _jsxs("div", { class: "depot-oben", children: [_jsxs("section", { class: "depot-kopf", "aria-label": "Depotwert", children: [_jsx("span", { class: "kapital", children: "Wert mit Cash" }), _jsx("div", { class: "depot-wert", children: chf(d.depotwert_chf) }), lt && _jsxs("p", { class: "depot-tag", children: [_jsx(Betrag, { x: lt.chf }), " ", _jsx(Veraenderung, { x: lt.pct }), " ", _jsxs("span", { class: "meta", children: ["am ", datum(lt.datum, false)] })] }), _jsxs("ul", { class: "nebenzahlen", children: [_jsxs("li", { children: [_jsx("span", { class: "kapital", children: "Gewinn/Verlust seit Kauf" }), _jsxs("button", { type: "button", class: "gv-knopf", "aria-haspopup": "dialog", "aria-label": `Gewinn/Verlust seit Kauf ${chfDiff(gs.total)}, aufschlüsseln`, onClick: () => setGvOffen(true), children: [_jsx(Betrag, { x: gs.total }), _jsx("span", { class: "gv-mehr", "aria-hidden": "true" })] })] }), _jsxs("li", { children: [_jsx("span", { class: "kapital", children: "Cash" }), chf(d.cash_chf)] })] })] }), _jsx("section", { class: "depot-verlauf", "aria-label": "Wertentwicklung gegen die Welt", children: b ? _jsxs(_Fragment, { children: [_jsx("p", { class: "verlauf-satz", children: b.vorsprungChf != null
+    return (_jsxs("div", { class: "depot", children: [_jsxs("div", { class: "seitentitel", children: [_jsx("h1", { children: "Depot" }), _jsxs("span", { class: "meta", children: ["Saxo, ", datum(d.stand, false)] })] }), _jsxs("div", { class: "depot-oben", children: [_jsxs("section", { class: "depot-kopf", "aria-label": "Depotwert", children: [_jsx("span", { class: "kapital", children: "Wert mit Cash" }), _jsx("div", { class: "depot-wert", children: chf(d.depotwert_chf) }), lt && _jsxs("p", { class: "depot-tag", children: [_jsx(Betrag, { x: lt.chf }), " ", _jsx(Veraenderung, { x: lt.pct }), " ", _jsxs("span", { class: "meta", children: ["am ", datumLang(lt.datum).replace(/ \d{4}$/, "")] })] }), _jsxs("ul", { class: "nebenzahlen", children: [_jsxs("li", { children: [_jsx("span", { class: "kapital", children: "Gewinn/Verlust seit Kauf" }), _jsxs("button", { type: "button", class: "gv-knopf", "aria-haspopup": "dialog", "aria-label": `Gewinn/Verlust seit Kauf ${chfDiff(gs.total)}, aufschlüsseln`, onClick: () => setGvOffen(true), children: [_jsx(Betrag, { x: gs.total }), _jsx("span", { class: "gv-mehr", "aria-hidden": "true" })] })] }), _jsxs("li", { children: [_jsx("span", { class: "kapital", children: "Cash" }), chf(d.cash_chf)] })] })] }), _jsx("section", { class: "depot-verlauf", "aria-label": "Wertentwicklung gegen die Welt", children: b ? _jsxs(_Fragment, { children: [_jsx("p", { class: "verlauf-satz", children: b.vorsprungChf != null
                                         ? _jsxs(_Fragment, { children: [b.vorsprungChf >= 0 ? "Vorsprung" : "Rückstand", " gegen die Welt ", zrText, ": ", _jsx(Betrag, { x: b.vorsprungChf })] })
-                                        : _jsxs(_Fragment, { children: ["Depot ", _jsx(Veraenderung, { x: b.rendite.depot }), " ", zrText] }) }), _jsx(Diagramm, { titel: `Seit ${datum(b.ab)}, zeitgewichtet in CHF`, flaeche: [0, 1], reihen: [{ name: "Depot", punkte: b.depot }, { name: "Welt", punkte: b.welt }], beschreibung: "Zeitgewichtete Rendite des Depots gegen ein Schattendepot im Welt-ETF mit denselben Ein- und Auszahlungen." }, zr), _jsx(Segmente, { etikett: "Zeitraum", wert: zr, setzen: setZr, optionen: ZEITRAEUME.map(([w, t]) => [w, t]) })] }) : _jsx("p", { class: "meta", children: "Die Wertentwicklung erscheint, sobald der Verlauf zwei Tage hat." }) })] }), _jsxs("section", { class: "abstand-gross", "aria-labelledby": "pos-titel", children: [_jsxs("div", { class: "zeile", children: [_jsxs("h2", { id: "pos-titel", class: "abschnitt-titel", children: ["Positionen ", _jsx("span", { class: "meta", children: d.anzahl })] }), _jsxs("button", { class: "knopf leise klein", onClick: () => order({ symbol: "", name: "" }), children: [_jsx(Zeichen, { n: "order" }), "Ordermaske"] })] }), _jsx("div", { class: "nur-handy", children: _jsx(Segmente, { etikett: "Zahl je Position", wert: zeige, setzen: setZeige, optionen: [["tag", `Tag${tagDatum ? `, ${datum(tagDatum, false)}` : ""}`], ["seit", "Seit Kauf"], ["gewicht", "Gewicht"]] }) }), _jsxs("div", { class: "pos-kopf kapital", "aria-hidden": "true", children: [_jsx("span", { children: "Position" }), _jsx("span", { children: "1 Monat" }), _jsx("span", { children: "Wert" }), _jsx("span", { children: "Tag" }), _jsx("span", { children: "Seit Kauf" }), _jsx("span", { children: "Gewicht" })] }), _jsxs("ul", { class: `positionen zeige-${zeige}`, children: [zeilen.map(({ p, tag, spark }) => {
+                                        : _jsxs(_Fragment, { children: ["Depot ", _jsx(Veraenderung, { x: b.rendite.depot }), " ", zrText] }) }), _jsx(Diagramm, { titel: `Seit ${datum(b.ab)}, zeitgewichtet in CHF`, flaeche: [0, 1], reihen: [{ name: "Depot", punkte: b.depot }, { name: "Welt", punkte: b.welt }], beschreibung: "Zeitgewichtete Rendite des Depots gegen ein Schattendepot im Welt-ETF mit denselben Ein- und Auszahlungen." }, zr), _jsx(Segmente, { etikett: "Zeitraum", wert: zr, setzen: setZr, optionen: ZEITRAEUME.map(([w, t]) => [w, t]) })] }) : _jsx("p", { class: "meta", children: "Die Wertentwicklung erscheint, sobald der Verlauf zwei Tage hat." }) })] }), _jsxs("section", { class: "abstand-gross", "aria-labelledby": "pos-titel", children: [_jsxs("div", { class: "zeile", children: [_jsxs("h2", { id: "pos-titel", class: "abschnitt-titel", children: ["Positionen ", _jsx("span", { class: "meta", children: d.anzahl })] }), _jsxs("button", { class: "knopf leise klein", onClick: () => order({ symbol: "", name: "" }), children: [_jsx(Zeichen, { n: "order" }), "Ordermaske"] })] }), _jsx("div", { class: "nur-handy", children: _jsx(Segmente, { etikett: "Zahl je Position", wert: zeige, setzen: setZeige, optionen: [["tag", `Tag${tagDatum ? `, ${datum(tagDatum, false)}` : ""}`], ["seit", "Seit Kauf"], ["gewicht", "Anteil"]] }) }), _jsxs("div", { class: "pos-kopf kapital", "aria-hidden": "true", children: [_jsx("span", { children: "Position" }), _jsx("span", { children: "1 Monat" }), _jsx("span", { children: "Wert" }), _jsx("span", { children: "Tag" }), _jsx("span", { children: "Seit Kauf" }), _jsx("span", { children: "Anteil" })] }), _jsxs("ul", { class: `positionen zeige-${zeige}`, children: [zeilen.map(({ p, tag, spark }) => {
                                 const c = callZu(daten.calls, p);
-                                return (_jsx("li", { children: _jsxs("button", { class: "pos-zeile", onClick: () => setPos(p), children: [_jsxs("span", { class: "pos-name", children: [_jsx("b", { title: p.name, children: kurzName(p.name) }), _jsxs("span", { class: "meta", children: [p.thema, p.art === "CFD" ? ", CFD" : "", p.hebel !== 1 ? `, Hebel ${p.hebel}×` : "", c ? ", Call der Redaktion" : ""] })] }), _jsx(Spark, { werte: spark }), _jsx("span", { class: "pos-wert", children: chf(p.wert_chf) }), _jsxs("span", { class: "pos-zahl tag", children: [_jsx(Betrag, { x: tag?.chf }), _jsx("span", { class: "meta", children: tag ? _jsx(Veraenderung, { x: tag.pct }) : "kein Kurs" })] }), _jsxs("span", { class: "pos-zahl seit", children: [_jsx(Betrag, { x: gvVon(p).chf }), _jsx("span", { class: "meta", children: gvVon(p).pct == null ? "–" : _jsx(Veraenderung, { x: gvVon(p).pct }) })] }), _jsxs("span", { class: "pos-zahl gewicht", children: [_jsx("span", { children: anteil(p.gewicht) }), _jsx("span", { class: "meta", children: chf(p.art === "CFD" ? p.engagement_chf : p.wert_chf) })] })] }) }, p.saxo));
-                            }), _jsxs("li", { class: "cash-zeile", children: [_jsxs("span", { class: "pos-name", children: [_jsx("b", { children: "Cash" }), _jsx("span", { class: "meta", children: "verf\u00FCgbar bei Saxo" })] }), _jsx("span", { class: "spark", "aria-hidden": "true" }), _jsx("span", { class: "pos-wert", children: chf(d.cash_chf) }), _jsxs("span", { class: "pos-zahl tag", children: [_jsx("span", { class: "cash-betrag", children: chf(d.cash_chf) }), _jsx("span", { class: "cash-strich meta", children: "\u2013" })] }), _jsxs("span", { class: "pos-zahl seit", children: [_jsx("span", { class: "cash-betrag", children: chf(d.cash_chf) }), _jsx("span", { class: "cash-strich meta", children: "\u2013" })] }), _jsxs("span", { class: "pos-zahl gewicht", children: [_jsx("span", { children: anteil(d.cash_quote) }), _jsx("span", { class: "meta", children: chf(d.cash_chf) })] })] })] })] }), _jsxs("section", { class: "aufteilung abstand-gross", "aria-labelledby": "aufteilung", children: [_jsx("h2", { id: "aufteilung", class: "abschnitt-titel", children: "Aufteilung" }), _jsx(Segmente, { etikett: "Aufteilung nach", wert: sicht, setzen: setSicht, optionen: [["thema", "Thema"], ["region", "Region"], ["waehrung", "Währung"], ["art", "Art"]] }), _jsx(Aufteilung, { teile: d.nach[sicht], cash: d.cash_quote }, sicht), mitCfd && _jsx("p", { class: "meta", children: "CFD z\u00E4hlen mit dem ganzen Engagement, nicht nur mit dem Einsatz." })] }), _jsx(Anfragen, {}), pos && _jsx(PositionBlatt, { p: pos, tag: zeilen.find((z) => z.p.saxo === pos.saxo)?.tag ?? null, stand: d.stand, zu: () => setPos(null) }), gvOffen && _jsx(GvBlatt, { ps: d.positionen, s: gs, zu: () => setGvOffen(false), oeffne: (p) => { setGvOffen(false); setPos(p); } })] }));
+                                return (_jsx("li", { children: _jsxs("button", { class: "pos-zeile", onClick: () => setPos(p), children: [_jsxs("span", { class: "pos-name", children: [_jsx("b", { title: p.name, children: kurzName(p.name) }), _jsxs("span", { class: "meta", children: [p.thema, p.art === "CFD" ? ", CFD" : "", c ? ", Call der Redaktion" : ""] })] }), _jsx(Spark, { werte: spark }), _jsx("span", { class: "pos-wert", children: chf(p.wert_chf) }), _jsxs("span", { class: "pos-zahl tag", children: [_jsx(Betrag, { x: tag?.chf }), _jsx("span", { class: "meta", children: tag ? _jsx(Veraenderung, { x: tag.pct }) : geladen ? "kein Kurs" : "…" })] }), _jsxs("span", { class: "pos-zahl seit", children: [_jsx(Betrag, { x: gvVon(p).chf }), _jsx("span", { class: "meta", children: gvVon(p).pct == null ? "–" : _jsx(Veraenderung, { x: gvVon(p).pct }) })] }), _jsx("span", { class: "pos-zahl gewicht", children: p.art === "CFD"
+                                                    ? _jsxs(_Fragment, { children: [_jsx("span", { children: "CFD" }), _jsxs("span", { class: "meta", children: ["bewegt ", chf(p.engagement_chf)] })] })
+                                                    : _jsxs(_Fragment, { children: [_jsx("span", { children: anteil(anteilAmDepot(p, d.depotwert_chf)) }), _jsx("span", { class: "meta", children: p.hebel > 1 ? `Hebel ${p.hebel}×` : chf(p.wert_chf) })] }) })] }) }, p.saxo));
+                            }), _jsxs("li", { class: "cash-zeile", children: [_jsxs("span", { class: "pos-name", children: [_jsx("b", { children: "Cash" }), _jsx("span", { class: "meta", children: "verf\u00FCgbar bei Saxo" })] }), _jsx("span", { class: "spark", "aria-hidden": "true" }), _jsx("span", { class: "pos-wert", children: chf(d.cash_chf) }), _jsxs("span", { class: "pos-zahl tag", children: [_jsx("span", { class: "cash-betrag", children: chf(d.cash_chf) }), _jsx("span", { class: "cash-strich meta", children: "\u2013" })] }), _jsxs("span", { class: "pos-zahl seit", children: [_jsx("span", { class: "cash-betrag", children: chf(d.cash_chf) }), _jsx("span", { class: "cash-strich meta", children: "\u2013" })] }), _jsxs("span", { class: "pos-zahl gewicht", children: [_jsx("span", { children: anteil(d.cash_quote) }), _jsx("span", { class: "meta", children: chf(d.cash_chf) })] })] })] })] }), _jsxs("section", { class: "aufteilung abstand-gross", "aria-labelledby": "aufteilung", children: [_jsx("h2", { id: "aufteilung", class: "abschnitt-titel", children: "Aufteilung" }), _jsx(Segmente, { etikett: "Aufteilung nach", wert: sicht, setzen: setSicht, optionen: [["thema", "Thema"], ["region", "Region"], ["waehrung", "Währung"], ["art", "Art"]] }), _jsx(Aufteilung, { ...anteileNach(d.positionen, d.cash_chf, sicht) }, sicht), _jsxs("p", { class: "meta", children: ["Wo dein Geld im Markt steckt, zusammen 100 %: Hebel-ETF und CFD z\u00E4hlen mit dem ganzen Betrag, den sie bewegen. ", hebelSatz(d) || ""] })] }), _jsx(Anfragen, {}), pos && _jsx(PositionBlatt, { p: pos, tag: zeilen.find((z) => z.p.saxo === pos.saxo)?.tag ?? null, stand: d.stand, depotwert: d.depotwert_chf, zu: schliessen }), gvOffen && _jsx(GvBlatt, { ps: d.positionen, s: gs, zu: () => setGvOffen(false), oeffne: (p) => { setGvOffen(false); setPos(p); } })] }));
 }
 function Spark({ werte }) {
     if (!werte || werte.length < 3)
@@ -66,7 +82,7 @@ function Aufteilung({ teile, cash }) {
                             ? _jsxs("button", { type: "button", class: "weitere-knopf", "aria-expanded": alle ? "true" : "false", onClick: () => setAlle(!alle), children: ["Weitere (", rest.length, ")"] })
                             : _jsx("span", { class: "aufteilung-name", children: t.name }), _jsx("span", { class: "aufteilung-prozent", children: anteil(t.g) })] }, i))) }), alle && rest.length > 0 && _jsx("p", { class: "meta aufteilung-weitere", children: rest.map((t) => `${t.name}\u00a0${anteil(t.gewicht).replace(/ /g, "\u00a0")}`).join(" · ") })] }));
 }
-function Betrag({ x, stellen = 0 }) {
+export function Betrag({ x, stellen = 0 }) {
     const g = stellen === 2 ? 0.005 : 0.5;
     return _jsx("span", { class: x == null || Math.abs(x) < g ? undefined : x > 0 ? "zahl-plus" : "zahl-minus", children: chfDiff(x, stellen) });
 }
@@ -103,21 +119,23 @@ function callZu(calls, p) {
     const k = (x) => x.split(/[.:]/)[0].toUpperCase();
     return calls.slice().reverse().find((c) => p.yahoo ? c.symbol === p.yahoo : k(c.symbol) === k(p.saxo));
 }
-function PositionBlatt({ p, tag, stand, zu }) {
+function PositionBlatt({ p, tag, stand, depotwert, zu }) {
     const { daten, order, setzeDaten } = useApp();
     const [thema, setThema] = useState(p.thema);
     const [gespeichert, setGespeichert] = useState("");
     const [zeilen, setZeilen] = useState(null);
     const c = callZu(daten.calls, p);
     const g = gvVon(p), z = p.zerlegung;
-    const seitKauf = z?.kauf_von ? Math.round((Date.parse(stand || new Date().toISOString().slice(0, 10)) - Date.parse(z.kauf_von)) / 864e5) + 10 : 0;
     useEffect(() => {
         if (!p.yahoo) {
             setZeilen([]);
             return;
         }
-        kurseLaden([p.yahoo], tageZurueck(stand, Math.min(800, Math.max(95, seitKauf)))).then((k) => setZeilen((k[p.yahoo] || []).filter((x) => !stand || x.datum <= stand))).catch(() => setZeilen([]));
+        kurseLaden([p.yahoo], tageZurueck(stand, 5 * 366)).then((k) => setZeilen((k[p.yahoo] || []).filter((x) => !stand || x.datum <= stand))).catch(() => setZeilen([]));
     }, [p.saxo]);
+    const ins = p.yahoo ? daten.insider?.[p.yahoo] : undefined;
+    const bench = p.benchmark ? marktName(p.benchmark, daten.instrumente.find((i) => i.symbol === p.benchmark)?.name) : null;
+    const inZeitung = imBlatt(daten, p);
     const ek = z?.einstandskurs ?? null;
     const stufen = ek ? [{ wert: ek, name: "Einstand", art: "ein" }] : [];
     const marken = z?.kauf_von ? [{ d: z.kauf_von, text: `${z.kauf_bis && z.kauf_bis !== z.kauf_von ? "Erster Kauf" : "Kauf"}${ek ? `, Einstand ${kurs(ek, p.waehrung)}` : ""}`, art: "ein" }] : [];
@@ -134,8 +152,10 @@ function PositionBlatt({ p, tag, stand, zu }) {
         }
     };
     return (_jsxs(Blatt, { titel: p.name, zu: zu, children: [_jsxs("div", { class: "pos-blatt-kopf", children: [_jsx("span", { class: "depot-wert klein", children: chf(p.wert_chf) }), tag && _jsxs("span", { class: "depot-tag", children: [_jsx(Betrag, { x: tag.chf }), " ", _jsx(Veraenderung, { x: tag.pct }), " ", _jsxs("span", { class: "meta", children: ["am ", datum(tag.datum, false)] })] }), _jsxs("span", { class: "meta", children: [p.menge, " St\u00FCck zu ", kurs(p.kurs, p.waehrung), ek ? `, Einstand ${kurs(ek, p.waehrung)} (${pct(p.kurs / ek - 1)})` : "", p.art === "CFD" ? `, Engagement ${chf(p.engagement_chf)}` : ""] })] }), _jsx("div", { class: "abstand-o", children: zeilen === null ? _jsx("p", { class: "meta", children: "Kurse werden geladen." }) : zeilen.length > 1
-                    ? _jsx(Kurschart, { titel: `${p.name}, Tageskurse in ${p.waehrung}`, zeilen: zeilen, stufen: stufen, marken: marken, waehrung: p.waehrung })
-                    : _jsx("p", { class: "meta", children: "F\u00FCr diesen Titel liegen noch keine Kurse im Archiv." }) }), _jsxs("div", { class: "kennzahlen abstand-o", children: [_jsx(Kennzahl, { wert: _jsx(Betrag, { x: g.chf }), etikett: "Seit Kauf", zusatz: _jsxs(_Fragment, { children: [g.pct == null ? "" : _jsx(Veraenderung, { x: g.pct }), " ", z?.investiert_chf ? `Bezahlt ${chf(z.investiert_chf)}` : p.art === "CFD" ? "" : `Einstand ${chf(p.einstand_chf)}`] }) }), _jsx(Kennzahl, { wert: anteil(p.gewicht), etikett: "Gewicht", zusatz: `Basis ${chf(basisChf(p))}` }), _jsx(Kennzahl, { wert: p.seit ? datum(p.seit) : "–", etikett: "Im Bestand seit" }), p.seit && _jsx(Kennzahl, { wert: _jsx(Veraenderung, { x: p.welt_seit_kauf }), etikett: "Welt seit Kauf", zusatz: p.benchmark ? _jsxs(_Fragment, { children: ["Thema ", p.benchmark, " ", _jsx(Veraenderung, { x: p.thema_seit_kauf })] }) : undefined })] }), _jsxs("section", { class: "abstand-o", "aria-labelledby": "gv-pos", children: [_jsx("h3", { id: "gv-pos", class: "kapital", children: "Gewinn/Verlust seit Kauf" }), z ? _jsx(GvTabelle, { kurs: z.kurs_chf, waehrung: z.art === "cfd" ? undefined : z.waehrung_chf, waehrungText: waehrungText(p, z), kosten: z.kosten_chf, cfd: z.art === "cfd", total: z.total_chf, pct: z.pct, pctText: z.investiert_chf ? `auf ${chf(z.investiert_chf, 2)} bezahlt` : undefined })
+                    ? _jsx(Kurschart, { titel: `${kurzName(p.name)}, Tageskurse in ${p.waehrung}`, zeilen: zeilen, stufen: stufen, marken: marken, waehrung: p.waehrung, kauf: z?.kauf_von })
+                    : _jsx("p", { class: "meta", children: "F\u00FCr diesen Titel liegen noch keine Kurse im Archiv." }) }), _jsxs("div", { class: "kennzahlen abstand-o", children: [_jsx(Kennzahl, { wert: _jsx(Betrag, { x: g.chf }), etikett: "Seit Kauf", zusatz: _jsxs(_Fragment, { children: [g.pct == null ? "" : _jsx(Veraenderung, { x: g.pct }), " ", z?.investiert_chf ? `Bezahlt ${chf(z.investiert_chf)}` : p.art === "CFD" ? "" : `Einstand ${chf(p.einstand_chf)}`] }) }), p.art === "CFD"
+                        ? _jsx(Kennzahl, { wert: chf(p.engagement_chf), etikett: "Bewegt am Markt", zusatz: `CFD, ${anteil(p.engagement_chf / depotwert).replace(" ", "\u00a0")} deines Depotwerts` })
+                        : _jsx(Kennzahl, { wert: anteil(anteilAmDepot(p, depotwert)), etikett: "Anteil am Depot", zusatz: p.hebel > 1 ? `Hebel ${p.hebel}×, bewegt ${chf(p.engagement_chf)}` : chf(p.wert_chf) }), _jsx(Kennzahl, { wert: p.seit ? datum(p.seit) : "–", etikett: "Im Bestand seit" }), p.seit && _jsx(Kennzahl, { wert: _jsx(Veraenderung, { x: p.welt_seit_kauf }), etikett: "Welt seit Kauf", zusatz: bench ? _jsxs(_Fragment, { children: [bench, " ", _jsx(Veraenderung, { x: p.thema_seit_kauf })] }) : undefined })] }), (ins || inZeitung.length > 0) && _jsxs("ul", { class: "zeilen abstand-o pos-hinweise", children: [ins && _jsxs("li", { children: [_jsxs("span", { children: ["Insider, ", Math.round((Date.parse(ins.datum) - Date.parse(ins.seit)) / 864e5), " Tage"] }), _jsx("span", { children: _jsx("a", { href: ins.url, target: "_blank", rel: "noopener", children: insiderText(ins) }) })] }), inZeitung.map((x) => _jsxs("li", { children: [_jsx("span", { children: "In der Zeitung" }), _jsx("span", { children: _jsx("a", { href: x.href, onClick: zu, children: x.text }) })] }, x.href))] }), _jsxs("section", { class: "abstand-o", "aria-labelledby": "gv-pos", children: [_jsx("h3", { id: "gv-pos", class: "kapital", children: "Gewinn/Verlust seit Kauf" }), z ? _jsx(GvTabelle, { kurs: z.kurs_chf, waehrung: z.art === "cfd" ? undefined : z.waehrung_chf, waehrungText: waehrungText(p, z), kosten: z.kosten_chf, cfd: z.art === "cfd", total: z.total_chf, pct: z.pct, pctText: z.investiert_chf ? `auf ${chf(z.investiert_chf, 2)} bezahlt` : undefined })
                         : _jsx("p", { class: "meta", children: "Aufschl\u00FCsselung nach dem n\u00E4chsten Abendlauf; bis dahin Saxos Zahl (nur Kurs)." }), z?.art === "kasse" && z.vollstaendig && z.saxo_gv_chf != null && _jsxs("p", { class: "meta", children: ["Saxo zeigt ", chfDiff(z.saxo_gv_chf, 2), ", nur den Kurs."] })] }), c && _jsx("p", { class: "abstand-o", children: _jsxs("a", { href: `#/call/${c.id}`, onClick: zu, children: ["Zum Call ", c.id, " der Redaktion (", c.art === "kauf" ? "Kauf" : "Warnung", ", ", offen(c) ? "offen" : "abgeschlossen", ")"] }) }), _jsxs("div", { class: "knopfreihe", children: [_jsx("button", { class: "knopf", onClick: () => { zu(); order({ symbol: p.yahoo || "", name: p.name, waehrung: p.waehrung, saxo: p.saxo, richtung: "kauf", thema: p.thema }); }, children: "Kauf rechnen" }), _jsx("button", { class: "knopf leise", onClick: () => { zu(); order({ symbol: p.yahoo || "", name: p.name, waehrung: p.waehrung, saxo: p.saxo, richtung: "verkauf", thema: p.thema }); }, children: "Verkauf rechnen" })] }), _jsxs("details", { class: "mehr abstand-o", children: [_jsx("summary", { children: "Thema \u00E4ndern" }), _jsxs("label", { class: "feld", children: ["Thema dieser Position", _jsx("input", { value: thema, onInput: (e) => setThema(e.target.value), maxLength: 60 })] }), _jsx("div", { class: "knopfreihe", children: _jsx("button", { class: "knopf leise", onClick: speichern, disabled: !p.yahoo || thema === p.thema, children: "Thema speichern" }) }), gespeichert && _jsx("p", { class: "meta", role: "status", children: gespeichert })] })] }));
 }
 export function OrderBlatt({ v, zu }) {
@@ -219,4 +239,22 @@ function AnfrageBlatt({ a, zu }) {
     const { daten } = useApp();
     const e = a.ergebnis || {}, p = a.prognose, st = daten.anfrage_stand[a.id];
     return (_jsxs(Blatt, { titel: `Analyse: ${a.name || a.symbol}`, zu: zu, children: [_jsxs("div", { class: "entscheid", children: [_jsx("span", { class: `entscheid-wort ${p?.art === "kauf" ? "ja" : "nein"}`, children: { kauf: "Kauf", warnung: "Warnung", neutral: "Neutral" }[p?.art || "neutral"] }), _jsxs("span", { class: "meta", children: ["bis ", datum(p?.horizont_bis), ", \u00DCberzeugung ", p?.ueberzeugung || "–", ", Fakten ", p?.faktenlage || "–"] })] }), e.kurz && _jsx("p", { class: "lead", children: e.kurz }), st?.ergebnis && _jsxs("p", { class: "meta", children: ["Seit ", datum(st.ergebnis.von), ": gegen die Welt ", _jsx(Veraenderung, { x: st.ergebnis.relativ_welt }), ", Ergebnis ", pct(st.ergebnis.netto_chf), "."] }), e.these && _jsxs(_Fragment, { children: [_jsx("h3", { class: "abstand-o", children: "These" }), _jsx("div", { class: "lese klein", children: e.these.split(/\n{2,}/).map((x, i) => _jsx("p", { children: x }, i)) })] }), e.bewertung && _jsxs(_Fragment, { children: [_jsx("h3", { children: "Bewertung" }), _jsx("p", { class: "lese klein", children: e.bewertung })] }), e.risiken && _jsxs(_Fragment, { children: [_jsx("h3", { children: "Risiken" }), _jsx("p", { class: "lese klein", children: e.risiken })] }), (e.luecken || []).length > 0 && _jsxs(_Fragment, { children: [_jsx("h3", { children: "L\u00FCcken" }), _jsx("ul", { class: "lese klein", children: e.luecken.map((x, i) => _jsx("li", { children: x }, i)) })] }), (e.quellen || []).length > 0 && _jsxs(_Fragment, { children: [_jsx("h3", { children: "Quellen" }), _jsx("ol", { class: "quellen", children: e.quellen.map((q, i) => _jsxs("li", { children: [_jsx("span", { class: "nr", children: i + 1 }), _jsxs("div", { class: "meta", children: [q.stufe && _jsxs("span", { class: `stufe ${q.stufe}`, children: ["Stufe ", q.stufe] }), " ", _jsx("a", { href: q.url, target: "_blank", rel: "noopener noreferrer", children: q.titel || q.url }), " ", datum(q.datum)] })] }, i)) })] })] }));
+}
+function insiderText(i) {
+    if (!i.kaeufe && !i.verkaeufe)
+        return "keine Käufe oder Verkäufe";
+    const mio = (x) => `${(x / 1e6).toLocaleString("de-CH", { maximumFractionDigits: x >= 1e7 ? 0 : 1 })} Mio. USD`;
+    const teile = [i.verkaeufe ? `${i.verkaeufe} ${i.verkaeufe === 1 ? "Verkauf" : "Verkäufe"} (${mio(i.verkauf_usd)})` : "", i.kaeufe ? `${i.kaeufe} ${i.kaeufe === 1 ? "Kauf" : "Käufe"} (${mio(i.kauf_usd)})` : ""];
+    return teile.filter(Boolean).join(", ");
+}
+function imBlatt(d, p) {
+    const aus = [];
+    for (const a of d.ausgaben) {
+        const e = erwaehnungen(a, [p], d.calls.filter((c) => c.ausgabe_id === a.id).length)[0];
+        if (e)
+            aus.push({ href: `#/ausgabe/${a.id}/${e.kapitel}`, text: `${a.art === "ausgabe" ? `Nr. ${a.nummer}` : "Eilmeldung"}, ${datum(a.veroeffentlicht_at, false)}: ${e.titel}` });
+        if (aus.length >= 3)
+            break;
+    }
+    return aus;
 }

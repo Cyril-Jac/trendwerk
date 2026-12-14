@@ -12,7 +12,7 @@ import type { Block, Vergleich, Zeugnis as Z } from "../typen.js";
 
 interface Idee { d: string; v: number; name: string; wer: "autor" | "du" }
 
-export function Duell() {
+export function Duell({ eingebettet }: { eingebettet?: boolean } = {}) {
   const { daten } = useApp();
   const za = zeugnisVon(daten);
   const [teil, setTeil] = useState<"probe" | "offiziell">(za && za.offiziell.n_calls > 0 ? "offiziell" : "probe");
@@ -28,8 +28,8 @@ export function Duell() {
     ...(du?.v.lose || []).filter((l) => l.relativ_welt != null).map((l) => ({ d: l.datum, v: l.relativ_welt!, name: l.name || l.symbol, wer: "du" as const })),
   ];
   return (
-    <div class="spalte weit">
-      <div class="seitentitel"><h1>Duell</h1><span class="meta">{du ? `Stand ${datum(du.stand, false)}` : ""}</span></div>
+    <div class={eingebettet ? "duell-eingebettet" : "spalte weit"}>
+      {!eingebettet && <div class="seitentitel"><h1>Duell</h1><span class="meta">{du ? `Stand ${datum(du.stand, false)}` : ""}</span></div>}
       {du ? <>
         <div class="duell-tafel">
           <div class={`duell-seite${vorne === "autor" ? " vorne" : ""}`}>
@@ -46,7 +46,7 @@ export function Duell() {
         <p class="duell-urteil">{vorne && abstand != null
           ? `${vorne === "autor" ? "Der Autor liegt" : "Du liegst"} ${prozentpunkte(abstand).replace("Pkt.", "Prozentpunkte")} vorne.`
           : "Noch kein Vorsprung messbar."} {duellWarum(du.v)}
-          {d?.verlauf.differenz_chf.welt != null && ` Dein ganzes Depot steht gegen ein Schattendepot im Welt-ETF bei ${chfDiff(d.verlauf.differenz_chf.welt)}.`}</p>
+          {!eingebettet && d?.verlauf.differenz_chf.welt != null && ` Dein ganzes Depot steht gegen ein Schattendepot im Welt-ETF bei ${chfDiff(d.verlauf.differenz_chf.welt)}.`}</p>
         <p class="meta">Gemessen je Idee gegen den Welt-ETF im selben Zeitfenster, nach Kosten, seit {datum(du.seit)}.
           {probe && " Probebetrieb: Diese Calls zählen getrennt; die offizielle Bilanz beginnt mit Statut 1.0."}</p>
         {punkte.length > 0 && <>

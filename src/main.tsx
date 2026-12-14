@@ -1,4 +1,4 @@
-// Trendwerk 3 – Einstieg: Anmeldung, Daten, Navigation (Heute, Calls, Depot, Duell), Chat und Ordermaske als Blätter.
+// Trendwerk 4 – Einstieg: Anmeldung, Daten, Navigation (Heute, Depot, Redaktion), Chat und Ordermaske als Blätter.
 import { render } from "preact";
 import { useCallback, useEffect, useState } from "preact/hooks";
 import { client, gespeichert, laden, TEST } from "./daten.js";
@@ -8,27 +8,28 @@ import { Laden, Zeichen } from "./ui.js";
 import { neueAntworten, neueAusgabe, neueCalls } from "./lage.js";
 import type { Daten } from "./typen.js";
 import { AusgabeSeite, KapitelSeite, Zeitung } from "./seiten/zeitung.js";
-import { CallSeite, Calls } from "./seiten/calls.js";
+import { CallSeite } from "./seiten/calls.js";
 import { Depot, OrderBlatt } from "./seiten/depot.js";
-import { Duell } from "./seiten/zeugnis.js";
+import { Redaktion } from "./seiten/redaktion.js";
 import { Betrieb } from "./seiten/betrieb.js";
 import { Chat } from "./seiten/chat.js";
 import { Anmeldung } from "./seiten/anmeldung.js";
 
 if (TEST) setzeJetzt(new Date("2026-12-09T06:40:00Z"));
 
-type Weg = { seite: "zeitung" | "ausgabe" | "kapitel" | "calls" | "call" | "depot" | "duell" | "betrieb"; id?: string; n?: number; ganz?: boolean };
+type Weg = { seite: "zeitung" | "ausgabe" | "kapitel" | "redaktion" | "call" | "depot" | "betrieb"; id?: string; n?: number; ganz?: boolean };
 function weg(): Weg {
   const t = location.hash.replace(/^#\/?/, "").split("/");
   const s = t[0] || "zeitung";
   if (s === "ausgabe" && t[1] && /^\d+$/.test(t[2] || "")) return { seite: "kapitel", id: decodeURIComponent(t[1]), n: Number(t[2]) };
   if (s === "ausgabe" && t[1]) return { seite: "ausgabe", id: decodeURIComponent(t[1]), ganz: t[2] === "ganz" };
   if (s === "call" && t[1]) return { seite: "call", id: decodeURIComponent(t[1]) };
-  if (s === "zeugnis") return { seite: "duell" };
-  if (["calls", "depot", "duell", "betrieb"].includes(s)) return { seite: s as Weg["seite"] };
+  if (["calls", "duell", "zeugnis", "redaktion"].includes(s)) return { seite: "redaktion" };   // alte Links führen zur Redaktion
+  if (s === "depot") return { seite: "depot", id: t[1] ? decodeURIComponent(t[1]) : undefined };
+  if (s === "betrieb") return { seite: "betrieb" };
   return { seite: "zeitung" };
 }
-const TITEL: Record<string, string> = { zeitung: "Heute", ausgabe: "Ausgabe", kapitel: "Kapitel", calls: "Calls", call: "Call", depot: "Depot", duell: "Duell", betrieb: "Betrieb" };
+const TITEL: Record<string, string> = { zeitung: "Heute", ausgabe: "Ausgabe", kapitel: "Kapitel", redaktion: "Redaktion", call: "Call", depot: "Depot", betrieb: "Betrieb" };
 
 function Wurzel() {
   const [angemeldet, setAngemeldet] = useState<boolean | null>(TEST ? true : null);
@@ -102,10 +103,9 @@ function Huelle() {
         {w.seite === "zeitung" && <Zeitung />}
         {w.seite === "ausgabe" && <AusgabeSeite key={`${w.id}${w.ganz}`} id={w.id!} ganz={w.ganz} />}
         {w.seite === "kapitel" && <KapitelSeite key={w.id} id={w.id!} n={w.n!} />}
-        {w.seite === "calls" && <Calls />}
+        {w.seite === "redaktion" && <Redaktion />}
         {w.seite === "call" && <CallSeite key={w.id} id={w.id!} />}
-        {w.seite === "depot" && <Depot />}
-        {w.seite === "duell" && <Duell />}
+        {w.seite === "depot" && <Depot key={w.id || "depot"} offen={w.id} />}
         {w.seite === "betrieb" && <Betrieb />}
       </main>
       {chat && <Chat b={chat} zu={() => setChat(null)} />}
@@ -135,14 +135,13 @@ function Navigation({ seite, daten }: { seite: string; daten?: Daten }) {
   const antworten = daten ? neueAntworten(daten.fragen) : new Set<string>();
   const neuHeute = !!daten && ((neueAusgabe(daten.ausgaben[0]?.id) && !p(["zeitung", "ausgabe", "kapitel"]))
     || [...antworten].some((k) => k.startsWith("ausgabe:")));
-  const neuCalls = !!daten && ([...antworten].some((k) => k.startsWith("call:")) || (neueCalls(daten.calls) > 0 && seite !== "calls"));
+  const neuCalls = !!daten && ([...antworten].some((k) => k.startsWith("call:")) || (neueCalls(daten.calls) > 0 && seite !== "redaktion"));
   const punkt = (n: boolean) => n ? <><span class="neu-punkt" aria-hidden="true" /><span class="unsichtbar">, neu</span></> : null;
   return (
     <nav class="leiste" aria-label="Hauptnavigation">
       <a href="#/" aria-current={p(["zeitung", "ausgabe", "kapitel"])}><Zeichen n="zeitung" />Heute{punkt(neuHeute)}</a>
-      <a href="#/calls" aria-current={p(["calls", "call"])}><Zeichen n="calls" />Calls{punkt(neuCalls)}</a>
       <a href="#/depot" aria-current={p(["depot"])}><Zeichen n="depot" />Depot</a>
-      <a href="#/duell" aria-current={p(["duell"])}><Zeichen n="duell" />Duell</a>
+      <a href="#/redaktion" aria-current={p(["redaktion", "call"])}><Zeichen n="calls" />Redaktion{punkt(neuCalls)}</a>
     </nav>
   );
 }

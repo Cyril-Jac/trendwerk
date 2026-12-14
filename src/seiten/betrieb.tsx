@@ -49,6 +49,9 @@ export function Betrieb() {
   const woche = Date.now() - 7 * 864e5;
   const fehler = daten.laeufe.filter((l) => l.status === "fehler" && !letzte.includes(l) && Date.parse(l.start_at) > woche);
   const za = zeugnisVon(daten), q = za?.probe.qualitaet || za?.offiziell.qualitaet;
+  // Ein Fehler ist behoben, wenn danach ein Lauf derselben Familie (Werk, Redaktion …) erfolgreich war
+  const familie = (a: string) => a.split("-")[0];
+  const behoben = (l: Lauf) => daten.laeufe.some((x) => familie(x.art) === familie(l.art) && x.status === "ok" && x.start_at > l.start_at);
   return (
     <div class="spalte">
       <div class="seitentitel"><h1>Betrieb</h1><button class="knopf leise klein" onClick={() => neuLaden()}>Neu laden</button></div>
@@ -61,13 +64,20 @@ export function Betrieb() {
         </div>
       ))}
 
+      {!einsatz.klein && !einsatz.normal && !einsatz.gross && (
+        <div class="abschnitt"><Hinweis>Die Einsatzbeträge fehlen. Ohne sie schlägt die Ordermaske keinen Betrag vor.
+          <div class="knopfreihe"><button class="knopf leise klein" onClick={() => document.getElementById("einst")?.scrollIntoView({ block: "start" })}>Beträge festlegen</button></div>
+        </Hinweis></div>
+      )}
+
       <section aria-labelledby="laeufe">
         <h2 id="laeufe" class="abschnitt-titel">Letzte Läufe</h2>
         <ul class="liste-schlicht">
           {[...letzte, ...fehler].map((l) => (
             <li key={l.id}>
               <div class="zeile"><strong>{LAUF[l.art] || l.art}</strong><span class={`marke${l.status === "fehler" ? " verlust" : l.status === "teilweise" ? " achtung" : ""}`}>{STATUS[l.status] || l.status}</span></div>
-              <div class="meta">{wann(l.start_at)}{l.ende_at ? ` bis ${wann(l.ende_at).replace(/^.*, /, "")}` : ""}{l.text ? `; ${l.text}` : ""}</div>
+              <div class="meta">{wann(l.start_at)}{l.ende_at ? ` bis ${wann(l.ende_at).replace(/^.*, /, "")}` : ""}{l.status === "fehler" ? `; ${behoben(l) ? "der nächste Lauf lief wieder durch" : "läuft beim nächsten Mal erneut"}` : l.text ? `; ${l.text}` : ""}</div>
+              {l.status === "fehler" && l.text && <details class="mehr"><summary>Technische Meldung</summary><pre class="fehler-text">{l.text}</pre></details>}
             </li>
           ))}
           {!daten.laeufe.length && <li class="meta">Noch keine Läufe.</li>}
@@ -111,11 +121,15 @@ export function Betrieb() {
         <p class="meta">Gespeichert: klein {chf(einsatz.klein)}, normal {chf(einsatz.normal)}, gross {chf(einsatz.gross)}.</p>
       </section>
 
-      <QuellenSchluessel />
+      <QuellenSchluessel wirkung={{
+        massive: dq?.quellen?.massive?.status === "ok" ? `heute ${dq.quellen.massive.geprueft} Kursreihen gegengeprüft` : dq?.quellen?.massive ? quelleText(dq.quellen.massive) : null,
+        eodhd: dq?.quellen?.eodhd?.status === "ok" ? `heute ${dq.quellen.eodhd.geprueft} Kursreihen gegengeprüft (Gratis-Limit)` : dq?.quellen?.eodhd ? quelleText(dq.quellen.eodhd) : null,
+        sec: Object.keys(daten.insider || {}).length ? `Insider-Geschäfte für ${Object.keys(daten.insider!).length} US-Titel` : "Insider-Daten ab dem nächsten Abendlauf",
+      }} />
 
       <hr class="trenner" />
       <section>
-        <p class="meta">Daten geladen {wann(daten.geladen)}. Trendwerk 3.5.</p>
+        <p class="meta">Daten geladen {wann(daten.geladen)}. Trendwerk 4.0.</p>
         {!TEST && <button class="knopf leise" onClick={async () => { try { await client().auth.signOut(); } catch { /* offline */ } vergessen(); location.reload(); }}>Abmelden</button>}
       </section>
 
@@ -150,7 +164,7 @@ const SCHLUESSEL: { n: QuelleSchluessel; k: "massive" | "eodhd" | "sec"; name: s
   { n: "eodhd_apikey", k: "eodhd", name: "EODHD (Europa, Kanada, SMI)", wo: "Dashboard → «API token» markieren und kopieren", url: "https://eodhd.com/cp/dashboard" },
   { n: "sec_kontakt", k: "sec", name: "Kontakt für die SEC", wo: "Regeln der SEC: Abrufe brauchen eine Absenderadresse, eine Wegwerfadresse genügt", url: "https://www.sec.gov/os/accessing-edgar-data" },
 ];
-function QuellenSchluessel() {
+function QuellenSchluessel({ wirkung }: { wirkung: Partial<Record<"massive" | "eodhd" | "sec", string | null>> }) {
   const [stand, setStand] = useState<{ massive?: string | null; eodhd?: string | null; sec?: string | null } | null>(null);
   const [wert, setWert] = useState<Record<string, string>>({});
   const [meldung, setMeldung] = useState("");
@@ -169,10 +183,10 @@ function QuellenSchluessel() {
   return (
     <section aria-labelledby="qs" class="abstand-gross">
       <h2 id="qs" class="abschnitt-titel">Schlüssel für Datenquellen</h2>
-      <p class="meta">Zweitquellen für die Kurse und der Absender für die SEC. Nur der nächtliche Lauf liest sie; angezeigt werden sie nie.</p>
+      <p class="meta">Massive und EODHD prüfen die Kurse still gegen eine zweite Quelle. Mit der SEC-Adresse holt der Abendlauf Insider-Geschäfte deiner US-Titel; sie stehen im Positionsblatt. Gelesen werden die Schlüssel nur vom Abendlauf, angezeigt nie.</p>
       {SCHLUESSEL.map((s) => (
         <form key={s.n} class="felder abstand-o" onSubmit={(e) => speichern(e, s.n)}>
-          <label class="feld">{s.name}: {stand?.[s.k] ? `hinterlegt seit ${datum(stand[s.k]!)}` : "fehlt"}
+          <label class="feld">{s.name}: {stand === null ? "…" : stand[s.k] ? `hinterlegt seit ${datum(stand[s.k]!)}${wirkung[s.k] ? `, ${wirkung[s.k]}` : ""}` : "fehlt"}
             <span class="reihe">
               <input type={s.k === "sec" ? "email" : "password"} autoComplete="off" spellcheck={false} placeholder={s.k === "sec" ? "E-Mail-Adresse" : "Schlüssel einfügen"} value={wert[s.n] || ""}
                 onInput={(x) => setWert({ ...wert, [s.n]: (x.target as HTMLInputElement).value })} />

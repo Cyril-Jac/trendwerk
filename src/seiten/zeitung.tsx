@@ -1,13 +1,16 @@
-// Heute: zuerst, was zu tun ist (ein Satz, Schritte nur wenn es welche gibt), dann die Ausgabe mit Titel, Kurzfassung
-// und Kapiteln, daneben oder darunter die letzten Ausgaben. Märkte, Kennzahlen und offene Calls stehen nicht hier:
+// Heute: zuerst «Für dich» (was zu tun ist, dein Depot am letzten Handelstag, deine Titel in der Ausgabe), dann die Ausgabe mit Titel,
+// Kurzfassung und Kapiteln, daneben oder darunter die letzten Ausgaben. Märkte und Kennzahlen stehen nicht hier.
 // dafür gibt es die Reiter. Gelesen wird kapitelweise (#/ausgabe/<id>/<n>, Wischen), am Stück unter #/ausgabe/<id>/ganz.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { call as callVon, offen, useApp } from "../kontext.js";
-import { anteil, datum, datumLang, HALTUNG, kurs, laenge, quellen, zeit } from "../format.js";
+import { call as callVon, depot as depotVon, offen, useApp } from "../kontext.js";
+import { anteil, chfDiff, datum, datumLang, HALTUNG, kurs, kurzName, laenge, quellen, zeit } from "../format.js";
 import { fakten as faktenLaden } from "../daten.js";
 import { belegliste, Text } from "../text.js";
 import type { Belegliste } from "../text.js";
-import { Blatt, CallZeile, Haltungsmarke, Leer, Zeichen } from "../ui.js";
+import { Blatt, CallZeile, Haltungsmarke, Leer, Veraenderung, Zeichen } from "../ui.js";
+import { Betrag, useDepotZeilen } from "./depot.js";
+import { depotTag } from "../depotrechnen.js";
+import { erwaehnungen } from "../erwaehnung.js";
 import type { Ausgabe, CallVoll, Daten, Fakt } from "../typen.js";
 import { abstandZumLimit, ausgabeGesehen } from "../lage.js";
 import { alsGelesen, entscheidTexte, gelesen, kandidatenKapitel, kandidatenVon, kapitelVon, kernsaetze, lesezeit } from "../kapitel.js";
@@ -31,7 +34,7 @@ export function Zeitung() {
   return (
     <div class="briefing">
       <div class="b-rechts">
-        <Heute />
+        <FuerDich />
         {rest.length > 0 && (
           <section class="archiv" aria-labelledby="archiv-titel">
             <h2 id="archiv-titel" class="abschnitt-titel">Frühere Ausgaben</h2>
@@ -55,7 +58,7 @@ function AusgabeKopf({ a }: { a: Ausgabe }) {
     <header class="ausgabe-kopf b-kopf">
       <p class="ausgabe-zeile schlicht">{titelzeile(a)}</p>
       <h1 id={`t-${a.id}`} class="ausgabe-titel">{a.titel}</h1>
-      <ul class="kernsaetze">{kernsaetze(a).map((s, i) => <li key={i}>{s}</li>)}</ul>
+      <ul class="kernsaetze">{kernsaetze(a).map((s, i) => <li key={i}>{s.replace(/([;:,])(?=\p{L})/gu, "$1 ")}</li>)}</ul>
     </header>
   );
 }
@@ -84,51 +87,49 @@ function Inhalt({ a }: { a: Ausgabe }) {
   );
 }
 
-// ------------------------------------------------------------------ Heute (was zu tun ist)
-function entscheid(d: Daten) {
-  // Was seit der letzten regulären Ausgabe erschienen ist (Eilmeldungen danach eingeschlossen)
+// ------------------------------------------------------------------ Für dich (was zu tun ist, dein Depot, deine Titel in der Ausgabe)
+const name = (d: Daten, id: string) => kurzName(callVon(d, id)?.name) || id;
+/** Was die Haltungen der neuesten Ausgabe für dich heissen, in Alltagssprache; je Call nur die neueste Haltung. */
+export function entscheid(d: Daten) {
   const bis = d.ausgaben.findIndex((a) => a.art === "ausgabe");
   const neu = d.ausgaben.slice(0, bis < 0 ? 1 : bis + 1);
   const haupt = neu.find((a) => a.art === "ausgabe") || neu[0];
   const ids = new Set(neu.map((a) => a.id));
   const kaeufe = d.calls.filter((c) => ids.has(c.ausgabe_id) && c.art === "kauf" && offen(c));
-  // je Call nur die neueste Haltung (eine Eilmeldung nach der Ausgabe ersetzt deren Haltung)
   const gesehen = new Set<string>();
   const haltungen = neu.flatMap((a) => a.haltungen || []).filter((h) => !gesehen.has(h.call) && !!gesehen.add(h.call));
   const istKauf = (id: string) => callVon(d, id)?.art !== "warnung";
-  const raus = haltungen.filter((h) => h.haltung === "raus" && istKauf(h.call)).map((h) => callVon(d, h.call)?.name || h.call);
-  const zurueck = haltungen.filter((h) => h.haltung === "raus" && !istKauf(h.call)).map((h) => callVon(d, h.call)?.name || h.call);
-  const anders = haltungen.filter((h) => h.haltung !== "bleibt" && h.haltung !== "raus");
-  const nRaus = raus.length + zurueck.length;
-  const bleibt = haltungen.filter((h) => h.haltung === "bleibt").length;
-  const satz = kaeufe.length ? `Neuer Kauf: ${kaeufe.map((c) => c.name).join(", ")}`
-    : raus.length ? `Verkaufen: ${raus.join(", ")}`
-    : haupt?.bester_kandidat?.kaufen ? `Kaufen: ${haupt.bester_kandidat.name}` : "Kein neuer Kauf";
-  // Die Calls in einem Satz (verlinkt zum Reiter Calls); Kandidat und «diesmal nichts» stehen schon in der Kurzfassung
-  let calls = "";
-  if (haltungen.length) {
-    calls = anders.length || nRaus
-      ? `Haltungen: ${bleibt} bleiben${nRaus ? `, ${nRaus} raus` : ""}${anders.length ? `, ${anders.length} geändert` : ""}`
-      : bleibt === 1 ? "Der offene Call bleibt, wie er ist" : `Alle ${bleibt} offenen Calls bleiben, wie sie sind`;
-  }
-  if (zurueck.length) calls += `${calls ? "; " : ""}Warnung zurückgenommen: ${zurueck.join(", ")}`;
   const rausCalls = haltungen.filter((h) => h.haltung === "raus" && istKauf(h.call)).map((h) => callVon(d, h.call)).filter((c): c is CallVoll => !!c);
-  return { satz, calls, kaeufe, rausCalls };
+  const satz = kaeufe.length ? `Neuer Kauf: ${kaeufe.map((c) => c.name).join(", ")}`
+    : rausCalls.length ? `Verkaufen: ${rausCalls.map((c) => c.name).join(", ")}`
+    : haupt?.bester_kandidat?.kaufen ? `Kaufen: ${haupt.bester_kandidat.name}` : "Heute nichts zu tun";
+  const WAS: Record<string, string> = {
+    bedingung_faellt: "Kauf abgesagt, die Bedingung ist nicht erfüllt", bedingung_erfuellt: "Bedingung erfüllt, der Kauf gilt",
+    aendert: "Call angepasst", raus: "Warnung zurückgenommen",
+  };
+  const gruende = haltungen.filter((h) => h.haltung !== "bleibt" && !(h.haltung === "raus" && istKauf(h.call)))
+    .map((h) => ({ id: h.call, text: `${name(d, h.call)}: ${WAS[h.haltung] || HALTUNG[h.haltung] || h.haltung}` }));
+  const bleiben = haltungen.filter((h) => h.haltung === "bleibt").length;
+  return { satz, kaeufe, rausCalls, gruende, bleiben };
 }
 
-function Heute() {
+function FuerDich() {
   const { daten, order } = useApp();
   const e = entscheid(daten);
   const offene = daten.calls.filter(offen);
   const orders = offene.filter((c) => c.stand?.zustand === "order_offen" && !e.kaeufe.includes(c));
   const vorschlag = daten.statut.find((s) => s.status === "vorgeschlagen");
-  const calls = e.calls || (offene.length ? `${offene.length} ${offene.length === 1 ? "offener Call" : "offene Calls"}` : "");
+  const d = depotVon(daten);
+  const zeilen = useDepotZeilen(d);
+  const t = zeilen ? depotTag(zeilen) : null;
+  const a = daten.ausgaben[0];
+  const erw = a && d ? erwaehnungen(a, d.positionen, daten.calls.filter((c) => c.ausgabe_id === a.id).length) : [];
+  const schritte = e.kaeufe.length > 0 || e.rausCalls.length > 0 || orders.length > 0 || !!vorschlag || e.gruende.length > 0;
   return (
     <section class="heute" aria-labelledby="heute-titel">
-      <h2 id="heute-titel" class="unsichtbar">Was heute zu tun ist</h2>
+      <h2 id="heute-titel" class="unsichtbar">Für dich heute</h2>
       <p class="heute-entscheid">{e.satz}</p>
-      {calls && <a class="heute-calls" href="#/calls"><span>{calls}</span></a>}
-      {(e.kaeufe.length > 0 || e.rausCalls.length > 0 || orders.length > 0 || vorschlag) && (
+      {schritte && (
         <ul class="heute-schritte">
           {e.kaeufe.map((c) => (
             <li key={c.id}><a href={`#/call/${c.id}`}>Kauf <b>{c.name}</b></a>
@@ -136,15 +137,25 @@ function Heute() {
           ))}
           {e.rausCalls.map((c) => <li key={c.id}><a href={`#/call/${c.id}`}>Verkaufen <b>{c.name}</b></a></li>)}
           {orders.map((c) => {
-            const a = abstandZumLimit(c);
+            const x = abstandZumLimit(c);
             return (
               <li key={c.id}><a href={`#/call/${c.id}`}>Order offen <b>{c.name}</b>
-                <span class="meta">{[c.ausfuehrung.typ === "limit" ? `Limit ${kurs(c.ausfuehrung.limit, c.waehrung)}` : "", a != null && a > 0 ? `Kurs noch ${anteil(a)} darüber` : "",
+                <span class="meta">{[c.ausfuehrung.typ === "limit" ? `Limit ${kurs(c.ausfuehrung.limit, c.waehrung)}` : "", x != null && x > 0 ? `Kurs noch ${anteil(x)} darüber` : "",
                   c.ausfuehrung.gueltig_bis ? `gilt bis ${datum(c.ausfuehrung.gueltig_bis, false)}` : ""].filter(Boolean).join(", ")}</span></a></li>
             );
           })}
+          {e.gruende.map((g) => <li key={g.id}><a href={`#/call/${g.id}`}>{g.text}</a></li>)}
           {vorschlag && <li><a href="#/betrieb">Statut {vorschlag.version} <b>wartet auf dein Ja</b></a></li>}
         </ul>
+      )}
+      {d && <a class="heute-depot" href="#/depot">
+        <span class="kapital">Dein Depot{t ? ` am ${datumLang(t.datum).replace(/ \d{4}$/, "")}` : ""}</span>
+        {t ? <span class="heute-depot-zahl"><Betrag x={t.chf} /> <Veraenderung x={t.pct} /></span> : <span class="meta">Kurse laden …</span>}
+        {t && (t.hoch || t.tief) && <span class="meta">{[t.hoch && `${kurzName(t.hoch.p.name)} ${chfDiff(t.hoch.tag!.chf)}`, t.tief && `${kurzName(t.tief.p.name)} ${chfDiff(t.tief.tag!.chf)}`].filter(Boolean).join(", ")}</span>}
+      </a>}
+      {erw.length > 0 && a && (
+        <p class="heute-erwaehnt"><span class="kapital">Deine Titel in dieser Ausgabe</span>
+          {erw.map((x, i) => <span key={x.p.saxo}>{i ? ", " : ""}<a href={`#/ausgabe/${a.id}/${x.kapitel}`}>{kurzName(x.p.name)}</a></span>)}</p>
       )}
     </section>
   );

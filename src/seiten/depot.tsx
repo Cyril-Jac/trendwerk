@@ -5,12 +5,13 @@
 import { useEffect, useState } from "preact/hooks";
 import { depot as depotVon, kostenmodell, offen, useApp, type Ordervorschlag } from "../kontext.js";
 import { anfrageStellen, instrumentSetzen, kurse as kurseLaden } from "../daten.js";
-import { anteil, chf, chfDiff, datum, kurs, kurzName, pct, wann } from "../format.js";
+import { anteil, chf, chfDiff, datum, datumLang, kurs, kurzName, marktName, pct, wann } from "../format.js";
 import { fxKurs, ticket } from "../rechnen.js";
 import { Diagramm, Kurschart, type Marke, type Stufe } from "../diagramm.js";
 import { Blatt, Hinweis, Kennzahl, Klapp, Leer, Segmente, Veraenderung, Zeichen } from "../ui.js";
-import { aufteilung, basisChf, bereich, gvSumme, gvVon, letzterTag, tagPosition, ZEITRAEUME, type GvSumme, type Tag, type Zeitraum } from "../depotrechnen.js";
-import type { Anfrage, CallVoll, DepotAnalyse, Kurszeile, Position, Zeugnis, Zerlegung } from "../typen.js";
+import { anteileNach, anteilAmDepot, aufteilung, bereich, depotTag, gvSumme, gvVon, tagPosition, ZEITRAEUME, type GvSumme, type Tag, type Zeitraum } from "../depotrechnen.js";
+import { erwaehnungen } from "../erwaehnung.js";
+import type { Anfrage, CallVoll, Daten, DepotAnalyse, Insider, Kurszeile, Position, Zeugnis, Zerlegung } from "../typen.js";
 
 type Sicht = "thema" | "region" | "waehrung" | "art";
 type Zeige = "tag" | "seit" | "gewicht";
@@ -25,26 +26,40 @@ async function depotKurse(d: DepotAnalyse): Promise<Record<string, Kurszeile[]>>
   return sym.length ? kurseLaden(sym, tageZurueck(d.stand, 45)) : {};
 }
 
-export function Depot() {
+/** Positionen mit Tagesveränderung und Mini-Chart (null, solange die Kurse laden), nach Wert sortiert. */
+export function useDepotZeilen(d: DepotAnalyse | null): Zeile[] | null {
+  const [k, setK] = useState<Record<string, Kurszeile[]> | null>(null);
+  useEffect(() => { if (d) depotKurse(d).then(setK).catch(() => setK({})); }, [d?.berechnet]);
+  if (!d || !k) return null;
+  return d.positionen.slice().sort((x, y) => y.wert_chf - x.wert_chf).map((p) => {
+    const z = p.yahoo ? (k[p.yahoo] || []).filter((x) => !d.stand || x.datum <= d.stand) : [];
+    const fx = fxSymbol(p.waehrung);
+    return { p, tag: tagPosition(p, z, fx ? k[fx] || null : null, d.stand), spark: z.length > 2 ? z.slice(-23).map((x) => x.schluss) : null };
+  });
+}
+
+/** Wirkung von Hebel und CFD: wie viel Markt das Depot bewegt, gemessen an seinem Wert. */
+export function hebelSatz(d: DepotAnalyse): string | null {
+  if (!d.engagement_chf || !d.depotwert_chf || d.engagement_chf / d.depotwert_chf < 1.05) return null;
+  return `Mit Hebel und CFD bewegt dein Depot ${chf(d.engagement_chf)} Markt, ${(d.engagement_chf / d.depotwert_chf).toLocaleString("de-CH", { maximumFractionDigits: 1 })}-mal seinen Wert.`;
+}
+
+export function Depot({ offen: offenSaxo }: { offen?: string } = {}) {
   const { daten, order } = useApp();
   const d = depotVon(daten);
   const [sicht, setSicht] = useState<Sicht>("thema");
   const [zeige, setZeige] = useState<Zeige>("tag");
   const [zr, setZr] = useState<Zeitraum>("1M");
-  const [pos, setPos] = useState<Position | null>(null);
+  const [pos, setPos] = useState<Position | null>(() => (offenSaxo && d?.positionen.find((p) => p.saxo === offenSaxo)) || null);
   const [gvOffen, setGvOffen] = useState(false);
-  const [k, setK] = useState<Record<string, Kurszeile[]> | null>(null);
-  useEffect(() => { if (d) depotKurse(d).then(setK).catch(() => setK({})); }, [d?.berechnet]);
+  const geladen = useDepotZeilen(d);
   if (!d) return <Leer titel="Die Depot-Sicht entsteht nach dem nächsten Abendlauf.">Sie rechnet nach US-Börsenschluss aus den Saxo-Daten.</Leer>;
-  const v = d.verlauf, b = bereich(v, zr), lt = letzterTag(v);
-  const zeilen: Zeile[] = d.positionen.slice().sort((x, y) => Math.abs(y.engagement_chf) - Math.abs(x.engagement_chf)).map((p) => {
-    const z = k && p.yahoo ? (k[p.yahoo] || []).filter((x) => !d.stand || x.datum <= d.stand) : null;
-    const fx = fxSymbol(p.waehrung);
-    return { p, tag: z ? tagPosition(p, z, fx ? k![fx] || null : null, d.stand) : null, spark: z && z.length > 2 ? z.slice(-23).map((x) => x.schluss) : null };
-  });
+  const v = d.verlauf, b = bereich(v, zr);
+  const zeilen: Zeile[] = geladen || d.positionen.slice().sort((x, y) => y.wert_chf - x.wert_chf).map((p) => ({ p, tag: null, spark: null }));
+  const lt = geladen ? depotTag(geladen) : null;
   const gs = gvSumme(d.positionen);
-  const mitCfd = d.positionen.some((p) => p.art === "CFD");
-  const tagDatum = zeilen.find((z) => z.tag)?.tag?.datum || lt?.datum || d.stand;
+  const tagDatum = lt?.datum || d.stand;
+  const schliessen = () => { setPos(null); if (location.hash.startsWith("#/depot/")) history.replaceState(null, "", "#/depot"); };
   const zrText = zr === "MAX" ? `seit ${datum(b?.ab, false)}` : zr === "YTD" ? "seit Jahresbeginn" : `in ${ZEITRAEUME.find((x) => x[0] === zr)![1].replace("W", " Woche").replace("1M", "1 Monat").replace("3M", "3 Monaten")}`;
   return (
     <div class="depot">
@@ -54,7 +69,7 @@ export function Depot() {
         <section class="depot-kopf" aria-label="Depotwert">
           <span class="kapital">Wert mit Cash</span>
           <div class="depot-wert">{chf(d.depotwert_chf)}</div>
-          {lt && <p class="depot-tag"><Betrag x={lt.chf} /> <Veraenderung x={lt.pct} /> <span class="meta">am {datum(lt.datum, false)}</span></p>}
+          {lt && <p class="depot-tag"><Betrag x={lt.chf} /> <Veraenderung x={lt.pct} /> <span class="meta">am {datumLang(lt.datum).replace(/ \d{4}$/, "")}</span></p>}
           <ul class="nebenzahlen">
             <li><span class="kapital">Gewinn/Verlust seit Kauf</span>
               <button type="button" class="gv-knopf" aria-haspopup="dialog" aria-label={`Gewinn/Verlust seit Kauf ${chfDiff(gs.total)}, aufschlüsseln`} onClick={() => setGvOffen(true)}><Betrag x={gs.total} /><span class="gv-mehr" aria-hidden="true" /></button></li>
@@ -79,20 +94,22 @@ export function Depot() {
         <div class="zeile"><h2 id="pos-titel" class="abschnitt-titel">Positionen <span class="meta">{d.anzahl}</span></h2>
           <button class="knopf leise klein" onClick={() => order({ symbol: "", name: "" })}><Zeichen n="order" />Ordermaske</button></div>
         <div class="nur-handy"><Segmente<Zeige> etikett="Zahl je Position" wert={zeige} setzen={setZeige}
-          optionen={[["tag", `Tag${tagDatum ? `, ${datum(tagDatum, false)}` : ""}`], ["seit", "Seit Kauf"], ["gewicht", "Gewicht"]]} /></div>
-        <div class="pos-kopf kapital" aria-hidden="true"><span>Position</span><span>1 Monat</span><span>Wert</span><span>Tag</span><span>Seit Kauf</span><span>Gewicht</span></div>
+          optionen={[["tag", `Tag${tagDatum ? `, ${datum(tagDatum, false)}` : ""}`], ["seit", "Seit Kauf"], ["gewicht", "Anteil"]]} /></div>
+        <div class="pos-kopf kapital" aria-hidden="true"><span>Position</span><span>1 Monat</span><span>Wert</span><span>Tag</span><span>Seit Kauf</span><span>Anteil</span></div>
         <ul class={`positionen zeige-${zeige}`}>
           {zeilen.map(({ p, tag, spark }) => {
             const c = callZu(daten.calls, p);
             return (
               <li key={p.saxo}>
                 <button class="pos-zeile" onClick={() => setPos(p)}>
-                  <span class="pos-name"><b title={p.name}>{kurzName(p.name)}</b><span class="meta">{p.thema}{p.art === "CFD" ? ", CFD" : ""}{p.hebel !== 1 ? `, Hebel ${p.hebel}×` : ""}{c ? ", Call der Redaktion" : ""}</span></span>
+                  <span class="pos-name"><b title={p.name}>{kurzName(p.name)}</b><span class="meta">{p.thema}{p.art === "CFD" ? ", CFD" : ""}{c ? ", Call der Redaktion" : ""}</span></span>
                   <Spark werte={spark} />
                   <span class="pos-wert">{chf(p.wert_chf)}</span>
-                  <span class="pos-zahl tag"><Betrag x={tag?.chf} /><span class="meta">{tag ? <Veraenderung x={tag.pct} /> : "kein Kurs"}</span></span>
+                  <span class="pos-zahl tag"><Betrag x={tag?.chf} /><span class="meta">{tag ? <Veraenderung x={tag.pct} /> : geladen ? "kein Kurs" : "…"}</span></span>
                   <span class="pos-zahl seit"><Betrag x={gvVon(p).chf} /><span class="meta">{gvVon(p).pct == null ? "–" : <Veraenderung x={gvVon(p).pct} />}</span></span>
-                  <span class="pos-zahl gewicht"><span>{anteil(p.gewicht)}</span><span class="meta">{chf(p.art === "CFD" ? p.engagement_chf : p.wert_chf)}</span></span>
+                  <span class="pos-zahl gewicht">{p.art === "CFD"
+                    ? <><span>CFD</span><span class="meta">bewegt {chf(p.engagement_chf)}</span></>
+                    : <><span>{anteil(anteilAmDepot(p, d.depotwert_chf))}</span><span class="meta">{p.hebel > 1 ? `Hebel ${p.hebel}×` : chf(p.wert_chf)}</span></>}</span>
                 </button>
               </li>
             );
@@ -112,12 +129,12 @@ export function Depot() {
         <h2 id="aufteilung" class="abschnitt-titel">Aufteilung</h2>
         <Segmente<Sicht> etikett="Aufteilung nach" wert={sicht} setzen={setSicht}
           optionen={[["thema", "Thema"], ["region", "Region"], ["waehrung", "Währung"], ["art", "Art"]]} />
-        <Aufteilung key={sicht} teile={d.nach[sicht]} cash={d.cash_quote} />
-        {mitCfd && <p class="meta">CFD zählen mit dem ganzen Engagement, nicht nur mit dem Einsatz.</p>}
+        <Aufteilung key={sicht} {...anteileNach(d.positionen, d.cash_chf, sicht)} />
+        <p class="meta">Wo dein Geld im Markt steckt, zusammen 100 %: Hebel-ETF und CFD zählen mit dem ganzen Betrag, den sie bewegen. {hebelSatz(d) || ""}</p>
       </section>
 
       <Anfragen />
-      {pos && <PositionBlatt p={pos} tag={zeilen.find((z) => z.p.saxo === pos.saxo)?.tag ?? null} stand={d.stand} zu={() => setPos(null)} />}
+      {pos && <PositionBlatt p={pos} tag={zeilen.find((z) => z.p.saxo === pos.saxo)?.tag ?? null} stand={d.stand} depotwert={d.depotwert_chf} zu={schliessen} />}
       {gvOffen && <GvBlatt ps={d.positionen} s={gs} zu={() => setGvOffen(false)} oeffne={(p) => { setGvOffen(false); setPos(p); }} />}
     </div>
   );
@@ -179,7 +196,7 @@ function Aufteilung({ teile, cash }: { teile: { name: string; gewicht: number | 
 }
 
 /** Franken mit Vorzeichen und Farbe (Gewinn/Verlust). */
-function Betrag({ x, stellen = 0 }: { x: number | null | undefined; stellen?: number }) {
+export function Betrag({ x, stellen = 0 }: { x: number | null | undefined; stellen?: number }) {
   const g = stellen === 2 ? 0.005 : 0.5;
   return <span class={x == null || Math.abs(x) < g ? undefined : x > 0 ? "zahl-plus" : "zahl-minus"}>{chfDiff(x, stellen)}</span>;
 }
@@ -260,19 +277,21 @@ function callZu(calls: CallVoll[], p: Position): CallVoll | undefined {
   return calls.slice().reverse().find((c) => p.yahoo ? c.symbol === p.yahoo : k(c.symbol) === k(p.saxo));
 }
 
-function PositionBlatt({ p, tag, stand, zu }: { p: Position; tag: Tag | null; stand: string | null; zu: () => void }) {
+function PositionBlatt({ p, tag, stand, depotwert, zu }: { p: Position; tag: Tag | null; stand: string | null; depotwert: number; zu: () => void }) {
   const { daten, order, setzeDaten } = useApp();
   const [thema, setThema] = useState(p.thema);
   const [gespeichert, setGespeichert] = useState("");
   const [zeilen, setZeilen] = useState<Kurszeile[] | null>(null);
   const c = callZu(daten.calls, p);
   const g = gvVon(p), z = p.zerlegung;
-  // Kurse seit kurz vor dem ersten Kauf (mindestens 95 Tage, höchstens gut zwei Jahre): Einstand und Kauftag im Bild
-  const seitKauf = z?.kauf_von ? Math.round((Date.parse(stand || new Date().toISOString().slice(0, 10)) - Date.parse(z.kauf_von)) / 864e5) + 10 : 0;
+  // Kurse bis fünf Jahre zurück (so weit holt das Werk für Depotpositionen); der Chart beginnt «seit Kauf»
   useEffect(() => {
     if (!p.yahoo) { setZeilen([]); return; }
-    kurseLaden([p.yahoo], tageZurueck(stand, Math.min(800, Math.max(95, seitKauf)))).then((k) => setZeilen((k[p.yahoo!] || []).filter((x) => !stand || x.datum <= stand))).catch(() => setZeilen([]));
+    kurseLaden([p.yahoo], tageZurueck(stand, 5 * 366)).then((k) => setZeilen((k[p.yahoo!] || []).filter((x) => !stand || x.datum <= stand))).catch(() => setZeilen([]));
   }, [p.saxo]);
+  const ins = p.yahoo ? daten.insider?.[p.yahoo] : undefined;
+  const bench = p.benchmark ? marktName(p.benchmark, daten.instrumente.find((i) => i.symbol === p.benchmark)?.name) : null;
+  const inZeitung = imBlatt(daten, p);
   const ek = z?.einstandskurs ?? null;
   const stufen: Stufe[] = ek ? [{ wert: ek, name: "Einstand", art: "ein" }] : [];
   const marken: Marke[] = z?.kauf_von ? [{ d: z.kauf_von, text: `${z.kauf_bis && z.kauf_bis !== z.kauf_von ? "Erster Kauf" : "Kauf"}${ek ? `, Einstand ${kurs(ek, p.waehrung)}` : ""}`, art: "ein" }] : [];
@@ -293,15 +312,21 @@ function PositionBlatt({ p, tag, stand, zu }: { p: Position; tag: Tag | null; st
       </div>
       <div class="abstand-o">
         {zeilen === null ? <p class="meta">Kurse werden geladen.</p> : zeilen.length > 1
-          ? <Kurschart titel={`${p.name}, Tageskurse in ${p.waehrung}`} zeilen={zeilen} stufen={stufen} marken={marken} waehrung={p.waehrung} />
+          ? <Kurschart titel={`${kurzName(p.name)}, Tageskurse in ${p.waehrung}`} zeilen={zeilen} stufen={stufen} marken={marken} waehrung={p.waehrung} kauf={z?.kauf_von} />
           : <p class="meta">Für diesen Titel liegen noch keine Kurse im Archiv.</p>}
       </div>
       <div class="kennzahlen abstand-o">
         <Kennzahl wert={<Betrag x={g.chf} />} etikett="Seit Kauf" zusatz={<>{g.pct == null ? "" : <Veraenderung x={g.pct} />} {z?.investiert_chf ? `Bezahlt ${chf(z.investiert_chf)}` : p.art === "CFD" ? "" : `Einstand ${chf(p.einstand_chf)}`}</>} />
-        <Kennzahl wert={anteil(p.gewicht)} etikett="Gewicht" zusatz={`Basis ${chf(basisChf(p))}`} />
+        {p.art === "CFD"
+          ? <Kennzahl wert={chf(p.engagement_chf)} etikett="Bewegt am Markt" zusatz={`CFD, ${anteil(p.engagement_chf / depotwert).replace(" ", "\u00a0")} deines Depotwerts`} />
+          : <Kennzahl wert={anteil(anteilAmDepot(p, depotwert))} etikett="Anteil am Depot" zusatz={p.hebel > 1 ? `Hebel ${p.hebel}×, bewegt ${chf(p.engagement_chf)}` : chf(p.wert_chf)} />}
         <Kennzahl wert={p.seit ? datum(p.seit) : "–"} etikett="Im Bestand seit" />
-        {p.seit && <Kennzahl wert={<Veraenderung x={p.welt_seit_kauf} />} etikett="Welt seit Kauf" zusatz={p.benchmark ? <>Thema {p.benchmark} <Veraenderung x={p.thema_seit_kauf} /></> : undefined} />}
+        {p.seit && <Kennzahl wert={<Veraenderung x={p.welt_seit_kauf} />} etikett="Welt seit Kauf" zusatz={bench ? <>{bench} <Veraenderung x={p.thema_seit_kauf} /></> : undefined} />}
       </div>
+      {(ins || inZeitung.length > 0) && <ul class="zeilen abstand-o pos-hinweise">
+        {ins && <li><span>Insider, {Math.round((Date.parse(ins.datum) - Date.parse(ins.seit)) / 864e5)} Tage</span><span><a href={ins.url} target="_blank" rel="noopener">{insiderText(ins)}</a></span></li>}
+        {inZeitung.map((x) => <li key={x.href}><span>In der Zeitung</span><span><a href={x.href} onClick={zu}>{x.text}</a></span></li>)}
+      </ul>}
       <section class="abstand-o" aria-labelledby="gv-pos">
         <h3 id="gv-pos" class="kapital">Gewinn/Verlust seit Kauf</h3>
         {z ? <GvTabelle kurs={z.kurs_chf} waehrung={z.art === "cfd" ? undefined : z.waehrung_chf} waehrungText={waehrungText(p, z)} kosten={z.kosten_chf}
@@ -472,4 +497,23 @@ function AnfrageBlatt({ a, zu }: { a: Anfrage; zu: () => void }) {
       {(e.quellen || []).length > 0 && <><h3>Quellen</h3><ol class="quellen">{e.quellen!.map((q, i) => <li key={i}><span class="nr">{i + 1}</span><div class="meta">{q.stufe && <span class={`stufe ${q.stufe}`}>Stufe {q.stufe}</span>} <a href={q.url} target="_blank" rel="noopener noreferrer">{q.titel || q.url}</a> {datum(q.datum)}</div></li>)}</ol></>}
     </Blatt>
   );
+}
+
+/** Insider-Geschäfte am offenen Markt (SEC Form 4) in einem Satz. */
+function insiderText(i: Insider): string {
+  if (!i.kaeufe && !i.verkaeufe) return "keine Käufe oder Verkäufe";
+  const mio = (x: number) => `${(x / 1e6).toLocaleString("de-CH", { maximumFractionDigits: x >= 1e7 ? 0 : 1 })} Mio. USD`;
+  const teile = [i.verkaeufe ? `${i.verkaeufe} ${i.verkaeufe === 1 ? "Verkauf" : "Verkäufe"} (${mio(i.verkauf_usd)})` : "", i.kaeufe ? `${i.kaeufe} ${i.kaeufe === 1 ? "Kauf" : "Käufe"} (${mio(i.kauf_usd)})` : ""];
+  return teile.filter(Boolean).join(", ");
+}
+
+/** Wo die Zeitung diese Position zuletzt erwähnt hat (höchstens drei Ausgaben). */
+function imBlatt(d: Daten, p: Position): { href: string; text: string }[] {
+  const aus: { href: string; text: string }[] = [];
+  for (const a of d.ausgaben) {
+    const e = erwaehnungen(a, [p], d.calls.filter((c) => c.ausgabe_id === a.id).length)[0];
+    if (e) aus.push({ href: `#/ausgabe/${a.id}/${e.kapitel}`, text: `${a.art === "ausgabe" ? `Nr. ${a.nummer}` : "Eilmeldung"}, ${datum(a.veroeffentlicht_at, false)}: ${e.titel}` });
+    if (aus.length >= 3) break;
+  }
+  return aus;
 }

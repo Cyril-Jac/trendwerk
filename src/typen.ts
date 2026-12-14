@@ -110,4 +110,7 @@ export interface CallVoll extends Call { veroeffentlicht_at: string; stand: Prog
 export interface Daten {
   ausgaben: Ausgabe[]; calls: CallVoll[]; stand: Record<string, unknown>; fragen: Frage[]; anfragen: Anfrage[]; anfrage_stand: Record<string, PrognoseStand>;
   laeufe: Lauf[]; statut: Statut[]; einstellungen: Record<string, unknown>; instrumente: Instrument[]; geladen: string;
+  /** Insider-Geschäfte (SEC Form 4) je US-Titel, neuester Stand; fehlt in älteren gespeicherten Ständen */
+  insider?: Record<string, Insider>;
 }
+export interface Insider { datum: string; url: string; kaeufe: number; verkaeufe: number; kaeufer: number; verkaeufer: number; kauf_usd: number; verkauf_usd: number; netto_usd: number; seit: string }
