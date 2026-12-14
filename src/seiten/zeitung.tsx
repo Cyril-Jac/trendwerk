@@ -1,21 +1,21 @@
-// Heute: ein Briefing auf einem Bildschirm (Kernsätze der Ausgabe, was zu tun ist, Märkte, Duell) und das
-// Inhaltsverzeichnis. Gelesen wird kapitelweise (#/ausgabe/<id>/<n>, Wischen zwischen den Kapiteln), am Stück unter
-// #/ausgabe/<id>/ganz. Die Ausgabe selbst: Artikel mit Belegen, Haltungen, bester Kandidat, neue Calls, Entstehung.
+// Heute: zuerst, was zu tun ist (ein Satz, Schritte nur wenn es welche gibt), dann die Ausgabe mit Titel, Kurzfassung
+// und Kapiteln, daneben oder darunter die letzten Ausgaben. Märkte, Kennzahlen und offene Calls stehen nicht hier:
+// dafür gibt es die Reiter. Gelesen wird kapitelweise (#/ausgabe/<id>/<n>, Wischen), am Stück unter #/ausgabe/<id>/ganz.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { call as callVon, depot as depotVon, duell, offen, useApp } from "../kontext.js";
-import { anteil, chf, chfDiff, datum, datumLang, HALTUNG, heuteIso, kurs, laenge, marktName, quellen, zeit } from "../format.js";
+import { call as callVon, offen, useApp } from "../kontext.js";
+import { anteil, datum, datumLang, HALTUNG, kurs, laenge, quellen, zeit } from "../format.js";
 import { fakten as faktenLaden } from "../daten.js";
 import { belegliste, Text } from "../text.js";
 import type { Belegliste } from "../text.js";
-import { Blatt, CallZeile, fahrplanStand, Haltungsmarke, Leer, Veraenderung, Zeichen } from "../ui.js";
-import type { Ausgabe, CallVoll, Daten, Fakt, Markt } from "../typen.js";
-import { abstandZumLimit, ausgabeGesehen, duellStand, duellWorte, neueAntworten, prozentpunkte } from "../lage.js";
-import { Boersenuhr } from "../boersenuhr.js";
-import { alsGelesen, entscheidTexte, gelesen, kandidatenKapitel, kandidatenVon, kapitelVon, kernsaetze, lesezeit, vorschau } from "../kapitel.js";
+import { Blatt, CallZeile, Haltungsmarke, Leer, Zeichen } from "../ui.js";
+import type { Ausgabe, CallVoll, Daten, Fakt } from "../typen.js";
+import { abstandZumLimit, ausgabeGesehen } from "../lage.js";
+import { alsGelesen, entscheidTexte, gelesen, kandidatenKapitel, kandidatenVon, kapitelVon, kernsaetze, lesezeit } from "../kapitel.js";
 import type { KandidatKurz } from "../kapitel.js";
 
 const ART: Record<string, string> = { ausgabe: "Ausgabe", eilmeldung: "Eilmeldung", these: "These", quartal: "Quartalsrückblick" };
-const titelzeile = (a: Ausgabe) => [ART[a.art] + (a.art === "ausgabe" || a.art === "quartal" ? ` Nr. ${a.nummer}` : ""), datumLang(a.veroeffentlicht_at)].join(" · ");
+const nameVon = (a: Ausgabe) => ART[a.art] + (a.art === "ausgabe" || a.art === "quartal" ? ` Nr. ${a.nummer}` : "");
+const titelzeile = (a: Ausgabe) => `${nameVon(a)}, ${datumLang(a.veroeffentlicht_at)}`;
 const uebersicht = (d: Daten, a: Ausgabe) => d.ausgaben[0]?.id === a.id ? "#/" : `#/ausgabe/${a.id}`;
 
 export function Zeitung() {
@@ -27,37 +27,33 @@ export function Zeitung() {
       Die Redaktion arbeitet ab 4:47 Uhr. Sobald sie veröffentlicht hat, steht die Ausgabe hier.
     </Leer>;
   }
-  // Antwort zuerst: was zu tun ist und wo du stehst, dann das Briefing der Ausgabe und das Inhaltsverzeichnis
+  // Antwort zuerst: was zu tun ist, dann die Ausgabe; am Laptop stehen «Zu tun» und die früheren Ausgaben rechts
   return (
     <div class="briefing">
-      <div class="b-rechts"><Heute /><Lage /><OffeneCalls /><Nebenbei /></div>
+      <div class="b-rechts">
+        <Heute />
+        {rest.length > 0 && (
+          <section class="archiv" aria-labelledby="archiv-titel">
+            <h2 id="archiv-titel" class="abschnitt-titel">Frühere Ausgaben</h2>
+            <ul class="liste-schlicht">
+              {rest.slice(0, 4).map((a) => (
+                <li key={a.id}><a class="block" href={`#/ausgabe/${a.id}`}><div class="meta">{titelzeile(a)}</div><h3>{a.titel}</h3></a></li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
       <AusgabeKopf a={erste} />
       <Inhalt a={erste} />
-      {rest.length > 0 && (
-        <section class="archiv" aria-labelledby="archiv-titel">
-          <h2 id="archiv-titel" class="abschnitt-titel">Frühere Ausgaben</h2>
-          <ul class="liste-schlicht">
-            {rest.slice(0, 6).map((a) => (
-              <li key={a.id}><a class="block" href={`#/ausgabe/${a.id}`}><div class="meta">{titelzeile(a)}</div><h3>{a.titel}</h3></a></li>
-            ))}
-          </ul>
-        </section>
-      )}
     </div>
   );
 }
 
 // ------------------------------------------------------------------ Kopf und Inhaltsverzeichnis
 function AusgabeKopf({ a }: { a: Ausgabe }) {
-  const { daten } = useApp();
-  const k = kapitelVon(a, daten.calls.filter((c) => c.ausgabe_id === a.id).length);
-  const min = k.reduce((s, x) => s + lesezeit(x.text), 0);
   return (
     <header class="ausgabe-kopf b-kopf">
-      <div class="ausgabe-zeile">
-        {(a.art === "ausgabe" || a.art === "quartal") ? <span class="ausgabe-nr">Nr. {a.nummer}</span> : <span class="marke achtung">{ART[a.art]}</span>}
-        <span>{datumLang(a.veroeffentlicht_at)}, {zeit(a.veroeffentlicht_at)} Uhr · {min} Min.</span>
-      </div>
+      <p class="ausgabe-zeile schlicht">{titelzeile(a)}</p>
       <h1 id={`t-${a.id}`} class="ausgabe-titel">{a.titel}</h1>
       <ul class="kernsaetze">{kernsaetze(a).map((s, i) => <li key={i}>{s}</li>)}</ul>
     </header>
@@ -71,28 +67,21 @@ function Inhalt({ a }: { a: Ausgabe }) {
   const min = k.reduce((s, x) => s + lesezeit(x.text), 0);
   return (
     <section class="inhalt" aria-labelledby={`i-${a.id}`}>
-      <div class="zeile"><h2 id={`i-${a.id}`} class="abschnitt-titel">Die Ausgabe in {k.length} Kapiteln</h2><span class="meta">{g.size ? `${g.size} von ${k.length} gelesen` : `${min} Min.`}</span></div>
+      <div class="zeile"><h2 id={`i-${a.id}`}>Kapitel</h2><span class="meta">{g.size ? `${g.size} von ${k.length} gelesen` : `${min} Min.`}</span></div>
       <ol class="kapitel-liste">
         {k.map((x, i) => (
           <li key={i}>
             <a href={`#/ausgabe/${a.id}/${i + 1}`} class={g.has(i + 1) ? "gelesen" : ""}>
               <span class="kap-nr" aria-label={g.has(i + 1) ? "gelesen" : undefined}>{g.has(i + 1) ? <Zeichen n="haken" /> : i + 1}</span>
-              <span class="kap-text"><b>{x.titel}</b><span class="meta">{x.art === "entscheide" ? entscheidVorschau(a) : vorschau(x.text)}</span></span>
+              <span class="kap-text"><b>{x.titel}</b></span>
               {lesezeit(x.text) > 1 && <span class="meta kap-zeit">{lesezeit(x.text)} Min.</span>}
             </a>
           </li>
         ))}
       </ol>
-      <p class="meta abstand-o"><a href={`#/ausgabe/${a.id}/ganz`}>Ganze Ausgabe am Stück lesen</a></p>
+      <a class="ganz-lesen meta" href={`#/ausgabe/${a.id}/ganz`}>Ganze Ausgabe am Stück lesen</a>
     </section>
   );
-}
-function entscheidVorschau(a: Ausgabe): string {
-  const t: string[] = [];
-  if ((a.haltungen || []).length) t.push(`${a.haltungen.length} ${a.haltungen.length === 1 ? "Haltung" : "Haltungen"} zu offenen Calls`);
-  if (a.bester_kandidat) t.push(`bester Kandidat ${a.bester_kandidat.name}: ${a.bester_kandidat.kaufen ? "kaufen" : "nicht jetzt"}`);
-  if (a.diesmal_nichts) t.push("diesmal nichts Neues");
-  return t.join(" · ") || "Neue Calls dieser Ausgabe";
 }
 
 // ------------------------------------------------------------------ Heute (was zu tun ist)
@@ -115,105 +104,48 @@ function entscheid(d: Daten) {
   const satz = kaeufe.length ? `Neuer Kauf: ${kaeufe.map((c) => c.name).join(", ")}`
     : raus.length ? `Verkaufen: ${raus.join(", ")}`
     : haupt?.bester_kandidat?.kaufen ? `Kaufen: ${haupt.bester_kandidat.name}` : "Kein neuer Kauf";
-  const punkte: string[] = [];
+  // Die Calls in einem Satz (verlinkt zum Reiter Calls); Kandidat und «diesmal nichts» stehen schon in der Kurzfassung
+  let calls = "";
   if (haltungen.length) {
-    punkte.push(anders.length || nRaus
+    calls = anders.length || nRaus
       ? `Haltungen: ${bleibt} bleiben${nRaus ? `, ${nRaus} raus` : ""}${anders.length ? `, ${anders.length} geändert` : ""}`
-      : bleibt === 1 ? "Der offene Call bleibt wie er ist" : `Alle ${bleibt} offenen Calls bleiben, wie sie sind`);
+      : bleibt === 1 ? "Der offene Call bleibt, wie er ist" : `Alle ${bleibt} offenen Calls bleiben, wie sie sind`;
   }
-  if (zurueck.length) punkte.push(`Warnung zurückgenommen: ${zurueck.join(", ")}`);
-  const k = haupt?.bester_kandidat;
-  if (k && !k.kaufen) punkte.push(`Bester Kandidat ${k.name}: nicht jetzt`);
-  if (haupt?.diesmal_nichts) punkte.push("Die Redaktion kauft diesmal nichts Neues");
+  if (zurueck.length) calls += `${calls ? "; " : ""}Warnung zurückgenommen: ${zurueck.join(", ")}`;
   const rausCalls = haltungen.filter((h) => h.haltung === "raus" && istKauf(h.call)).map((h) => callVon(d, h.call)).filter((c): c is CallVoll => !!c);
-  return { satz, punkte, kaeufe, rausCalls };
-}
-
-function termine(d: Daten) {
-  const heute = heuteIso();
-  const t: { d: string; was: string }[] = [];
-  for (const c of d.calls.filter(offen)) {
-    if (c.stand?.zustand === "order_offen" && c.ausfuehrung.gueltig_bis) t.push({ d: c.ausfuehrung.gueltig_bis, was: `${c.name}: Order läuft ab` });
-    for (const f of fahrplanStand(c)) if (f.urteil === "offen" || f.urteil === "faellig") t.push({ d: f.erwartet_bis, was: `${c.name}: ${f.ereignis}` });
-    t.push({ d: c.stand?.horizont_bis || c.horizont_bis, was: `${c.name}: Horizont` });
-  }
-  return t.filter((x) => x.d >= heute).sort((a, b) => a.d.localeCompare(b.d)).slice(0, 3);
+  return { satz, calls, kaeufe, rausCalls };
 }
 
 function Heute() {
   const { daten, order } = useApp();
   const e = entscheid(daten);
-  const orders = daten.calls.filter((c) => offen(c) && c.stand?.zustand === "order_offen");
+  const offene = daten.calls.filter(offen);
+  const orders = offene.filter((c) => c.stand?.zustand === "order_offen" && !e.kaeufe.includes(c));
+  const vorschlag = daten.statut.find((s) => s.status === "vorgeschlagen");
+  const calls = e.calls || (offene.length ? `${offene.length} ${offene.length === 1 ? "offener Call" : "offene Calls"}` : "");
   return (
     <section class="heute" aria-labelledby="heute-titel">
-      <div class="heute-kopf"><h2 id="heute-titel">Zu tun</h2><span class="meta">{datumLang(heuteIso())}</span></div>
+      <h2 id="heute-titel" class="unsichtbar">Was heute zu tun ist</h2>
       <p class="heute-entscheid">{e.satz}</p>
-      {e.punkte.length > 0 && <p class="heute-punkte">{e.punkte.join(" · ")}</p>}
-      {(e.kaeufe.length > 0 || e.rausCalls.length > 0 || orders.length > 0) && (
+      {calls && <a class="heute-calls" href="#/calls"><span>{calls}</span></a>}
+      {(e.kaeufe.length > 0 || e.rausCalls.length > 0 || orders.length > 0 || vorschlag) && (
         <ul class="heute-schritte">
           {e.kaeufe.map((c) => (
             <li key={c.id}><a href={`#/call/${c.id}`}>Kauf <b>{c.name}</b></a>
               <button class="knopf klein" onClick={() => order({ symbol: c.symbol, name: c.name, waehrung: c.waehrung, einsatz: c.einsatz, limit: c.ausfuehrung.typ === "limit" ? c.ausfuehrung.limit : null })}><Zeichen n="order" />Order</button></li>
           ))}
           {e.rausCalls.map((c) => <li key={c.id}><a href={`#/call/${c.id}`}>Verkaufen <b>{c.name}</b></a></li>)}
-          {orders.filter((c) => !e.kaeufe.includes(c)).map((c) => {
+          {orders.map((c) => {
             const a = abstandZumLimit(c);
             return (
               <li key={c.id}><a href={`#/call/${c.id}`}>Order offen <b>{c.name}</b>
-                <span class="meta">{c.ausfuehrung.typ === "limit" ? `Limit ${kurs(c.ausfuehrung.limit, c.waehrung)}` : ""}{a != null && a > 0 ? `, Kurs noch ${anteil(a)} darüber` : ""}{c.ausfuehrung.gueltig_bis ? `, bis ${datum(c.ausfuehrung.gueltig_bis, false)}` : ""}</span></a></li>
+                <span class="meta">{[c.ausfuehrung.typ === "limit" ? `Limit ${kurs(c.ausfuehrung.limit, c.waehrung)}` : "", a != null && a > 0 ? `Kurs noch ${anteil(a)} darüber` : "",
+                  c.ausfuehrung.gueltig_bis ? `gilt bis ${datum(c.ausfuehrung.gueltig_bis, false)}` : ""].filter(Boolean).join(", ")}</span></a></li>
             );
           })}
+          {vorschlag && <li><a href="#/betrieb">Statut {vorschlag.version} <b>wartet auf dein Ja</b></a></li>}
         </ul>
       )}
-    </section>
-  );
-}
-
-/** Wo du stehst, in drei Zahlen: Depot, Duell, Welt. Antippen führt zur Seite dahinter. */
-function Lage() {
-  const { daten } = useApp();
-  const d = depotVon(daten), du = duell(daten), markt = daten.stand.markt as Markt | undefined;
-  const welt = markt?.werte.find((m) => m.symbol === "IUSQ.DE") || markt?.werte[0];
-  const st = du ? duellStand(du.autor.mittel_relativ_welt, du.du.mittel_relativ_welt) : null;
-  if (!d && !du && !welt) return null;
-  return (
-    <section class="lage" aria-label="Lage in drei Zahlen">
-      {d && <a class="lage-zelle" href="#/depot"><span class="kapital">Depot</span><span class="lage-wert">{chf(d.depotwert_chf)}</span>
-        <span class="meta">{chfDiff(d.verlauf.differenz_chf.welt)} gegen Welt</span></a>}
-      {du && st && du.autor.n + du.du.n > 0 && <a class="lage-zelle" href="#/duell"><span class="kapital">Duell</span><span class="lage-wert">{duellWorte(st)}</span>
-        <span class="meta">{st.abstand ? `um ${prozentpunkte(st.abstand)}` : "je Idee gegen die Welt"}</span></a>}
-      {welt && <div class="lage-zelle"><span class="kapital">{marktName(welt.symbol, welt.name).replace(/\s*\(.*\)/, "")}</span><span class="lage-wert"><Veraenderung x={welt.d1} /></span>
-        <span class="meta">Schluss {datum(markt!.stand, false)}</span></div>}
-    </section>
-  );
-}
-
-function OffeneCalls() {
-  const { daten } = useApp();
-  const offene = daten.calls.filter(offen).slice().reverse();
-  const neu = neueAntworten(daten.fragen);
-  if (!offene.length) return null;
-  return (
-    <section class="heute-calls" aria-labelledby="oc-titel">
-      <div class="zeile"><h3 id="oc-titel">Offene Calls</h3><a class="meta" href="#/calls">Alle Calls</a></div>
-      <ul class="call-liste">{offene.map((c) => <li key={c.id}><CallZeile c={c} neu={neu.has(`call:${c.id}`)} ohneLeiter /></li>)}</ul>
-    </section>
-  );
-}
-
-// Termine, Märkte und Börsenuhr: auf dem Handy nach dem Inhaltsverzeichnis, am Laptop rechts unter «Zu tun»
-function Nebenbei() {
-  const { daten } = useApp();
-  const tl = termine(daten);
-  const markt = daten.stand.markt as Markt | undefined;
-  return (
-    <section class="nebenbei" aria-label="Termine, Märkte und Börsen">
-      {tl.length > 0 && <><h3>Nächste Termine</h3><ul class="zeilen termine">{tl.map((x, i) => <li key={i}><span>{datum(x.d)}</span><span>{x.was}</span></li>)}</ul></>}
-      {markt && markt.werte.length > 0 && <>
-        <h3>Märkte, Schluss {datum(markt.stand, false)}</h3>
-        <ul class="zeilen maerkte">{markt.werte.slice(0, 8).map((m) => <li key={m.symbol}><span title={m.name}>{marktName(m.symbol, m.name)}</span><Veraenderung x={m.d1} /></li>)}</ul>
-      </>}
-      <Boersenuhr />
     </section>
   );
 }
@@ -242,8 +174,8 @@ export function AusgabeSeite({ id, ganz }: { id: string; ganz?: boolean }) {
         <Inhalt a={a} />
         {(neuer || aelter) && (
           <nav class="blaettern" aria-label="Weitere Ausgaben">
-            {neuer && <a class="neuer" href={uebersicht(daten, neuer)}><span class="kapital">← Neuer</span><b>{neuer.titel}</b></a>}
-            {aelter && <a class="frueher" href={`#/ausgabe/${aelter.id}`}><span class="kapital">Früher →</span><b>{aelter.titel}</b></a>}
+            {neuer && <a class="neuer" href={uebersicht(daten, neuer)}><span class="kapital">Neuere Ausgabe</span><b>{neuer.titel}</b></a>}
+            {aelter && <a class="frueher" href={`#/ausgabe/${aelter.id}`}><span class="kapital">Frühere Ausgabe</span><b>{aelter.titel}</b></a>}
           </nav>
         )}
       </>}
@@ -283,11 +215,11 @@ export function KapitelSeite({ id, n }: { id: string; n: number }) {
   };
   return (
     <div class="spalte kapitel-seite" onTouchStart={(e) => { const t = e.touches[0]; start.current = t ? { x: t.clientX, y: t.clientY } : null; }} onTouchEnd={wischen}>
-      <p><a href={uebersicht(daten, a)} class="meta">← {a.titel}</a></p>
+      <p><a href={uebersicht(daten, a)} class="meta">← {nameVon(a)}</a></p>
       <nav class="fortschritt" aria-label="Kapitel dieser Ausgabe">
         {k.map((y, j) => <a key={j} href={hin(j)} class={j <= i ? "da" : ""} aria-current={j === i ? "page" : undefined} aria-label={`Kapitel ${j + 1}: ${y.titel}`} />)}
       </nav>
-      <p class="meta">Kapitel {i + 1} von {k.length}{lesezeit(x.text) > 1 ? ` · ${lesezeit(x.text)} Min.` : ""}</p>
+      <p class="meta">Kapitel {i + 1} von {k.length}{lesezeit(x.text) > 1 ? `, ${lesezeit(x.text)} Min.` : ""}</p>
       <h1 class={`kapitel-titel ${laenge(x.titel)}`}>{x.titel}</h1>
 
       {mitListe && <Kandidatenliste k={kand!} />}
@@ -301,9 +233,8 @@ export function KapitelSeite({ id, n }: { id: string; n: number }) {
         {belege.reihenfolge.length > 0 && <button class="knopf leise" onClick={() => setQuelle(belege.reihenfolge[0])}>{quellen(belege.reihenfolge.length)}</button>}
       </div>
       <nav class="blaettern" aria-label="Weitere Kapitel">
-        {i > 0 && <a class="neuer" href={hin(i - 1)}><span class="kapital">← Zurück</span><b>{k[i - 1].titel}</b></a>}
-        {i + 1 < k.length ? <a class="frueher" href={hin(i + 1)}><span class="kapital">Weiter →</span><b>{k[i + 1].titel}</b></a>
-          : <a class="frueher" href={uebersicht(daten, a)}><span class="kapital">Fertig</span><b>Zur Übersicht</b></a>}
+        {i + 1 < k.length ? <a class="frueher weiter" href={hin(i + 1)}><span class="kapital">Weiter mit Kapitel {i + 2}</span><b>{k[i + 1].titel}</b></a>
+          : <a class="frueher weiter" href={uebersicht(daten, a)}><span class="kapital">Fertig</span><b>Zurück zur Ausgabe</b></a>}
       </nav>
       {quelle && <Quellen belege={belege.reihenfolge} aktiv={quelle} fakten={faktKarte} zu={() => setQuelle(null)} />}
     </div>
@@ -380,8 +311,6 @@ function Entstehung({ a }: { a: Ausgabe }) {
           <p><strong>Einwände des Gegenlesers und Antworten des Autors</strong></p>
           {a.gegenlesung.map((g, j) => <p key={j}>{j + 1}. {g.einwand}<br /><em>Antwort:</em> {g.antwort}{g.geaendert ? " (geändert)" : ""}</p>)}
         </>}
-        {Object.keys(a.modelle || {}).length > 0 && <p class="meta">Modelle: {Object.entries(a.modelle).map(([r, m]) => `${r} ${m}`).join(", ")}.
-          {Object.keys(a.tokens || {}).length > 0 && ` Gemessene Tokens: ${Object.entries(a.tokens).map(([r, t]) => `${r} ${t.toLocaleString("de-CH")}`).join(", ")}.`}</p>}
       </div>
     </details>
   );

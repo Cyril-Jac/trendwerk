@@ -1,37 +1,57 @@
-// Calls: alle Prognosen der Redaktion als Zeilen (eine Zahl, Kursleiter als Spur). Einzelansicht «Antwort zuerst»:
-// Urteil in einem Satz, Zahlen, Kursleiter, These kurz und nächster Prüfpunkt auf dem ersten Bildschirm; Verlauf,
-// Fahrplan, Ausführung, Risiken, Horizonte und Haltungen zum Aufklappen; Order und Frage in einer festen Leiste.
+// Calls: alle Prognosen der Redaktion als Zeilen (eine Zahl: gegen die Welt), darunter die nächsten Prüfpunkte.
+// Einzelansicht «Antwort zuerst»: Urteil in einem Satz, zwei Zahlen, Kursleiter, These kurz und nächster Prüfpunkt auf
+// dem ersten Bildschirm; These mit Belegen, Verlauf, Fahrplan, Ausstieg, Risiken und Haltungen zum Aufklappen; Order
+// und Frage am Ende der Seite.
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { ausgabeName, offen, useApp } from "../kontext.js";
-import { AUSF, ausfuehrungText, datum, GRUND, HALTUNG, jetzt, kurs, laenge, pct, quellen, ZUSTAND } from "../format.js";
+import { AUSF, ausfuehrungText, datum, GRUND, HALTUNG, heuteIso, jetzt, kurs, laenge, pct, quellen, ZUSTAND } from "../format.js";
 import { fakten as faktenLaden, kurse as kurseLaden } from "../daten.js";
 import { belegliste, Text } from "../text.js";
 import { Diagramm, Kurschart, type Marke, type Reihe, type Stufe } from "../diagramm.js";
 import { Art, CallZeile, fahrplanStand, Haltungsmarke, Klapp, Kursleiter, Leer, Merkmale, NaechsterPunkt, Segmente, Veraenderung, Zeichen, Zeitleiste } from "../ui.js";
+import type { Daten } from "../typen.js";
 import { Quellen } from "./zeitung.js";
 import { callsGesehen, hauptzahl, letzteHaltung, neueAntworten, urteilSatz } from "../lage.js";
 import { saetze } from "../kapitel.js";
 import { indexReihe } from "../rechnen.js";
 import type { CallVoll, Fakt, Kurszeile } from "../typen.js";
 
-type Filter = "offen" | "abgeschlossen" | "alle";
+type Filter = "offen" | "abgeschlossen";
+
+/** Die nächsten Termine der offenen Calls: ablaufende Orders und Prüfpunkte des Fahrplans. */
+function termine(d: Daten) {
+  const heute = heuteIso();
+  const t: { d: string; was: string; id: string }[] = [];
+  for (const c of d.calls.filter(offen)) {
+    if (c.stand?.zustand === "order_offen" && c.ausfuehrung.gueltig_bis) t.push({ d: c.ausfuehrung.gueltig_bis, was: `${c.name}: Order läuft ab`, id: c.id });
+    for (const f of fahrplanStand(c)) if (f.urteil === "offen" || f.urteil === "faellig") t.push({ d: f.erwartet_bis, was: `${c.name}: ${f.ereignis}`, id: c.id });
+  }
+  return t.filter((x) => x.d >= heute).sort((a, b) => a.d.localeCompare(b.d)).slice(0, 4);
+}
 
 export function Calls() {
   const { daten } = useApp();
   const [f, setF] = useState<Filter>("offen");
-  const liste = daten.calls.slice().reverse().filter((c) => f === "alle" ? true : f === "offen" ? offen(c) : !offen(c));
+  const liste = daten.calls.slice().reverse().filter((c) => f === "offen" ? offen(c) : !offen(c));
   const n = { offen: daten.calls.filter(offen).length, abgeschlossen: daten.calls.filter((c) => !offen(c)).length };
   const neu = neueAntworten(daten.fragen);
+  const tl = termine(daten);
   useEffect(() => { callsGesehen(jetzt().toISOString()); }, []);
   return (
     <div class="spalte">
-      <div class="seitentitel"><h1>Calls</h1><span class="meta">{daten.calls.length} insgesamt</span></div>
+      <div class="seitentitel"><h1>Calls</h1></div>
       <Segmente<Filter> etikett="Calls filtern" wert={f} setzen={setF}
-        optionen={[["offen", `Offen (${n.offen})`], ["abgeschlossen", `Erledigt (${n.abgeschlossen})`], ["alle", "Alle"]]} />
+        optionen={[["offen", `Offen (${n.offen})`], ["abgeschlossen", `Abgeschlossen (${n.abgeschlossen})`]]} />
       {liste.length ? <ul class="call-liste abstand-o">{liste.map((c) => <li key={c.id}><CallZeile c={c} neu={neu.has(`call:${c.id}`)} /></li>)}</ul>
-        : <Leer titel={f === "offen" ? "Keine offenen Calls." : "Noch nichts erledigt."}>
+        : <Leer titel={f === "offen" ? "Keine offenen Calls." : "Noch nichts abgeschlossen."}>
           {f === "offen" ? "Die Redaktion kauft nur, wenn es Sinn ergibt. Neue Calls erscheinen in der Zeitung." : "Abgeschlossene, nicht ausgeführte und verfallene Calls erscheinen hier."}
         </Leer>}
+      {f === "offen" && tl.length > 0 && (
+        <section class="abstand-gross" aria-labelledby="termine-titel">
+          <h2 id="termine-titel" class="abschnitt-titel">Nächste Prüfpunkte</h2>
+          <ul class="zeilen termine">{tl.map((x, i) => <li key={i}><span>{datum(x.d)}</span><a href={`#/call/${x.id}`}>{x.was}</a></li>)}</ul>
+        </section>
+      )}
     </div>
   );
 }
@@ -63,7 +83,6 @@ export function CallSeite({ id }: { id: string }) {
   const theseKurz = theseSaetze.slice(0, 2).join(" ");
   const fp = fahrplanStand(c);
   const fpOffen = fp.filter((f) => f.urteil === "offen" || f.urteil === "faellig").length;
-  const gemessen = (s?.horizonte || []).filter((x) => !x.offen);
   const stufen: Stufe[] = [];
   const stopp = s?.stopp ?? c.ausstieg.stopp, ziel = s?.ziel ?? c.ausstieg.kursziel;
   if (ziel != null && c.art === "kauf") stufen.push({ wert: ziel, name: "Ziel", art: "ziel" });
@@ -78,24 +97,23 @@ export function CallSeite({ id }: { id: string }) {
     if (ag) marken.push({ d: ag.veroeffentlicht_at.slice(0, 10), text: `${ausgabeName(daten, ag.id)}: ${HALTUNG[String(x.daten.haltung)] || String(x.daten.haltung)}` });
   }
   if (s?.ausstieg) marken.push({ d: s.ausstieg.datum, text: `Ausstieg zu ${kurs(s.ausstieg.kurs, c.waehrung)}`, art: "aus" });
-  const vierfeld = s?.vierfeld?.feld ? ({ treffer: "Treffer", glueck: "Glück", pech: "Pech", fehler: "Fehler" } as Record<string, string>)[s.vierfeld.feld] : null;
   return (
     <div class="spalte call-seite">
-      <p><a href="#/calls" class="meta">← Alle Calls</a></p>
+      <p><a href="#/calls" class="meta">← Calls</a></p>
       <header class="abschnitt call-antwort">
-        <div class="etiketten"><Art art={c.art} /><span class="marke">{ZUSTAND[s?.zustand || "wartet"]}</span></div>
+        <p class="meta"><Art art={c.art} />, {ZUSTAND[s?.zustand || "wartet"]}</p>
         <h1 class={`titel-name ${laenge(c.name)}`}>{c.name}</h1>
-        <p class="meta">{c.symbol} · veröffentlicht {datum(c.veroeffentlicht_at)} in <a class="ganz" href={`#/ausgabe/${c.ausgabe_id}`}>{ausgabeName(daten, c.ausgabe_id)}</a></p>
+        <p class="meta">{c.symbol}, aus <a class="ganz" href={`#/ausgabe/${c.ausgabe_id}`}>{ausgabeName(daten, c.ausgabe_id)}</a> vom {datum(c.veroeffentlicht_at)}</p>
         <p class="urteil-satz">{urteilSatz(c, lh?.ausgabe ? ausgabeName(daten, lh.ausgabe) : null)}
           {s?.ausstieg_beschlossen && " Ausstieg beschlossen, zur nächsten Eröffnung."}</p>
-        {vierfeld && <p class="meta">Vierfeld: Kurs {s!.vierfeld!.kurs}, Begründung {s!.vierfeld!.begruendung ?? "ohne Urteil"}, also <b>{vierfeld}</b>.</p>}
-        <dl class="zahlen-zeile">
-          {h.text && <div><dt>{e && c.art === "kauf" ? (e.art === "realisiert" ? "Ergebnis" : "Seit Einstieg") : e ? "Titel" : h.etikett}</dt><dd class={h.ton ? `zahl-${h.ton}` : undefined}>{h.text}</dd></div>}
-          {e && c.art === "kauf" && <div><dt>Gegen die Welt</dt><dd><Veraenderung x={e.relativ_welt} /></dd></div>}
-          {e && c.art === "warnung" && <div><dt>Welt</dt><dd>{pct(e.welt_netto_chf)}</dd></div>}
-          {e && <div><dt>Laufzeit</dt><dd>{e.tage} Tage</dd></div>}
+        {/* Zwei Zahlen: der Massstab des Duells (gegen die Welt) und was der Titel selbst tat */}
+        {(e || h.text || s?.verpasst) && <dl class="zahlen-zeile">
+          {e && <div><dt>Gegen die Welt</dt><dd><Veraenderung x={e.relativ_welt} /></dd></div>}
+          {e && c.art === "kauf" && <div><dt>{e.art === "realisiert" ? "Ergebnis nach Kosten" : "Seit Einstieg, nach Kosten"}</dt><dd class={h.ton ? `zahl-${h.ton}` : undefined}>{h.text}</dd></div>}
+          {e && c.art === "warnung" && <div><dt>{e.art === "realisiert" ? "Titel bis zum Schluss" : "Titel seit der Warnung"}</dt><dd>{pct(e.brutto_chf)}</dd></div>}
+          {!e && h.text && <div><dt>{h.etikett.replace(/^./, (x) => x.toUpperCase())}</dt><dd>{h.text}</dd></div>}
           {!e && s?.verpasst && <div><dt>Entgangen, zählt nicht</dt><dd class="leise">{pct(s.verpasst.instrument)}</dd></div>}
-        </dl>
+        </dl>}
         <Kursleiter c={c} />
       </header>
 
@@ -107,7 +125,10 @@ export function CallSeite({ id }: { id: string }) {
       </section>
 
       <div class="klapp-liste">
-        {theseSaetze.length > 2 && belege && <Klapp titel="These mit Belegen" vorschau="Ganzer Text, Quellen antippen"><Text text={c.these} belege={belege} oeffnen={setQuelle} /></Klapp>}
+        {(theseSaetze.length > 2 || alleBelege.length > 0) && belege && <Klapp titel="These mit Belegen" vorschau={alleBelege.length ? `Ganzer Text, ${alleBelege.length === 1 ? "eine Quelle" : `${alleBelege.length} Quellen`}` : "Ganzer Text"}>
+          <Text text={c.these} belege={belege} oeffnen={setQuelle} />
+          {alleBelege.length > 0 && <button class="knopf leise klein" onClick={() => setQuelle(alleBelege[0])}>{quellen(alleBelege.length)}</button>}
+        </Klapp>}
 
         <Klapp titel="Kursverlauf" vorschau={mitStufen ? "Kurs, Stopp und Ziel; gegen Welt und Thema" : "gegen Welt und Thema"} beimOeffnen={verlaufHolen}>
           <Segmente<"kurs" | "vergleich"> etikett="Ansicht des Verlaufs" wert={sicht} setzen={setSicht} optionen={[["kurs", mitStufen ? "Kurs, Stopp, Ziel" : "Kurs"], ["vergleich", "Gegen Welt und Thema"]]} />
@@ -124,39 +145,18 @@ export function CallSeite({ id }: { id: string }) {
           <Zeitleiste c={c} ausgabeName={ausgabeName(daten, c.ausgabe_id)} />
         </Klapp>
 
-        <Klapp titel="Ausführung und Ausstieg" vorschau={[AUSF[a.typ], stopp != null && c.art === "kauf" ? `Stopp ${kurs(stopp)}` : "", ziel != null && c.art === "kauf" ? `Ziel ${kurs(ziel)}` : "", `bis ${datum(s?.horizont_bis || c.horizont_bis, false)}`].filter(Boolean).join(" · ")}>
-          <div class="tabelle-huelle" tabIndex={0} role="region" aria-label="Tabelle, seitlich verschiebbar"><table>
-            <tbody>
-              <tr><th>Ausführung</th><td>{a.typ === "limit" ? "" : `${AUSF[a.typ]}: `}{ausfuehrungText(a, c.waehrung)}</td></tr>
-              <tr><th>Einstieg</th><td>{s?.einstieg ? `${kurs(s.einstieg.kurs, c.waehrung)} am ${datum(s.einstieg.datum)} (${s.einstieg.art === "grenze" ? "zur Grenze" : "zur Eröffnung"})` : ZUSTAND[s?.zustand || "wartet"]}</td></tr>
-              {s?.letzter && !s.ausstieg && <tr><th>Schluss</th><td>{kurs(s.letzter.kurs, c.waehrung)} am {datum(s.letzter.datum)}</td></tr>}
-              <tr><th>Stopp</th><td>{kurs(stopp, c.waehrung)}</td></tr>
-              <tr><th>Ziel</th><td>{kurs(ziel, c.waehrung)}</td></tr>
-              <tr><th>Horizont</th><td>{datum(s?.horizont_bis || c.horizont_bis)}</td></tr>
-              {s?.ausstieg && <tr><th>Ausstieg</th><td>{kurs(s.ausstieg.kurs, c.waehrung)} am {datum(s.ausstieg.datum)}: {GRUND[s.ausstieg.grund] || s.ausstieg.grund}</td></tr>}
-              {s?.ausstieg_beschlossen && <tr><th>Ausstieg</th><td>beschlossen, zur nächsten Eröffnung</td></tr>}
-              <tr><th>Vergleich</th><td>Welt {c.benchmark_welt}, Thema {c.benchmark_thema}</td></tr>
-            </tbody>
-          </table></div>
-          <div class="abstand-o">{belege && <Text text={c.ausstieg.plan} belege={belege} oeffnen={setQuelle} />}</div>
-          {(c.ausstieg.signale || []).length > 0 && <><p class="kapital">Ausstiegssignale</p><ul class="lese klein">{c.ausstieg.signale!.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
+        <Klapp titel="Ausstieg" vorschau={[stopp != null && c.art === "kauf" ? `Stopp ${kurs(stopp)}` : "", ziel != null && c.art === "kauf" ? `Ziel ${kurs(ziel)}` : "", `bis ${datum(s?.horizont_bis || c.horizont_bis)}`].filter(Boolean).join(", ")}>
+          {belege && <Text text={c.ausstieg.plan} belege={belege} oeffnen={setQuelle} />}
+          {(c.ausstieg.signale || []).length > 0 && <><p class="kapital">Signale für den Ausstieg</p><ul class="lese klein">{c.ausstieg.signale!.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
+          <ul class="zeilen abstand-o">
+            <li><span>Ausführung</span><span>{a.typ === "limit" ? "" : `${AUSF[a.typ]}: `}{ausfuehrungText(a, c.waehrung)}</span></li>
+            {s?.einstieg && <li><span>Einstieg</span><span>{kurs(s.einstieg.kurs, c.waehrung)} am {datum(s.einstieg.datum)}</span></li>}
+            {s?.ausstieg && <li><span>Ausstieg</span><span>{kurs(s.ausstieg.kurs, c.waehrung)} am {datum(s.ausstieg.datum)}: {GRUND[s.ausstieg.grund] || s.ausstieg.grund}</span></li>}
+            <li><span>Horizont</span><span>{datum(s?.horizont_bis || c.horizont_bis)}</span></li>
+          </ul>
         </Klapp>
 
         <Klapp titel="Wie der Call scheitern könnte" vorschau="Die Vorab-Analyse des Autors">{belege && <Text text={c.scheitern} belege={belege} oeffnen={setQuelle} />}</Klapp>
-
-        {gemessen.length > 0 && (
-          <Klapp titel="Prognosegüte nach Horizont" vorschau={`${gemessen.length} von ${s!.horizonte.length} Horizonten gemessen`}>
-            <p class="meta">Kaufen und halten ab Einstieg, vor Kosten, in CHF.</p>
-            <div class="tabelle-huelle" tabIndex={0} role="region" aria-label="Tabelle, seitlich verschiebbar"><table class="kompakt">
-              <caption class="unsichtbar">Rendite des Titels, der Welt und des Themas je Horizont und Vorsprung gegen die Welt</caption>
-              <thead><tr><th>Horizont</th><th class="n">Titel</th><th class="n">Welt</th><th class="n">Thema</th><th class="n">Vorsprung</th></tr></thead>
-              <tbody>{s!.horizonte.map((x) => <tr key={x.h}><td class="k">{x.h.replace("M", " Mt.")}</td>
-                {x.offen ? <td colSpan={4} class="meta">ab {datum(x.bis)}</td> : <>
-                  <td class="n">{pct(x.instrument)}</td><td class="n">{pct(x.welt)}</td><td class="n">{pct(x.thema)}</td><td class="n"><Veraenderung x={x.relativ_welt} /></td></>}
-              </tr>)}</tbody>
-            </table></div>
-          </Klapp>
-        )}
 
         {haltungen.length > 0 && (
           <Klapp titel="Haltungen der Redaktion" vorschau={`${haltungen.length}, zuletzt ${HALTUNG[String(haltungen[haltungen.length - 1].daten.haltung)] || ""}`}>
@@ -172,7 +172,6 @@ export function CallSeite({ id }: { id: string }) {
         )}
       </div>
 
-      {alleBelege.length > 0 && <button class="knopf leise abstand-o" onClick={() => setQuelle(alleBelege[0])}>{quellen(alleBelege.length)}</button>}
       <div class="aktionen">
         {kaufbar && <button class="knopf" onClick={() => order({ symbol: c.symbol, name: c.name, waehrung: c.waehrung, einsatz: c.einsatz, limit: a.typ === "limit" ? a.limit : null })}><Zeichen n="order" />Order vorbereiten</button>}
         <button class="knopf leise" onClick={() => chat({ art: "call", id: c.id, titel: c.name })}><Zeichen n="frage" />Frage stellen</button>

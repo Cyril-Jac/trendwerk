@@ -5,18 +5,36 @@ import { callsZusammen } from "./daten.js";
 
 const Z = (d: string, h = "06:12") => `${d}T${h}:00Z`;
 
+// Fliesstext in Länge und Belegdichte echter Ausgaben (fast jeder Satzteil mit Beleg), erfunden
+const SAETZE = [
+  "Der Netzbetreiber im Mittleren Westen hob seine Prognose für den Spitzenbedarf bis 2030 um 18 Prozent an [F-A-2026-12-09-1], die dritte Erhöhung innert eines Jahres.",
+  "Gleichzeitig melden die Hersteller Lieferzeiten für Grosstransformatoren von mehr als drei Jahren [F-A-2026-12-09-2], während der Welt-ETF in der Woche 0,4 Prozent zulegte [D:KURS:IUSQ.DE:2026-12-08].",
+  "Ich halte diese Kombination für den wichtigsten Befund der Woche: Nachfrage, die schneller wächst als die Kapazität, ist der Stoff, aus dem Preissetzungsmacht entsteht.",
+  "Nicht belegt ist bisher, wie viel davon in den Margen ankommt; die Quartalszahlen im Januar werden es zeigen [F-A-2026-10-12-2].",
+  "Bei Helvetia Robotik stieg die operative Marge in drei Quartalen von 9 auf 14 Prozent [F-A-2026-12-09-4], die Bewertung liegt unter dem Branchenschnitt [F-A-2026-12-09-5].",
+  "Die Filialumsätze von Lumen Retail fielen im November um 4,1 Prozent [F-A-2026-12-09-3], und die Kostenbasis sinkt langsamer als der Umsatz.",
+];
+function lang(n: number): string {
+  let s = "", i = 0;
+  while (s.length < n) { s += SAETZE[i % SAETZE.length] + (i % 3 === 2 ? "\n\n" : " "); i++; }
+  return s.trim();
+}
+
 function ausgaben(): Ausgabe[] {
   const basis = { gegenlesung: [], faktenpruefung: { geprueft: 0, gestrichen: [] }, kennzahlen: {}, statut_version: "0.9",
     modelle: { autor: "claude-opus-5-5", rechercheur: "claude-sonnet-5-5", gegenleser: "claude-opus-5-5", faktenpruefer: "claude-sonnet-5-5" },
     tokens: { autor: 182400, rechercheur: 241900, gegenleser: 61200, faktenpruefer: 98400 }, probe: true, haltungen: [], diesmal_nichts: false };
   return [
     { ...basis, id: "A-2026-12-09", art: "ausgabe", nummer: 4, dachzeile: "Energie und Netze",
-      titel: "Der Engpass wandert vom Chip zur Steckdose",
-      lead: "Rechenzentren bestellen Strom schneller, als Netze wachsen. Wer Transformatoren baut, hat Auftragsbücher bis 2029. Unser Call auf Pacific Gridworks läuft, die Warnung zu Lumen Retail bleibt.",
+      titel: "Der Engpass wandert vom Chip zur Steckdose, und Helvetia Robotik muss noch auf ihren grössten Kunden warten",
+      lead: "Rechenzentren bestellen Strom schneller, als Netze wachsen: Der grösste Netzbetreiber im Mittleren Westen hob seine Prognose für den Spitzenbedarf bis 2030 um 18 Prozent an [F-A-2026-12-09-1], und Grosstransformatoren haben Lieferzeiten von mehr als drei Jahren [F-A-2026-12-09-2]. Unser Call auf Pacific Gridworks läuft, die Warnung zu Lumen Retail bleibt [F-A-2026-12-09-3]. Beim besten Kandidaten, Helvetia Robotik, steigt die Marge [F-A-2026-12-09-4], doch ein einziger Kunde steht für 38 Prozent des Umsatzes [F-A-2026-12-09-6]: Diesmal kaufe ich nicht.",
       inhalt: { abschnitte: [
-        { titel: "Was sich seit Montag geändert hat", text: "Der Netzbetreiber im Mittleren Westen hat seine Prognose für den Spitzenbedarf bis 2030 um 18 Prozent angehoben [F-A-2026-12-09-1]. Es ist die dritte Erhöhung innert eines Jahres. Gleichzeitig meldet die Branche Lieferzeiten für Grosstransformatoren von mehr als drei Jahren [F-A-2026-12-09-2].\n\nIch halte diese Kombination für den wichtigsten Befund dieser Woche: Nachfrage, die schneller wächst als die Kapazität, ist der Stoff, aus dem mehrjährige Preissetzungsmacht entsteht. **Nicht belegt** ist bisher, wie viel davon in den Margen ankommt; die nächsten Quartalszahlen werden es zeigen." },
-        { titel: "Unsere offenen Calls", text: "Pacific Gridworks schloss gestern bei 64.20 USD [D:KURS:PGW:2026-12-08], rund 9 Prozent über unserem Einstieg. Die These hält: Der Auftragsbestand stieg im letzten Quartal auf 11.4 Mrd. USD [F-A-2026-10-12-2]. Der Stopp bleibt, das Ziel auch.\n\nZur Warnung auf Lumen Retail: Die Filialumsätze fielen im November erneut [F-A-2026-12-09-3]. Wir bleiben dabei.\n\nDie Order auf Nordlicht Halbleiter ist noch nicht ausgeführt [C-0003]. Das Limit bleibt; ein höherer Preis wäre der Lage nicht angemessen." },
-        { titel: "Der beste Kandidat: Helvetia Robotik", text: "Helvetia Robotik baut Antriebe für Lagerroboter und hat ihre Marge in drei Quartalen von 9 auf 14 Prozent gesteigert [F-A-2026-12-09-4]. Die Bewertung liegt mit dem 21-Fachen des erwarteten Gewinns unter dem Durchschnitt der Branche [F-A-2026-12-09-5].\n\nTrotzdem kaufen wir heute nicht. Der grösste Kunde macht 38 Prozent des Umsatzes aus [F-A-2026-12-09-6], und dessen Investitionsplan für 2027 ist noch offen. Erscheint er im Januar mit einem höheren Budget, ändert sich das Urteil." },
+        { titel: "Was sich seit Montag geändert hat", text: lang(3300) },
+        { titel: "Unsere offenen Calls: Pacific Gridworks läuft, Lumen Retail bleibt eine Warnung", text: "Pacific Gridworks schloss gestern bei 64.20 USD [D:KURS:PGW:2026-12-08], rund 9 Prozent über unserem Einstieg. Die These hält: Der Auftragsbestand stieg im letzten Quartal auf 11.4 Mrd. USD [F-A-2026-10-12-2]. Der Stopp bleibt, das Ziel auch.\n\nZur Warnung auf Lumen Retail: Die Filialumsätze fielen im November erneut [F-A-2026-12-09-3]. Wir bleiben dabei.\n\nDie Order auf Nordlicht Halbleiter ist noch nicht ausgeführt [C-0003]. Das Limit bleibt; ein höherer Preis wäre der Lage nicht angemessen.\n\n" + lang(2600) },
+        { titel: "Was diese Woche zählt", text: lang(2100) },
+        { titel: "Die Kandidaten", text: lang(3500) },
+        { titel: "Der beste Kandidat: Helvetia Robotik, heute nein", text: "Helvetia Robotik baut Antriebe für Lagerroboter und hat ihre Marge in drei Quartalen von 9 auf 14 Prozent gesteigert [F-A-2026-12-09-4]. Die Bewertung liegt mit dem 21-Fachen des erwarteten Gewinns unter dem Durchschnitt der Branche [F-A-2026-12-09-5].\n\nTrotzdem kaufen wir heute nicht. Der grösste Kunde macht 38 Prozent des Umsatzes aus [F-A-2026-12-09-6], und dessen Investitionsplan für 2027 ist noch offen. Erscheint er im Januar mit einem höheren Budget, ändert sich das Urteil.\n\n" + lang(2900) },
+        { titel: "Warum diesmal nichts", text: lang(980) },
       ] },
       bester_kandidat: { symbol: "HRB.SW", name: "Helvetia Robotik", kaufen: false, begruendung: "Marge und Bewertung sprechen dafür, die Abhängigkeit vom grössten Kunden dagegen. Erst dessen Budget für 2027 entscheidet; bis dahin ist der Einsatz nicht gerechtfertigt." },
       haltungen: [
@@ -30,8 +48,9 @@ function ausgaben(): Ausgabe[] {
       ],
       faktenpruefung: { geprueft: 21, gestrichen: [{ satz: "Die Branche wächst seit zehn Jahren zweistellig.", grund: "ohne Beleg" }] },
       kennzahlen: { aussagen_geprueft: 21, aussagen_gestrichen: 1, haltungen_noetig: 4, haltungen_fehlend: 0, kandidat_klar: true,
-        kurz: ["Rechenzentren bestellen Strom schneller, als Netze wachsen [F-A-2026-12-09-1].", "Pacific Gridworks liegt 9 Prozent über dem Einstieg, alle drei Calls bleiben.",
-          "Helvetia Robotik ist der beste Kandidat, aber erst nach dem Budget des grössten Kunden."],
+        kurz: ["Rechenzentren bestellen Strom schneller, als Netze wachsen: Der Spitzenbedarf bis 2030 steigt um 18 Prozent [F-A-2026-12-09-1], Transformatoren haben über drei Jahre Lieferzeit [F-A-2026-12-09-2].",
+          "Pacific Gridworks liegt 9 Prozent über dem Einstieg [D:KURS:PGW:2026-12-08]; alle drei offenen Calls bleiben, wie sie sind.",
+          "Bester Kandidat ist Helvetia Robotik [F-A-2026-12-09-4], doch ein Kunde steht für 38 Prozent des Umsatzes [F-A-2026-12-09-6]: nein, erst nach dessen Budget im Januar."],
         kandidaten: [{ name: "Helvetia Robotik", symbol: "HRB.SW", urteil: "bedingt", grund: "Marge steigt, aber zu abhängig vom grössten Kunden." },
           { name: "Erfundene Kabelwerke", symbol: "EKW.DE", urteil: "nein", grund: "Bewertung schon über dem Branchenschnitt." }] },
       veroeffentlicht_at: Z("2026-12-09") },
@@ -171,17 +190,30 @@ export function beispiel(): Daten {
   const leerZ = { ...zeugnis, n_calls: 0, ausgefuehrt: 0, text: "Noch keine Calls." };
   const pos = [
     { saxo: "WLT:xswx", yahoo: "WLT.SW", name: "Erfundener Welt-ETF", art: "ETF", topf: "kern", waehrung: "CHF", menge: 120, kurs: 41.2, wert_chf: 4944, engagement_chf: 4944, hebel: 1, gewicht: 0.412, einstand_chf: 4500, gv_chf: 444, gv_pct: 0.09867, thema: "Welt-Aktien", region: "Welt",
-      zerlegung: { art: "kasse", kurs_chf: 444, waehrung_chf: 0, kosten_chf: 9, finanzierung_chf: null, total_chf: 435, investiert_chf: 4509, pct: 0.09647, vollstaendig: true, kauf_von: "2025-03-05", kauf_bis: "2025-06-05", fx_kauf: 1, fx_jetzt: 1, saxo_gv_chf: 444 } },
+      zerlegung: { art: "kasse", kurs_chf: 444, waehrung_chf: 0, kosten_chf: 9, finanzierung_chf: null, total_chf: 435, investiert_chf: 4509, pct: 0.09647, vollstaendig: true, einstandskurs: 37.5, kauf_von: "2025-03-05", kauf_bis: "2025-06-05", fx_kauf: 1, fx_jetzt: 1, saxo_gv_chf: 444 } },
     { saxo: "PGW:xnas", yahoo: "PGW", name: "Pacific Gridworks", art: "Aktie", topf: "trading", waehrung: "USD", menge: 30, kurs: 64.2, wert_chf: 1541, engagement_chf: 1541, hebel: 1, gewicht: 0.128, einstand_chf: 1420, gv_chf: 121, gv_pct: 0.08521, thema: "Netze und Energie", region: "USA", benchmark: "GRDX", seit: "2026-10-12", welt_seit_kauf: 0.004, thema_seit_kauf: 0.031,
-      zerlegung: { art: "kasse", kurs_chf: 121, waehrung_chf: -76.84, kosten_chf: 6.2, finanzierung_chf: null, total_chf: 37.96, investiert_chf: 1503.04, pct: 0.02526, vollstaendig: true, kauf_von: "2026-10-12", kauf_bis: "2026-10-12", fx_kauf: 0.84, fx_jetzt: 0.8001, saxo_gv_chf: 121 } },
+      zerlegung: { art: "kasse", kurs_chf: 121, waehrung_chf: -76.84, kosten_chf: 6.2, finanzierung_chf: null, total_chf: 37.96, investiert_chf: 1503.04, pct: 0.02526, vollstaendig: true, einstandskurs: 58.9, kauf_von: "2026-10-12", kauf_bis: "2026-10-12", fx_kauf: 0.84, fx_jetzt: 0.8001, saxo_gv_chf: 121 } },
     { saxo: "HRB:xswx", yahoo: "HRB.SW", name: "Helvetia Robotik", art: "Aktie", topf: "trading", waehrung: "CHF", menge: 14, kurs: 88.4, wert_chf: 1238, engagement_chf: 1238, hebel: 1, gewicht: 0.103, einstand_chf: 1310, gv_chf: -72, gv_pct: -0.05496, thema: "Robotik", region: "Schweiz",
-      zerlegung: { art: "kasse", kurs_chf: -72, waehrung_chf: 0, kosten_chf: 7.1, finanzierung_chf: null, total_chf: -79.1, investiert_chf: 1317.1, pct: -0.06006, vollstaendig: true, kauf_von: "2026-02-10", kauf_bis: "2026-02-10", fx_kauf: 1, fx_jetzt: 1, saxo_gv_chf: -72 } },
+      zerlegung: { art: "kasse", kurs_chf: -72, waehrung_chf: 0, kosten_chf: 7.1, finanzierung_chf: null, total_chf: -79.1, investiert_chf: 1317.1, pct: -0.06006, vollstaendig: true, einstandskurs: 93.6, kauf_von: "2026-02-10", kauf_bis: "2026-02-10", fx_kauf: 1, fx_jetzt: 1, saxo_gv_chf: -72 } },
     { saxo: "NRD:xcse", yahoo: "NRD.CO", name: "Erfundene Nordic Pharma", art: "Aktie", topf: "trading", waehrung: "DKK", menge: 9, kurs: 610, wert_chf: 702, engagement_chf: 702, hebel: 1, gewicht: 0.0585, einstand_chf: 980, gv_chf: -278, gv_pct: -0.28367, thema: "Gesundheit", region: "Europa",
       zerlegung: { art: "kasse", kurs_chf: -278, waehrung_chf: 32.22, kosten_chf: 5.4, finanzierung_chf: null, total_chf: -251.18, investiert_chf: 953.18, pct: -0.26352, vollstaendig: true, kauf_von: "2025-12-29", kauf_bis: "2025-12-29", fx_kauf: 0.122, fx_jetzt: 0.12787, saxo_gv_chf: -278 } },
     { saxo: "SLR:xetr", yahoo: "SLR.DE", name: "Erfundene Solar CFD", art: "CFD", topf: "trading", waehrung: "EUR", menge: 20, kurs: 52, wert_chf: -40, engagement_chf: 980, hebel: 1, gewicht: 0.0817, einstand_chf: 0, gv_chf: -40, gv_pct: null, thema: "Netze und Energie", region: "Europa",
       zerlegung: { art: "cfd", kurs_chf: -40, waehrung_chf: null, kosten_chf: 15, finanzierung_chf: null, total_chf: -55, investiert_chf: null, pct: null, vollstaendig: true, kauf_von: "2026-11-02" } },
   ];
-  const depot = { stand: "2026-12-08", berechnet: "2026-12-08", depotwert_chf: 12000, cash_chf: 3615, cash_quote: 0.301, engagement_chf: 9405, hebel: 0.78, positionen: pos, anzahl: 5, top5_gewicht: 0.78,
+  const mehr: [string, string, string, string, number, number][] = [
+    ["Erfundener Hang Seng Biotech Index ETF", "ETF", "HKD", "Gesundheit", 412, -61], ["Erfundener MSCI USA Daily Leveraged UCITS ETF", "ETF", "EUR", "Welt-Aktien", 2380, 318],
+    ["Lithografie Systeme Holding NV", "Aktie", "EUR", "Halbleiter", 1210, 145], ["Orbit Mobilfunk Satelliten Inc.", "Aktie", "USD", "Raumfahrt", 640, 212],
+    ["Kernbrennstoff Kanada Corporation", "CFD", "USD", "Energie", 15, -88], ["Erfundene Energietechnik AG", "CFD", "EUR", "Netze und Energie", 22, 131],
+    ["Suchmaschinen Holding Inc. Class A", "Aktie", "USD", "Software", 1490, 96], ["Erfundener MSCI China Accumulating UCITS ETF", "ETF", "USD", "China", 530, -142],
+    ["Seltene Erden Materialien Inc.", "Aktie", "CAD", "Rohstoffe", 380, -54],
+  ];
+  mehr.forEach(([name, art, w, thema, wert, gv], i) => pos.push({ ...pos[1], saxo: `X${i}:xnas`, yahoo: `X${i}.TEST`, name, art, waehrung: w, thema, region: "Welt",
+    topf: "trading", wert_chf: wert, engagement_chf: art === "CFD" ? 600 + 90 * i : wert, gv_chf: gv, gv_pct: gv / Math.max(1, wert - gv), benchmark: undefined, seit: undefined,
+    zerlegung: { art: art === "CFD" ? "cfd" : "kasse", kurs_chf: gv + 6, waehrung_chf: art === "CFD" ? null : 0, kosten_chf: 6, finanzierung_chf: null, total_chf: gv,
+      investiert_chf: art === "CFD" ? null : wert - gv, pct: art === "CFD" ? null : gv / (wert - gv), vollstaendig: true, kauf_von: "2026-03-02" } } as unknown as typeof pos[number]));
+  const summe = pos.reduce((s, p) => s + p.wert_chf, 0) + 3615;
+  for (const p of pos) p.gewicht = Math.round((p.engagement_chf / summe) * 1e4) / 1e4;
+  const depot = { stand: "2026-12-08", berechnet: "2026-12-08", depotwert_chf: summe, cash_chf: 3615, cash_quote: Math.round((3615 / summe) * 1e4) / 1e4, engagement_chf: 9405, hebel: 0.78, positionen: pos, anzahl: pos.length, top5_gewicht: 0.78,
     nach: { thema: [{ name: "Welt-Aktien", chf: 4944, gewicht: 0.412 }, { name: "Netze und Energie", chf: 2521, gewicht: 0.21 }, { name: "Robotik", chf: 1238, gewicht: 0.103 }, { name: "Gesundheit", chf: 702, gewicht: 0.0585 }],
       region: [{ name: "Welt", chf: 4944, gewicht: 0.412 }, { name: "USA", chf: 1541, gewicht: 0.128 }, { name: "Europa", chf: 1682, gewicht: 0.14 }, { name: "Schweiz", chf: 1238, gewicht: 0.103 }],
       waehrung: [{ name: "CHF", chf: 6182, gewicht: 0.515 }, { name: "USD", chf: 1541, gewicht: 0.128 }, { name: "EUR", chf: 980, gewicht: 0.082 }, { name: "DKK", chf: 702, gewicht: 0.0585 }],

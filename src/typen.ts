@@ -74,6 +74,8 @@ export interface Zerlegung {
   art: "kasse" | "cfd"; kurs_chf: number; waehrung_chf: number | null; kosten_chf: number | null; finanzierung_chf: number | null;
   total_chf: number; investiert_chf: number | null; pct: number | null; vollstaendig: boolean; kauf_von?: string | null; kauf_bis?: string | null;
   fx_kauf?: number; fx_jetzt?: number; saxo_gv_chf?: number;
+  /** Durchschnittlicher Kaufkurs der offenen Lose in der Währung des Titels (aus den Saxo-Trades), sonst null */
+  einstandskurs?: number | null;
 }
 export interface Teil { name: string; chf: number; gewicht: number | null }
 export interface DepotAnalyse {

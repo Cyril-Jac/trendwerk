@@ -1,11 +1,12 @@
-// Betrieb: Läufe mit Modellen und gemessenen Tokens, Statut (in Kraft, Vorschläge mit Ja/Nein), Datenqualität, Einstellungen.
+// Betrieb: oben, was auf dich wartet (Statut-Vorschlag, fehlende Schlüssel), dann der Stand (letzter Lauf je Art,
+// Datenqualität, Qualität der Redaktion), dann die Einstellungen. Tokens und Modelle bleiben im Hintergrund gespeichert.
 import { useEffect, useState } from "preact/hooks";
-import { useApp } from "../kontext.js";
+import { useApp, zeugnis as zeugnisVon } from "../kontext.js";
 import { einstellungSetzen, quellenSchluesselSetzen, quellenSchluesselStand, statutEntscheiden, vergessen, client, TEST } from "../daten.js";
 import type { QuelleSchluessel } from "../daten.js";
-import { chf, datum, wann } from "../format.js";
-import { Blatt, Hinweis } from "../ui.js";
-import type { Statut } from "../typen.js";
+import { anteil, chf, datum, wann } from "../format.js";
+import { Blatt, Hinweis, Klapp } from "../ui.js";
+import type { Lauf, Statut } from "../typen.js";
 
 const LAUF: Record<string, string> = { ausgabe: "Redaktion: Ausgabe", eilmeldung: "Redaktion: Eilmeldung", quartal: "Ombudsmann", these: "Redaktion: These",
   auskunft: "Auskunft", "werk-alles": "Werk: Kurse, Bewertung, Depot", "werk-markt": "Werk: Kurse und Bewertung", "werk-depot": "Werk: Depot", "werk-daten": "Werk: Datenfakten" };
@@ -23,7 +24,8 @@ const QUELLEN: [string, string][] = [["ezb_devisen", "EZB (Devisen)"], ["six", "
 function quelleText(q?: { geprueft?: number; status?: string }): string {
   if (!q) return "kein Stand";
   const s = QUELLE[q.status || ""] || q.status || "kein Stand";
-  return q.status === "ok" ? `${q.geprueft ?? 0} Reihen geprüft` : s;
+  const n = q.geprueft ?? 0;
+  return q.status === "ok" ? `${n} ${n === 1 ? "Reihe" : "Reihen"} geprüft` : s;
 }
 
 export function Betrieb() {
@@ -41,10 +43,15 @@ export function Betrieb() {
     const w = Object.fromEntries(Object.entries(e).map(([k, v]) => [k, Number(v) || 0]));
     try { await einstellungSetzen("einsatz_chf", w); setMeldung("Gespeichert."); await neuLaden(); } catch (x) { setMeldung(`Nicht gespeichert: ${(x as Error).message}`); }
   };
-  const tokensSumme = (t: Record<string, number>) => Object.values(t || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+  // Je Art nur der letzte Lauf; Fehler der letzten sieben Tage zusätzlich
+  const letzte: Lauf[] = [];
+  for (const l of daten.laeufe) if (!letzte.some((x) => x.art === l.art)) letzte.push(l);
+  const woche = Date.now() - 7 * 864e5;
+  const fehler = daten.laeufe.filter((l) => l.status === "fehler" && !letzte.includes(l) && Date.parse(l.start_at) > woche);
+  const za = zeugnisVon(daten), q = za?.probe.qualitaet || za?.offiziell.qualitaet;
   return (
     <div class="spalte">
-      <div class="seitentitel"><h1>Betrieb</h1><button class="knopf leise" onClick={() => neuLaden()}>Neu laden</button></div>
+      <div class="seitentitel"><h1>Betrieb</h1><button class="knopf leise klein" onClick={() => neuLaden()}>Neu laden</button></div>
 
       {vorschlaege.map((s) => (
         <div key={s.version} class="abschnitt">
@@ -55,40 +62,43 @@ export function Betrieb() {
       ))}
 
       <section aria-labelledby="laeufe">
-        <h2 id="laeufe" class="abschnitt-titel">Läufe</h2>
-        <p class="meta">Redaktion Mo, Mi, Fr ab 4:47; Eilmeldung an Börsentagen um 23:53; Auskunft um 7:41, 12:41, 18:41 und 21:41; Werk nach US-Börsenschluss.</p>
+        <h2 id="laeufe" class="abschnitt-titel">Letzte Läufe</h2>
         <ul class="liste-schlicht">
-          {daten.laeufe.map((l) => (
+          {[...letzte, ...fehler].map((l) => (
             <li key={l.id}>
               <div class="zeile"><strong>{LAUF[l.art] || l.art}</strong><span class={`marke${l.status === "fehler" ? " verlust" : l.status === "teilweise" ? " achtung" : ""}`}>{STATUS[l.status] || l.status}</span></div>
               <div class="meta">{wann(l.start_at)}{l.ende_at ? ` bis ${wann(l.ende_at).replace(/^.*, /, "")}` : ""}{l.text ? `; ${l.text}` : ""}</div>
-              {tokensSumme(l.tokens) > 0 && <div class="meta">Gemessene Tokens: {Object.entries(l.tokens).map(([r, t]) => `${r} ${Number(t).toLocaleString("de-CH")}`).join(", ")}</div>}
             </li>
           ))}
           {!daten.laeufe.length && <li class="meta">Noch keine Läufe.</li>}
         </ul>
+        <p class="meta">Redaktion Mo, Mi, Fr ab 4:47; Eilmeldung an Börsentagen um 23:53; Auskunft um 7:41, 12:41, 18:41 und 21:41; Werk nach US-Börsenschluss.</p>
       </section>
 
-      <hr class="trenner" />
-      <section aria-labelledby="statut">
-        <h2 id="statut" class="abschnitt-titel">Statut</h2>
-        {inKraft ? <p>In Kraft: Fassung {inKraft.version}{inKraft.version.startsWith("0.") ? " (Probebetrieb)" : ""}, seit {datum(inKraft.entschieden_at || inKraft.vorgeschlagen_at)}. <button class="knopf leise klein" onClick={() => setStatut(inKraft)}>Lesen</button></p> : <p class="meta">Kein Statut in Kraft.</p>}
-      </section>
+      <div class="klapp-liste abstand-gross">
+        <Klapp titel="Datenqualität" vorschau={dq ? `${dq.gegengeprueft} von ${dq.reihen} Kursreihen mit Zweitquelle geprüft, ${dq.abweichung_ueber_2_prozent ? `${dq.abweichung_ueber_2_prozent} mit Abweichung über 2 %` : "keine Abweichung über 2 %"}` : "Noch kein Werk-Lauf"}>
+          {dq && <p class="meta">Stand {datum(dq.stand)}; {dq.ohne_yahoo} Reihen ohne Antwort von Yahoo.</p>}
+          {dq?.quellen ? <ul class="zeilen abstand-o">{QUELLEN.filter(([k]) => dq.quellen![k]).map(([k, n]) =>
+            <li key={k}><span>{n}</span><span>{quelleText(dq.quellen![k])}</span></li>)}</ul> : null}
+          {dq?.auffaellig?.length ? <>
+            <h3 class="abstand-o">Abweichungen über 0.5 %</h3>
+            <ul class="zeilen">{dq.auffaellig.map((a) => <li key={a.symbol + a.datum}><span>{a.symbol}, {datum(a.datum)}, {a.quelle}</span><span>{a.abw > 0 ? "+" : ""}{a.abw.toFixed(2)} %</span></li>)}</ul>
+          </> : null}
+        </Klapp>
+        {q && <Klapp titel="Qualität der Redaktion" vorschau={`${anteil(q.halluzinationsrate)} der Aussagen beanstandet, ${q.haltungen_fehlend ? `${q.haltungen_fehlend} Haltungen fehlen` : "keine Haltung fehlt"}`}>
+          <ul class="zeilen">
+            <li><span>Beanstandete Aussagen</span><span>{q.aussagen_gestrichen} von {q.aussagen_geprueft} ({anteil(q.halluzinationsrate)})</span></li>
+            <li><span>Fehlende Haltungen</span><span>{q.haltungen_fehlend} von {q.haltungen_noetig} ({anteil(q.laehmungsrate)})</span></li>
+            <li><span>Klarer Entscheid zum besten Kandidaten</span><span>{anteil(q.kandidat_klar_quote)}</span></li>
+            <li><span>Ausgaben ohne neuen Kauf</span><span>{anteil(q.diesmal_nichts_quote)}</span></li>
+          </ul>
+        </Klapp>}
+        <Klapp titel="Statut" vorschau={inKraft ? `Fassung ${inKraft.version}${inKraft.version.startsWith("0.") ? ", Probebetrieb" : ""}, seit ${datum(inKraft.entschieden_at || inKraft.vorgeschlagen_at)}` : "Kein Statut in Kraft"}>
+          {inKraft && <button class="knopf leise" onClick={() => setStatut(inKraft)}>Statut {inKraft.version} lesen</button>}
+        </Klapp>
+      </div>
 
-      <hr class="trenner" />
-      <section aria-labelledby="dq">
-        <h2 id="dq" class="abschnitt-titel">Datenqualität</h2>
-        {dq ? <p>Stand {datum(dq.stand)}: {dq.reihen} Kursreihen, {dq.gegengeprueft} mit Zweitquelle geprüft, {dq.abweichung_ueber_2_prozent} mit Abweichung über 2 %, {dq.ohne_yahoo} ohne Antwort von Yahoo.</p> : <p class="meta">Noch kein Werk-Lauf.</p>}
-        {dq?.quellen ? <ul class="zeilen abstand-o">{QUELLEN.filter(([k]) => dq.quellen![k]).map(([k, n]) =>
-          <li key={k}><span>{n}</span><span>{quelleText(dq.quellen![k])}</span></li>)}</ul> : null}
-        {dq?.auffaellig?.length ? <>
-          <h3>Abweichungen über 0.5 %</h3>
-          <ul class="zeilen">{dq.auffaellig.map((a) => <li key={a.symbol + a.datum}><span>{a.symbol} · {datum(a.datum)} · {a.quelle}</span><span>{a.abw > 0 ? "+" : ""}{a.abw.toFixed(2)} %</span></li>)}</ul>
-        </> : dq?.quellen ? <p class="meta">Keine Abweichung über 0.5 % zwischen Yahoo und den Zweitquellen.</p> : null}
-      </section>
-
-      <hr class="trenner" />
-      <section aria-labelledby="einst">
+      <section aria-labelledby="einst" class="abstand-gross">
         <h2 id="einst" class="abschnitt-titel">Einsatz in der Ordermaske</h2>
         <p class="meta">Der Autor nennt den Einsatz in Worten, weil er dein Depot nicht kennt. Hier legst du fest, welcher Betrag die Ordermaske vorschlägt.</p>
         <form onSubmit={speichern} class="felder drei">
@@ -98,15 +108,14 @@ export function Betrieb() {
           <button class="knopf" type="submit">Speichern</button>
         </form>
         {meldung && <p class="meta" role="status">{meldung}</p>}
-        <p class="meta">Aktuell: klein {chf(einsatz.klein)}, normal {chf(einsatz.normal)}, gross {chf(einsatz.gross)}.</p>
+        <p class="meta">Gespeichert: klein {chf(einsatz.klein)}, normal {chf(einsatz.normal)}, gross {chf(einsatz.gross)}.</p>
       </section>
 
-      <hr class="trenner" />
       <QuellenSchluessel />
 
       <hr class="trenner" />
       <section>
-        <p class="meta">Daten geladen {wann(daten.geladen)}. Trendwerk 3.4.</p>
+        <p class="meta">Daten geladen {wann(daten.geladen)}. Trendwerk 3.5.</p>
         {!TEST && <button class="knopf leise" onClick={async () => { try { await client().auth.signOut(); } catch { /* offline */ } vergessen(); location.reload(); }}>Abmelden</button>}
       </section>
 
@@ -139,7 +148,7 @@ function StatutBlatt({ s, zu }: { s: Statut; zu: () => void }) {
 const SCHLUESSEL: { n: QuelleSchluessel; k: "massive" | "eodhd" | "sec"; name: string; wo: string; url: string }[] = [
   { n: "massive_apikey", k: "massive", name: "Massive (US-Aktien)", wo: "Dashboard → Keys → «Copy to Clipboard»", url: "https://massive.com/dashboard/keys" },
   { n: "eodhd_apikey", k: "eodhd", name: "EODHD (Europa, Kanada, SMI)", wo: "Dashboard → «API token» markieren und kopieren", url: "https://eodhd.com/cp/dashboard" },
-  { n: "sec_kontakt", k: "sec", name: "SEC-Kontakt", wo: "deine E-Mail; die SEC verlangt einen Absender", url: "https://www.sec.gov/os/accessing-edgar-data" },
+  { n: "sec_kontakt", k: "sec", name: "Kontakt für die SEC", wo: "Regeln der SEC: Abrufe brauchen eine Absenderadresse, eine Wegwerfadresse genügt", url: "https://www.sec.gov/os/accessing-edgar-data" },
 ];
 function QuellenSchluessel() {
   const [stand, setStand] = useState<{ massive?: string | null; eodhd?: string | null; sec?: string | null } | null>(null);
@@ -158,17 +167,19 @@ function QuellenSchluessel() {
     }
   };
   return (
-    <section aria-labelledby="qs">
+    <section aria-labelledby="qs" class="abstand-gross">
       <h2 id="qs" class="abschnitt-titel">Schlüssel für Datenquellen</h2>
-      <p class="meta">Zweitquellen für die Kurse und der Absender für die SEC; nie angezeigt.</p>
+      <p class="meta">Zweitquellen für die Kurse und der Absender für die SEC. Nur der nächtliche Lauf liest sie; angezeigt werden sie nie.</p>
       {SCHLUESSEL.map((s) => (
         <form key={s.n} class="felder abstand-o" onSubmit={(e) => speichern(e, s.n)}>
           <label class="feld">{s.name}: {stand?.[s.k] ? `hinterlegt seit ${datum(stand[s.k]!)}` : "fehlt"}
-            <input type={s.k === "sec" ? "email" : "password"} autoComplete="off" spellcheck={false} placeholder={s.k === "sec" ? "E-Mail-Adresse" : "Schlüssel einfügen"} value={wert[s.n] || ""}
-              onInput={(x) => setWert({ ...wert, [s.n]: (x.target as HTMLInputElement).value })} />
+            <span class="reihe">
+              <input type={s.k === "sec" ? "email" : "password"} autoComplete="off" spellcheck={false} placeholder={s.k === "sec" ? "E-Mail-Adresse" : "Schlüssel einfügen"} value={wert[s.n] || ""}
+                onInput={(x) => setWert({ ...wert, [s.n]: (x.target as HTMLInputElement).value })} />
+              {(wert[s.n] || "").trim() && <button class="knopf" type="submit">Speichern</button>}
+            </span>
           </label>
-          <p class="meta">Wo: <a href={s.url} target="_blank" rel="noopener noreferrer">{s.wo}</a></p>
-          <button class="knopf" type="submit" disabled={!(wert[s.n] || "").trim()}>Speichern</button>
+          <p class="meta"><a href={s.url} target="_blank" rel="noopener noreferrer">{s.wo}</a></p>
         </form>
       ))}
       {meldung && <p class="meta" role="status">{meldung}</p>}

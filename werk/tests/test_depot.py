@@ -109,6 +109,16 @@ def test_zerlegung_kurs_waehrung_kosten_und_cfd():
     # ohne passende Lose: Saxos Zahlen, als unvollständig markiert
     f = zerlegung({"art": "Aktie", "menge": 3, "kurs": 50, "wert_chf": 120, "gv_chf": -30, "einstand_chf": 150}, [])
     assert (f["total_chf"], f["pct"], f["vollstaendig"], f["waehrung_chf"]) == (-30, -0.2, False, None)
+    # Einstandskurs: Kaufkurs der offenen Lose in der Währung des Titels; ohne passende Lose keiner
+    assert (z["einstandskurs"], e["einstandskurs"], c["einstandskurs"], f["einstandskurs"]) == (100, 200, 90, None)
+
+
+def test_einstandskurs_fifo_nach_teilverkauf():
+    from werk.depot import einstandskurs
+    offen = [{"rest": 4, "preis": 100.0}, {"rest": 6, "preis": 120.0}]
+    assert einstandskurs(offen, 10) == 112.0
+    assert einstandskurs(offen, 12) is None                     # Lose decken die Menge nicht: lieber keiner als ein falscher
+    assert einstandskurs([{"rest": 5, "preis": None}], 5) is None
 
 
 def test_gv_pct_als_bruch_aus_franken():
