@@ -58,7 +58,7 @@ export async function laden() {
         return beispiel();
     }
     const s = client();
-    const [ausgaben, calls, ereignisse, stand, zt, fragen, anfragen, laeufe, statut, einst, inst] = await Promise.all([
+    const [ausgaben, calls, ereignisse, stand, zt, fragen, anfragen, laeufe, statut, einst, inst, edgar] = await Promise.all([
         alle((a, b) => s.from("zt_ausgaben").select("*").order("veroeffentlicht_at", { ascending: false }).range(a, b)),
         alle((a, b) => s.from("zt_calls").select("*").order("id").range(a, b)),
         alle((a, b) => s.from("zt_call_ereignisse").select("*").order("id").range(a, b)),
@@ -70,14 +70,20 @@ export async function laden() {
         q(s.from("zt_statut").select("*").order("vorgeschlagen_at", { ascending: false })),
         q(s.from("zt_einstellungen").select("schluessel,wert")),
         q(s.from("zt_instrumente").select("symbol,name,waehrung,thema,region,benchmark,saxo,handelbar,umsatz_chf")),
+        q(s.from("zt_daten").select("schluessel,datum,wert,url")
+            .eq("quelle", "edgar").order("datum", { ascending: false }).limit(80)).catch(() => []),
     ]);
+    const insider = {};
+    for (const z of edgar)
+        if (!insider[z.schluessel])
+            insider[z.schluessel] = { ...z.wert, datum: z.datum, url: z.url };
     const standKarte = {};
     for (const z of zt)
         standKarte[z.schluessel] = { ...z.daten, _aktualisiert_at: z.aktualisiert_at };
     const d = {
         ausgaben, calls: callsZusammen(calls, ausgaben, ereignisse, stand.filter((x) => x.quelle === "autor")), stand: standKarte,
         fragen, anfragen, anfrage_stand: Object.fromEntries(stand.filter((x) => x.quelle === "anfrage").map((x) => [x.id, x.daten])),
-        laeufe, statut, einstellungen: Object.fromEntries(einst.map((e) => [e.schluessel, e.wert])), instrumente: inst, geladen: new Date().toISOString(),
+        laeufe, statut, einstellungen: Object.fromEntries(einst.map((e) => [e.schluessel, e.wert])), instrumente: inst, geladen: new Date().toISOString(), insider,
     };
     speichern(d);
     return d;

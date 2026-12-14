@@ -139,3 +139,26 @@ export function gvSumme(ps) {
     s.kasse.pct = s.kasse.investiert > 0 ? s.kasse.total / s.kasse.investiert : null;
     return s;
 }
+export function depotTag(zeilen) {
+    const mit = zeilen.filter((z) => z.tag);
+    if (!mit.length)
+        return null;
+    const datum = mit.map((z) => z.tag.datum).sort().pop();
+    const chf = Math.round(mit.reduce((s, z) => s + z.tag.chf, 0) * 100) / 100;
+    const vorher = mit.reduce((s, z) => s + z.p.wert_chf, 0) - chf;
+    const sortiert = mit.slice().sort((a, b) => b.tag.chf - a.tag.chf);
+    const hoch = sortiert[0].tag.chf >= 0.5 ? sortiert[0] : null, tief = sortiert[sortiert.length - 1].tag.chf <= -0.5 ? sortiert[sortiert.length - 1] : null;
+    return { datum, chf, pct: vorher > 0 ? chf / vorher : null, hoch, tief, n: mit.length };
+}
+export function anteilAmDepot(p, depotwert) { return p.art === "CFD" || depotwert <= 0 ? null : p.wert_chf / depotwert; }
+export function anteileNach(ps, cash, sicht) {
+    const m = new Map();
+    let summe = Math.max(0, cash);
+    for (const p of ps) {
+        const k = (sicht === "thema" ? p.thema : sicht === "region" ? p.region : sicht === "waehrung" ? (p.waehrung || "CHF").toUpperCase() : p.art) || "ohne Zuordnung";
+        const e = Math.abs(p.engagement_chf || p.wert_chf || 0);
+        m.set(k, (m.get(k) || 0) + e);
+        summe += e;
+    }
+    return { teile: [...m].map(([name, w]) => ({ name, gewicht: summe > 0 ? w / summe : null })), cash: summe > 0 ? Math.max(0, cash) / summe : null };
+}

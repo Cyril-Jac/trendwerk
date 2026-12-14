@@ -15,7 +15,7 @@ WURZEL = Path(__file__).resolve().parents[2]
 BILDER = Path(__file__).parent / "bilder"
 ERGEBNIS = Path(__file__).parent / "ergebnis"
 AXE = WURZEL / "node_modules" / "axe-core" / "axe.min.js"
-SEITEN = ["", "calls", "call/C-0001", "call/C-0003", "depot", "duell", "betrieb", "ausgabe/E-2026-12-08", "ausgabe/A-2026-12-09/1", "ausgabe/A-2026-12-09/4"]
+SEITEN = ["", "redaktion", "call/C-0001", "call/C-0003", "depot", "betrieb", "ausgabe/E-2026-12-08", "ausgabe/A-2026-12-09/1", "ausgabe/A-2026-12-09/4"]
 TOLERANZ = 0.02      # Anteil abweichender Bildpunkte
 
 
@@ -143,11 +143,11 @@ def test_lange_namen(adresse, browser, breite):
             text = text.replace(a, b)
         route.fulfill(body=text, headers={"content-type": "text/javascript; charset=utf-8"})
     pg.route("**/app/beispiel.js*", umschreiben)
-    for s in ["", "calls", "call/C-0001", "call/C-0002", "call/C-0003", "depot", "duell"]:
+    for s in ["", "redaktion", "call/C-0001", "call/C-0002", "call/C-0003", "depot"]:
         pg.goto(f"{adresse}/index.html?test#/{s}")
         pg.wait_for_selector("main#inhalt h1, main#inhalt .leer", timeout=10000)
         pg.wait_for_timeout(300)
-        if s in ("calls", "call/C-0001"):
+        if s in ("redaktion", "call/C-0001"):
             assert pg.evaluate("(n) => n.some((x) => document.body.innerText.includes(x.slice(0, 12)))", list(LANGE_NAMEN.values())), \
                 f"/{s}: Namen nicht ersetzt"
         breit = pg.evaluate("document.documentElement.scrollWidth - window.innerWidth")
@@ -187,7 +187,7 @@ def test_versionen_gleich():
     assert f"app/main.js?v={v}" in html and f"styles/app.css?v={v}" in html, "npm run bau ausführen (Hüllen-Version)"
     assert f'"trendwerk-{v}"' in sw and f"app/main.js?v={v}" in sw
     assert json.loads((WURZEL / "package.json").read_text())["version"]
-    assert re.search(r"Trendwerk 3", (WURZEL / "src" / "seiten" / "betrieb.tsx").read_text(encoding="utf-8"))
+    assert re.search(r"Trendwerk 4", (WURZEL / "src" / "seiten" / "betrieb.tsx").read_text(encoding="utf-8"))
 
 
 def test_startseite_kurz_und_kapitel(adresse, browser):
@@ -237,9 +237,14 @@ def test_antwort_zuerst(adresse, browser):
         assert pg.locator(weg).count() == 0, f"{weg} gehört nicht mehr auf Heute"
     assert "1 Min." not in pg.inner_text(".kapitel-liste")
 
-    oeffnen("calls", ".call-zeile")
+    # 4.0: Für dich zeigt das Depot am letzten Handelstag und die eigenen Titel in der Ausgabe
+    pg.wait_for_selector(".heute-depot-zahl")
+    assert "Dein Depot am" in pg.inner_text(".heute-depot")
+    assert "Helvetia Robotik" in pg.inner_text(".heute-erwaehnt")
+    assert pg.locator("nav.leiste a").count() == 3
+
+    oeffnen("redaktion", ".call-zeile")
     assert pg.locator(".call-liste li").count() == 3
-    assert pg.evaluate("() => Math.max(...[...document.querySelectorAll('.call-liste li')].map((e) => e.getBoundingClientRect().bottom))") <= sichtbar
     # eine vergleichbare Zahl je Zeile: gegen die Welt; die offene Limit-Order hat keine (nie grün oder rot)
     nl = pg.locator(".call-zeile", has_text="Nordlicht Halbleiter")
     assert "Order offen" in nl.inner_text() and nl.locator(".cz-wert").count() == 0
@@ -262,7 +267,7 @@ def test_antwort_zuerst(adresse, browser):
 
     oeffnen("depot", ".depot-wert")
     assert unten(".depot-tag") < sichtbar and pg.locator(".pos-zeile").count() == 14 and pg.locator(".cash-zeile").count() == 1
-    assert max(pg.evaluate("[...document.querySelectorAll('.pos-zeile')].map((e) => e.getBoundingClientRect().height)")) < 80, "Positionszeile zu hoch"
+    assert max(pg.evaluate("[...document.querySelectorAll('.pos-zeile')].map((e) => e.getBoundingClientRect().height)")) < 96, "Positionszeile zu hoch (Name höchstens zwei Zeilen)"
     # wie in Broker-Apps: Zeiträume, Beweger des Tages, umschaltbare Zahl je Position, Aufteilung als schmales Band
     satz = pg.inner_text(".verlauf-satz")
     pg.get_by_role("button", name="3M").click()
@@ -272,14 +277,16 @@ def test_antwort_zuerst(adresse, browser):
     assert pg.locator(".pos-zahl.tag").first.is_visible() and not pg.locator(".pos-zahl.seit").first.is_visible()
     pg.get_by_role("button", name="Seit Kauf", exact=True).click()
     assert pg.locator(".pos-zahl.seit").first.is_visible() and not pg.locator(".pos-zahl.tag").first.is_visible()
-    assert pg.locator(".aufteilung-ring circle").count() == pg.locator(".aufteilung-band span").count() == pg.locator(".aufteilung-legende li").count() == 5
-    assert pg.locator(".aufteilung-flaeche").bounding_box()["height"] < 140, "Aufteilung zu hoch"
+    # fünf Teile, «Weitere» und Cash: höchstens sieben Einträge, Ring, Band und Legende gleich
+    n = pg.locator(".aufteilung-legende li").count()
+    assert pg.locator(".aufteilung-ring circle").count() == pg.locator(".aufteilung-band span").count() == n and 2 <= n <= 7
+    assert pg.locator(".aufteilung-flaeche").bounding_box()["height"] < 200, "Aufteilung zu hoch"
+    assert "zusammen 100 %" in pg.inner_text(".aufteilung")
     pg.locator(".pos-zeile").first.click()
     assert pg.get_by_role("dialog").is_visible() and pg.get_by_role("button", name="Kauf rechnen", exact=True).is_visible()
     pg.keyboard.press("Escape")
 
-    oeffnen("duell", ".duell-tafel")
-    assert unten(".duell-tafel") < sichtbar
+    oeffnen("redaktion", ".duell-tafel")
     assert pg.locator(".ideen li").count() >= 3 and pg.locator(".noch-wenig").count() == 1 and pg.locator(".vierfeld").count() == 0
     assert "Halluzinationsrate" not in pg.inner_text("main") and "Probebetrieb" in pg.inner_text("main")
     ctx.close()
@@ -293,7 +300,7 @@ def test_schriftsystem(adresse, browser, breite):
     ctx = browser.new_context(viewport={"width": breite, "height": 900}, locale="de-CH", timezone_id="Europe/Zurich")
     pg = ctx.new_page()
     erlaubt = {13, 15, 18, 20, 26, 34}
-    for s in ["", "ausgabe/A-2026-12-09/1", "ausgabe/A-2026-12-09/7", "calls", "call/C-0001", "call/C-0003", "depot", "duell", "betrieb"]:
+    for s in ["", "ausgabe/A-2026-12-09/1", "ausgabe/A-2026-12-09/7", "redaktion", "call/C-0001", "call/C-0003", "depot", "betrieb"]:
         pg.goto(f"{adresse}/index.html?test#/{s}")
         pg.wait_for_selector("main#inhalt h1")
         pg.wait_for_timeout(200)

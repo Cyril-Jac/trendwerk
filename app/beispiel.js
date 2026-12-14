@@ -284,5 +284,6 @@ export function beispiel() {
             { version: "0.9", text: "# Statut der Redaktion Trendwerk\n\nFassung 0.9 · Probebetrieb (erfundener Auszug für den Testmodus).", sha: "x", status: "in_kraft", vorgeschlagen_at: Z("2026-12-07"), entschieden_at: Z("2026-12-07") },
         ],
         einstellungen: { einsatz_chf: { klein: 500, normal: 1000, gross: 2000 } }, instrumente: [], geladen: Z("2026-12-09", "06:30"),
+        insider: { PGW: { datum: "2026-12-08", url: "https://www.sec.gov/", kaeufe: 1, verkaeufe: 3, kaeufer: 1, verkaeufer: 2, kauf_usd: 180000, verkauf_usd: 2400000, netto_usd: -2220000, seit: "2026-09-09" } },
     };
 }

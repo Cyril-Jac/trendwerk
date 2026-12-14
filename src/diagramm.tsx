@@ -12,7 +12,7 @@ import type { Kurszeile } from "./typen.js";
 export interface Reihe { name: string; punkte: { d: string; v: number }[] }
 export interface Marke { d: string; text: string; art?: "ein" | "aus" | "haltung" }
 export interface Stufe { wert: number; name: string; art: "stopp" | "ziel" | "ein" | "limit" | "aus" }
-type Zeitraum = "1M" | "3M" | "alle";
+type Zeitraum = "1M" | "3M" | "1J" | "kauf" | "alle";
 const L = 50, O = 14, U = 34;
 
 // ------------------------------------------------------------------ gemeinsame Teile
@@ -30,21 +30,31 @@ export function useBreite(abh: unknown): [RefObject<HTMLDivElement>, number] {
 }
 
 /** Erster Tag im gewählten Zeitraum (Kalendertage zurück vom letzten Tag). */
-function ab(tage: string[], z: Zeitraum): string {
+function ab(tage: string[], z: Zeitraum, kauf?: string | null): string {
   if (z === "alle" || !tage.length) return tage[0] || "";
+  if (z === "kauf" && kauf) {   // zwei Wochen vor dem ersten Kauf, damit der Kauftag nicht am Rand klebt
+    const k = new Date(kauf + "T12:00:00Z");
+    k.setUTCDate(k.getUTCDate() - 14);
+    return k.toISOString().slice(0, 10);
+  }
   const d = new Date(tage[tage.length - 1] + "T12:00:00Z");
-  d.setUTCDate(d.getUTCDate() - (z === "1M" ? 31 : 92));
+  d.setUTCDate(d.getUTCDate() - (z === "1M" ? 31 : z === "3M" ? 92 : 365));
   return d.toISOString().slice(0, 10);
 }
 function spanne(tage: string[]): number { return tage.length > 1 ? (Date.parse(tage[tage.length - 1]) - Date.parse(tage[0])) / 864e5 : 0; }
 
-function ZeitraumWahl({ tage, wert, setzen }: { tage: string[]; wert: Zeitraum; setzen: (z: Zeitraum) => void }) {
+const ZR_TEXT: Record<Zeitraum, string> = { "1M": "1M", "3M": "3M", "1J": "1J", kauf: "Seit Kauf", alle: "Alles" };
+function ZeitraumWahl({ tage, wert, setzen, kauf }: { tage: string[]; wert: Zeitraum; setzen: (z: Zeitraum) => void; kauf?: string | null }) {
   const s = spanne(tage);
-  const opt = ([["1M", 40], ["3M", 100]] as [Zeitraum, number][]).filter(([, min]) => s > min);
-  if (!opt.length) return null;
+  const seitKauf = kauf && tage.length ? spanne([kauf, tage[tage.length - 1]]) : 0;
+  const opt = ([["1M", 40], ["3M", 100], ["1J", 400]] as [Zeitraum, number][]).filter(([, min]) => s > min);
+  // «Seit Kauf» nur, wenn der Kauf im Archiv liegt und sich vom ganzen Archiv und von 1M/3M unterscheidet
+  const mitKauf = !!kauf && kauf > tage[0] && seitKauf > 45 && s - seitKauf > 60;
+  const alle: Zeitraum[] = [...opt.map(([z]) => z), ...(mitKauf ? ["kauf" as Zeitraum] : []), "alle"];
+  if (alle.length < 2) return null;
   return (
     <span class="zeitraum" role="group" aria-label="Zeitraum">
-      {[...opt.map(([z]) => z), "alle" as Zeitraum].map((z) => <button key={z} type="button" aria-pressed={z === wert ? "true" : "false"} onClick={() => setzen(z)}>{z === "alle" ? "Alles" : z}</button>)}
+      {alle.map((z) => <button key={z} type="button" aria-pressed={z === wert ? "true" : "false"} onClick={() => setzen(z)}>{ZR_TEXT[z]}</button>)}
     </span>
   );
 }
@@ -201,12 +211,13 @@ export function Diagramm({ titel, reihen, beschreibung, flaeche, flaecheText, ma
 }
 
 // ------------------------------------------------------------------ Kerzen
-export function Kurschart({ titel, zeilen, stufen, marken, waehrung }: { titel: string; zeilen: Kurszeile[]; stufen: Stufe[]; marken?: Marke[]; waehrung?: string | null }) {
+export function Kurschart({ titel, zeilen, stufen, marken, waehrung, kauf }: { titel: string; zeilen: Kurszeile[]; stufen: Stufe[]; marken?: Marke[]; waehrung?: string | null; kauf?: string | null }) {
   const [tabelle, setTabelle] = useState(false);
-  const [zr, setZr] = useState<Zeitraum>("alle");
-  const [huelle, B] = useBreite(tabelle);
   const alleTage = zeilen.map((k) => k.datum);
-  const start = ab(alleTage, zr);
+  // Mit Kaufdatum startet der Chart «seit Kauf», wenn das Archiv deutlich weiter zurückreicht
+  const [zr, setZr] = useState<Zeitraum>(() => (kauf && alleTage.length && kauf > alleTage[0] && spanne([alleTage[0], kauf]) > 60 ? "kauf" : "alle"));
+  const [huelle, B] = useBreite(tabelle);
+  const start = ab(alleTage, zr, kauf);
   const k = zeilen.filter((q) => q.datum >= start);
   const tage = k.map((q) => q.datum);
   const schmal = B < 480;
@@ -230,7 +241,7 @@ export function Kurschart({ titel, zeilen, stufen, marken, waehrung }: { titel: 
   const vorher = (i: number) => (i ? k[i - 1].schluss : k[i].eroeffnung ?? k[i].schluss);
   return (
     <figure class="diagramm">
-      <Kopf titel={titel} tabelle={tabelle} setTabelle={setTabelle} kinder={<ZeitraumWahl tage={alleTage} wert={zr} setzen={setZr} />} />
+      <Kopf titel={titel} tabelle={tabelle} setTabelle={setTabelle} kinder={<ZeitraumWahl tage={alleTage} wert={zr} setzen={setZr} kauf={kauf} />} />
       <ul class="legende">
         {stufen.map((s) => <li key={s.art}><svg viewBox="0 0 22 8" aria-hidden="true"><line class={`stufe-${s.art}`} x1="1" y1="4" x2="21" y2="4" /></svg>{s.name} <strong>{kurs(s.wert)}</strong></li>)}
       </ul>

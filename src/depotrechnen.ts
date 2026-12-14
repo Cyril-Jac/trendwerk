@@ -167,3 +167,31 @@ export function gvSumme(ps: Position[]): GvSumme {
   s.kasse.pct = s.kasse.investiert > 0 ? s.kasse.total / s.kasse.investiert : null;
   return s;
 }
+
+/** Das Depot am letzten Handelstag: Summe der Tagesveränderungen aller Positionen (nicht der Saxo-Verlauf, dessen
+ *  Stände auch während des Handels gezogen sein können), dazu grösster Gewinner und Verlierer in Franken. */
+export function depotTag<T extends { p: Position; tag: Tag | null }>(zeilen: T[]): { datum: string; chf: number; pct: number | null; hoch: T | null; tief: T | null; n: number } | null {
+  const mit = zeilen.filter((z) => z.tag);
+  if (!mit.length) return null;
+  const datum = mit.map((z) => z.tag!.datum).sort().pop()!;
+  const chf = Math.round(mit.reduce((s, z) => s + z.tag!.chf, 0) * 100) / 100;
+  const vorher = mit.reduce((s, z) => s + z.p.wert_chf, 0) - chf;
+  const sortiert = mit.slice().sort((a, b) => b.tag!.chf - a.tag!.chf);
+  const hoch = sortiert[0].tag!.chf >= 0.5 ? sortiert[0] : null, tief = sortiert[sortiert.length - 1].tag!.chf <= -0.5 ? sortiert[sortiert.length - 1] : null;
+  return { datum, chf, pct: vorher > 0 ? chf / vorher : null, hoch, tief, n: mit.length };
+}
+
+/** Anteil einer Position am Depotwert (mit Cash). CFD haben keinen: ihr «Wert» bei Saxo ist der offene Gewinn oder Verlust. */
+export function anteilAmDepot(p: Position, depotwert: number): number | null { return p.art === "CFD" || depotwert <= 0 ? null : p.wert_chf / depotwert; }
+
+/** Aufteilung des Marktengagements (Hebel-ETF und CFD mit dem vollen Betrag, den sie bewegen) samt Cash, zusammen 100 %. */
+export function anteileNach(ps: Position[], cash: number, sicht: "thema" | "region" | "waehrung" | "art"): { teile: { name: string; gewicht: number | null }[]; cash: number | null } {
+  const m = new Map<string, number>();
+  let summe = Math.max(0, cash);
+  for (const p of ps) {
+    const k = (sicht === "thema" ? p.thema : sicht === "region" ? p.region : sicht === "waehrung" ? (p.waehrung || "CHF").toUpperCase() : p.art) || "ohne Zuordnung";
+    const e = Math.abs(p.engagement_chf || p.wert_chf || 0);
+    m.set(k, (m.get(k) || 0) + e); summe += e;
+  }
+  return { teile: [...m].map(([name, w]) => ({ name, gewicht: summe > 0 ? w / summe : null })), cash: summe > 0 ? Math.max(0, cash) / summe : null };
+}

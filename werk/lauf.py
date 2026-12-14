@@ -34,6 +34,7 @@ def log(text):
 
 # ------------------------------------------------------------------ Kurse
 _SCHLUESSEL: dict | None = None
+DEPOT_JAHRE = 5   # so weit zurück holt das Werk Kurse für Depotpositionen
 
 
 def quellen_schluessel() -> dict:
@@ -126,6 +127,25 @@ class Kurse:
             zz = kurs_zeilen(r, abw)
             self.zu_schreiben += zz if neu else zz[-40:]
             self.abdeckung[s] = r["d"][0] if neu else min(self.abdeckung[s], r["d"][0])
+
+    def tief(self, symbole, jahre: int = 5) -> int:
+        """Ältere Kurse für die Depotpositionen: einmal bis «jahre» zurück ins Archiv, damit lang gehaltene Titel
+        Kontext vor dem Kauf haben. Nur Tage vor dem bisherigen Archivbeginn werden geschrieben; danach nichts mehr."""
+        ziel = dt.date.today() - dt.timedelta(days=round(365.25 * jahre))
+        n = 0
+        for s in sorted(set(symbole)):
+            ab = self.abdeckung.get(s)
+            if ab and dt.date.fromisoformat(ab[:10]) <= ziel + dt.timedelta(days=14):
+                continue
+            r = yahoo(s, tage=(dt.date.today() - ziel).days + 5, sitzung=self.s)
+            time.sleep(0.25)
+            if not r or (ab and r["d"][0] >= ab[:10]):
+                continue
+            alt = [z for z in kurs_zeilen(r) if not ab or z["datum"] < ab[:10]]
+            self.zu_schreiben += alt
+            self.abdeckung[s] = r["d"][0]
+            n += len(alt)
+        return n
 
     def archiv_ergaenzen(self):
         """Für Symbole, die Yahoo heute nicht lieferte: Reihe aus dem Archiv."""
@@ -287,6 +307,9 @@ def teil_markt():
     K.holen(pruefen | bench | treiber_sym | set(KONTEXT), pruefen=pruefen)
     K.holen(fx_symbole([r.get("waehrung") for r in K.reihen.values()] + [c.get("waehrung") for c in calls]))
     K.archiv_ergaenzen()
+    aelter = K.tief(depot_sym, jahre=DEPOT_JAHRE)
+    if aelter:
+        log(f"Ältere Kurse fürs Depot: {aelter} Tage ergänzt (bis {DEPOT_JAHRE} Jahre zurück)")
     geschrieben = K.schreiben()
     log(f"Kurse: {len(K.reihen)} Reihen, {len(K.fehlt)} ohne Yahoo-Antwort, {geschrieben} Zeilen ins Archiv")
 
@@ -457,8 +480,17 @@ def teil_daten():
                                "wert": {"frage": z["frage"], "ja": z["ja"], "ende": z["ende"], "volumen_usd": z["volumen_usd"], "treiber": t.get("id")}})
         time.sleep(0.3)
     progn = netz.get("werk", "prognosen")
-    us = sorted({c["symbol"] for c in progn["calls"] if boersen.endung(c["symbol"]) == "" and (c.get("stand") or {}).get("zustand")
-                 in (None, "wartet", "order_offen", "laufend", "faellig")})
+    us_calls = {c["symbol"] for c in progn["calls"] if boersen.endung(c["symbol"]) == "" and (c.get("stand") or {}).get("zustand")
+                in (None, "wartet", "order_offen", "laufend", "faellig")}
+    # US-Titel im Depot: Insider-Geschäfte für das Positionsblatt der App. Die Redaktion bekommt EDGAR-Zeilen nur zu
+    # offenen Calls (Filter in der Edge Function), erfährt also nichts über das Depot.
+    try:
+        sym = netz.get("werk", "symbole")
+        saxo_karte = {z["saxo"]: z["symbol"] for z in sym.get("instrumente") or [] if z.get("saxo")}
+        us_depot = {y for y in (boersen.yahoo_aus_saxo(x, saxo_karte) for x in sym.get("depot") or []) if y and boersen.endung(y) == ""}
+    except Exception:
+        us_depot = set()
+    us = sorted(us_calls | us_depot)
     kopf = quellen.sec_kopf(quellen_schluessel().get("SEC_KONTAKT"))
     if us and not kopf:
         log("SEC: keine Kontaktadresse (App, Betrieb), Insider-Geschäfte übersprungen")
@@ -485,6 +517,8 @@ def teil_daten():
                                "wert": {**quellen.zusammenfassung(gesch), "seit": ab}})
             except Exception:
                 continue
+        log(f"SEC: Insider-Geschäfte für {sum(1 for z in zeilen if z['quelle'] == 'edgar')} von {len(us)} US-Titeln "
+            f"({len(us_calls)} aus offenen Calls, {len(us_depot - us_calls)} aus dem Depot)")
     zeilen = list(datenzeilen_eindeutig(zeilen).values())
     if zeilen:
         netz.post("werk", "daten", {"zeilen": zeilen})

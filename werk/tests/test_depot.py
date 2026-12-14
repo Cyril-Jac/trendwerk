@@ -125,3 +125,23 @@ def test_gv_pct_als_bruch_aus_franken():
     a = aufteilung([{"symbol": "A:xnas", "name": "A", "art": "Stock", "wert_chf": 90, "einstand_chf": 120, "gv_chf": -30, "gv_pct": -25}],
                    10, {}, [])
     assert a["positionen"][0]["gv_pct"] == -0.25
+
+
+def test_tief_schreibt_nur_tage_vor_dem_archivbeginn(monkeypatch):
+    import datetime as dt
+    from werk import lauf
+    heute = dt.date.today()
+    tage = [(heute - dt.timedelta(days=i)).isoformat() for i in range(2000, -1, -1)]
+    reihe = {"symbol": "XYZ", "d": tage, "o": [1.0] * len(tage), "h": [1.0] * len(tage), "l": [1.0] * len(tage), "c": [1.0] * len(tage),
+             "div": [0] * len(tage), "v": [0] * len(tage), "waehrung": "USD"}
+    aufrufe = []
+    monkeypatch.setattr(lauf, "yahoo", lambda s, tage, sitzung=None: aufrufe.append(s) or reihe)
+    monkeypatch.setattr(lauf.time, "sleep", lambda x: None)
+    monkeypatch.setattr(lauf, "quellen_schluessel", lambda: {})
+    beginn = (heute - dt.timedelta(days=800)).isoformat()
+    K = lauf.Kurse({"XYZ": beginn, "ALT": (heute - dt.timedelta(days=1900)).isoformat()})
+    n = K.tief({"XYZ", "ALT"}, jahre=5)
+    assert aufrufe == ["XYZ"]                                    # ALT reicht schon 5 Jahre zurück
+    assert n == len([d for d in tage if d < beginn]) and all(z["datum"] < beginn for z in K.zu_schreiben)
+    assert K.abdeckung["XYZ"] == tage[0]
+    assert K.tief({"XYZ"}, jahre=5) == 0                         # beim nächsten Lauf nichts mehr

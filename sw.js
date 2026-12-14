@@ -1,9 +1,9 @@
 // Service Worker von Trendwerk: Hülle (HTML, Skripte, Stil, Schriften) für unterwegs zwischenspeichern.
 // VERSION und ?v= setzt werkzeug/version.mjs beim Bauen aus dem Inhalt (nicht von Hand ändern).
 // Daten kommen nie aus diesem Speicher (die App hält den letzten Stand selbst und zeigt sein Alter).
-const VERSION = "trendwerk-ca72ec9810";
+const VERSION = "trendwerk-81449c015f";
 const HUELLE = [
-  "./", "index.html", "manifest.webmanifest", "styles/app.css?v=ca72ec9810", "app/main.js?v=ca72ec9810",
+  "./", "index.html", "manifest.webmanifest", "styles/app.css?v=81449c015f", "app/main.js?v=81449c015f",
   "vendor/supabase.js", "vendor/preact/preact.module.js", "vendor/preact/hooks.module.js", "vendor/preact/jsxRuntime.module.js",
   "fonts/newsreader-opsz.woff2", "fonts/plex-sans-400.woff2", "fonts/plex-sans-500.woff2", "fonts/plex-sans-600.woff2",
   "icons/icon-192.png",

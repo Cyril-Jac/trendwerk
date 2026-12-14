@@ -109,7 +109,10 @@ export function ausfuehrungText(a: { typ: string; limit?: number; richtung?: str
 const ZUSATZ = /\b(?:UCITS|ETF|ETC|Acc|Dist|1C|USD|EUR|CHF|Inc|Corp|Corporation|Holdings?|AG|SE|SA|S\.A|N\.?V|plc|Ltd|Limited|Company|Co|Class [A-C]|Namenaktien|Inhaberaktien|A\/S)\b\.?/gi;
 export function kurzName(name: string | null | undefined, symbol?: string | null): string {
   if (!name) return symbol || "";
-  const k = name.replace(/\((?:EUR|USD|CHF|GBP|Acc|Dist)\)/gi, " ").replace(ZUSATZ, " ").replace(/\s{2,}/g, " ").replace(/[\s,.–-]+$/, "").trim();
+  let k = name.replace(/\((?:EUR|USD|CHF|GBP|Acc|Dist)\)/gi, " ").replace(ZUSATZ, " ").replace(/\s{2,}/g, " ").replace(/[\s,.–-]+$/, "").trim();
+  // Hebel-ETF: «Leveraged … Daily» → «… 2×»; Länderkürzel gross; Aktienklasse am Ende («Novo Nordisk B») weg
+  if (/\bLeveraged\b/i.test(k)) k = `${k.replace(/\b(?:Leveraged|Daily)\b/gi, " ").replace(/\s{2,}/g, " ").trim()} 2×`;
+  k = k.replace(/\b(Usa|Uk|Emu|Acwi)\b/g, (x) => x.toUpperCase()).replace(/\s[A-C]$/, "").trim();
   return k.length >= 2 ? k : name;
 }
 const MARKT: Record<string, string> = {

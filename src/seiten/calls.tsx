@@ -1,25 +1,24 @@
-// Calls: alle Prognosen der Redaktion als Zeilen (eine Zahl: gegen die Welt), darunter die nächsten Prüfpunkte.
+// Calls: Hilfen für die Redaktion (Prüfpunkte, Verlauf) und die Einzelansicht eines Calls.
 // Einzelansicht «Antwort zuerst»: Urteil in einem Satz, zwei Zahlen, Kursleiter, These kurz und nächster Prüfpunkt auf
 // dem ersten Bildschirm; These mit Belegen, Verlauf, Fahrplan, Ausstieg, Risiken und Haltungen zum Aufklappen; Order
 // und Frage am Ende der Seite.
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { ausgabeName, offen, useApp } from "../kontext.js";
-import { AUSF, ausfuehrungText, datum, GRUND, HALTUNG, heuteIso, jetzt, kurs, laenge, pct, quellen, ZUSTAND } from "../format.js";
+import { AUSF, ausfuehrungText, datum, GRUND, HALTUNG, heuteIso, kurs, laenge, pct, quellen, ZUSTAND } from "../format.js";
 import { fakten as faktenLaden, kurse as kurseLaden } from "../daten.js";
 import { belegliste, Text } from "../text.js";
 import { Diagramm, Kurschart, type Marke, type Reihe, type Stufe } from "../diagramm.js";
-import { Art, CallZeile, fahrplanStand, Haltungsmarke, Klapp, Kursleiter, Leer, Merkmale, NaechsterPunkt, Segmente, Veraenderung, Zeichen, Zeitleiste } from "../ui.js";
+import { Art, fahrplanStand, Haltungsmarke, Klapp, Kursleiter, Leer, Merkmale, NaechsterPunkt, Segmente, Veraenderung, Zeichen, Zeitleiste } from "../ui.js";
 import type { Daten } from "../typen.js";
 import { Quellen } from "./zeitung.js";
-import { callsGesehen, hauptzahl, letzteHaltung, neueAntworten, urteilSatz } from "../lage.js";
+import { hauptzahl, letzteHaltung, urteilSatz } from "../lage.js";
 import { saetze } from "../kapitel.js";
+import { grund, NIE, SeitCall } from "./redaktion.js";
 import { indexReihe } from "../rechnen.js";
 import type { CallVoll, Fakt, Kurszeile } from "../typen.js";
 
-type Filter = "offen" | "abgeschlossen";
-
 /** Die nächsten Termine der offenen Calls: ablaufende Orders und Prüfpunkte des Fahrplans. */
-function termine(d: Daten) {
+export function termine(d: Daten) {
   const heute = heuteIso();
   const t: { d: string; was: string; id: string }[] = [];
   for (const c of d.calls.filter(offen)) {
@@ -27,33 +26,6 @@ function termine(d: Daten) {
     for (const f of fahrplanStand(c)) if (f.urteil === "offen" || f.urteil === "faellig") t.push({ d: f.erwartet_bis, was: `${c.name}: ${f.ereignis}`, id: c.id });
   }
   return t.filter((x) => x.d >= heute).sort((a, b) => a.d.localeCompare(b.d)).slice(0, 4);
-}
-
-export function Calls() {
-  const { daten } = useApp();
-  const [f, setF] = useState<Filter>("offen");
-  const liste = daten.calls.slice().reverse().filter((c) => f === "offen" ? offen(c) : !offen(c));
-  const n = { offen: daten.calls.filter(offen).length, abgeschlossen: daten.calls.filter((c) => !offen(c)).length };
-  const neu = neueAntworten(daten.fragen);
-  const tl = termine(daten);
-  useEffect(() => { callsGesehen(jetzt().toISOString()); }, []);
-  return (
-    <div class="spalte">
-      <div class="seitentitel"><h1>Calls</h1></div>
-      <Segmente<Filter> etikett="Calls filtern" wert={f} setzen={setF}
-        optionen={[["offen", `Offen (${n.offen})`], ["abgeschlossen", `Abgeschlossen (${n.abgeschlossen})`]]} />
-      {liste.length ? <ul class="call-liste abstand-o">{liste.map((c) => <li key={c.id}><CallZeile c={c} neu={neu.has(`call:${c.id}`)} /></li>)}</ul>
-        : <Leer titel={f === "offen" ? "Keine offenen Calls." : "Noch nichts abgeschlossen."}>
-          {f === "offen" ? "Die Redaktion kauft nur, wenn es Sinn ergibt. Neue Calls erscheinen in der Zeitung." : "Abgeschlossene, nicht ausgeführte und verfallene Calls erscheinen hier."}
-        </Leer>}
-      {f === "offen" && tl.length > 0 && (
-        <section class="abstand-gross" aria-labelledby="termine-titel">
-          <h2 id="termine-titel" class="abschnitt-titel">Nächste Prüfpunkte</h2>
-          <ul class="zeilen termine">{tl.map((x, i) => <li key={i}><span>{datum(x.d)}</span><a href={`#/call/${x.id}`}>{x.was}</a></li>)}</ul>
-        </section>
-      )}
-    </div>
-  );
 }
 
 export function CallSeite({ id }: { id: string }) {
@@ -72,13 +44,14 @@ export function CallSeite({ id }: { id: string }) {
   }, [id]);
   // Kurse erst laden, wenn der Verlauf aufgeklappt wird: spart Daten unterwegs
   const verlaufHolen = () => { if (c && verlauf === null) verlaufLaden(c).then(setVerlauf).catch(() => setVerlauf({ reihen: [], zeilen: [] })); };
-  if (!c) return <Leer titel="Diesen Call gibt es nicht."><a href="#/calls">Zu allen Calls</a></Leer>;
+  if (!c) return <Leer titel="Diesen Call gibt es nicht."><a href="#/redaktion">Zu allen Calls</a></Leer>;
   const s = c.stand, e = s?.ergebnis, a = c.ausfuehrung;
   const haltungen = c.ereignisse.filter((x) => x.art === "haltung");
   const alleBelege = [...new Set([...(belege?.reihenfolge || []), ...c.fakten])];
   const kaufbar = c.art === "kauf" && offen(c);
   const h = hauptzahl(c);
   const lh = letzteHaltung(c);
+  const nie = NIE.has(s?.zustand || ""), gr = nie ? grund(c) : null;
   const theseSaetze = saetze(c.these);
   const theseKurz = theseSaetze.slice(0, 2).join(" ");
   const fp = fahrplanStand(c);
@@ -99,13 +72,16 @@ export function CallSeite({ id }: { id: string }) {
   if (s?.ausstieg) marken.push({ d: s.ausstieg.datum, text: `Ausstieg zu ${kurs(s.ausstieg.kurs, c.waehrung)}`, art: "aus" });
   return (
     <div class="spalte call-seite">
-      <p><a href="#/calls" class="meta">← Calls</a></p>
+      <p><a href="#/redaktion" class="meta">← Redaktion</a></p>
       <header class="abschnitt call-antwort">
         <p class="meta"><Art art={c.art} />, {ZUSTAND[s?.zustand || "wartet"]}</p>
         <h1 class={`titel-name ${laenge(c.name)}`}>{c.name}</h1>
         <p class="meta">{c.symbol}, aus <a class="ganz" href={`#/ausgabe/${c.ausgabe_id}`}>{ausgabeName(daten, c.ausgabe_id)}</a> vom {datum(c.veroeffentlicht_at)}</p>
-        <p class="urteil-satz">{urteilSatz(c, lh?.ausgabe ? ausgabeName(daten, lh.ausgabe) : null)}
-          {s?.ausstieg_beschlossen && " Ausstieg beschlossen, zur nächsten Eröffnung."}</p>
+        {nie ? <>
+          <p class="urteil-satz">Nie ausgelöst{gr?.ausgabe ? ` (${ausgabeName(daten, gr.ausgabe)})` : ""}. {gr?.text || ""}</p>
+          <p><SeitCall c={c} etikett="Hätte seither gebracht" /></p>
+        </> : <p class="urteil-satz">{urteilSatz(c, lh?.ausgabe ? ausgabeName(daten, lh.ausgabe) : null)}
+          {s?.ausstieg_beschlossen && " Ausstieg beschlossen, zur nächsten Eröffnung."}</p>}
         {/* Zwei Zahlen: der Massstab des Duells (gegen die Welt) und was der Titel selbst tat */}
         {(e || h.text || s?.verpasst) && <dl class="zahlen-zeile">
           {e && <div><dt>Gegen die Welt</dt><dd><Veraenderung x={e.relativ_welt} /></dd></div>}
@@ -114,13 +90,13 @@ export function CallSeite({ id }: { id: string }) {
           {!e && h.text && <div><dt>{h.etikett.replace(/^./, (x) => x.toUpperCase())}</dt><dd>{h.text}</dd></div>}
           {!e && s?.verpasst && <div><dt>Entgangen, zählt nicht</dt><dd class="leise">{pct(s.verpasst.instrument)}</dd></div>}
         </dl>}
-        <Kursleiter c={c} />
+        {!nie && <Kursleiter c={c} />}
       </header>
 
       <section class="these-kurz" aria-labelledby="tk">
         <h2 id="tk" class="kapital">These</h2>
         <p class="lese">{theseKurz}</p>
-        <NaechsterPunkt c={c} />
+        {!nie && <NaechsterPunkt c={c} />}
         <Merkmale c={c} />
       </section>
 
@@ -130,7 +106,7 @@ export function CallSeite({ id }: { id: string }) {
           {alleBelege.length > 0 && <button class="knopf leise klein" onClick={() => setQuelle(alleBelege[0])}>{quellen(alleBelege.length)}</button>}
         </Klapp>}
 
-        <Klapp titel="Kursverlauf" vorschau={mitStufen ? "Kurs, Stopp und Ziel; gegen Welt und Thema" : "gegen Welt und Thema"} beimOeffnen={verlaufHolen}>
+        <Klapp titel="Kursverlauf" vorschau={nie ? "Seit dem Call, gegen Welt und Thema" : mitStufen ? "Kurs, Stopp und Ziel; gegen Welt und Thema" : "gegen Welt und Thema"} beimOeffnen={verlaufHolen}>
           <Segmente<"kurs" | "vergleich"> etikett="Ansicht des Verlaufs" wert={sicht} setzen={setSicht} optionen={[["kurs", mitStufen ? "Kurs, Stopp, Ziel" : "Kurs"], ["vergleich", "Gegen Welt und Thema"]]} />
           <div class="abstand-o">
             {verlauf === null ? <p class="meta">Kurse werden geladen.</p>
@@ -140,12 +116,12 @@ export function CallSeite({ id }: { id: string }) {
           </div>
         </Klapp>
 
-        <Klapp titel="Fahrplan" vorschau={fpOffen ? `${fpOffen} von ${fp.length} Punkten offen` : `${fp.length} ${fp.length === 1 ? "Punkt" : "Punkte"}, alle beurteilt`}>
+        <Klapp titel="Fahrplan" vorschau={nie ? `${fp.length} ${fp.length === 1 ? "Punkt" : "Punkte"}, nicht mehr verfolgt` : fpOffen ? `${fp.length > 1 ? `${fpOffen} von ${fp.length} Punkten` : "Ein Punkt"} offen` : `${fp.length} ${fp.length === 1 ? "Punkt" : "Punkte"}, alle beurteilt`}>
           <p class="meta">Ob ein Punkt eingetreten ist, urteilt der Faktenprüfer, nicht der Autor.</p>
           <Zeitleiste c={c} ausgabeName={ausgabeName(daten, c.ausgabe_id)} />
         </Klapp>
 
-        <Klapp titel="Ausstieg" vorschau={[stopp != null && c.art === "kauf" ? `Stopp ${kurs(stopp)}` : "", ziel != null && c.art === "kauf" ? `Ziel ${kurs(ziel)}` : "", `bis ${datum(s?.horizont_bis || c.horizont_bis)}`].filter(Boolean).join(", ")}>
+        {!nie && <Klapp titel="Ausstieg" vorschau={[stopp != null && c.art === "kauf" ? `Stopp ${kurs(stopp)}` : "", ziel != null && c.art === "kauf" ? `Ziel ${kurs(ziel)}` : "", `bis ${datum(s?.horizont_bis || c.horizont_bis)}`].filter(Boolean).join(", ")}>
           {belege && <Text text={c.ausstieg.plan} belege={belege} oeffnen={setQuelle} />}
           {(c.ausstieg.signale || []).length > 0 && <><p class="kapital">Signale für den Ausstieg</p><ul class="lese klein">{c.ausstieg.signale!.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
           <ul class="zeilen abstand-o">
@@ -154,7 +130,7 @@ export function CallSeite({ id }: { id: string }) {
             {s?.ausstieg && <li><span>Ausstieg</span><span>{kurs(s.ausstieg.kurs, c.waehrung)} am {datum(s.ausstieg.datum)}: {GRUND[s.ausstieg.grund] || s.ausstieg.grund}</span></li>}
             <li><span>Horizont</span><span>{datum(s?.horizont_bis || c.horizont_bis)}</span></li>
           </ul>
-        </Klapp>
+        </Klapp>}
 
         <Klapp titel="Wie der Call scheitern könnte" vorschau="Die Vorab-Analyse des Autors">{belege && <Text text={c.scheitern} belege={belege} oeffnen={setQuelle} />}</Klapp>
 
@@ -181,7 +157,7 @@ export function CallSeite({ id }: { id: string }) {
   );
 }
 
-async function verlaufLaden(c: CallVoll): Promise<{ reihen: Reihe[]; zeilen: Kurszeile[] }> {
+export async function verlaufLaden(c: CallVoll): Promise<{ reihen: Reihe[]; zeilen: Kurszeile[] }> {
   const ab = c.stand?.einstieg?.datum || c.stand?.hypothese?.datum || c.veroeffentlicht_at.slice(0, 10);
   const fxSym = (w?: string | null) => (!w || w === "CHF" ? null : `${w}CHF=X`);
   const symbole = [c.symbol, c.benchmark_welt, c.benchmark_thema];

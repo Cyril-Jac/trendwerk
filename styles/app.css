@@ -1,6 +1,6 @@
-/* Trendwerk 3.5 – Gestaltungssystem «Privatbank-Brief», Bedienung «Antwort zuerst»: jede Seite beantwortet ihre Frage
+/* Trendwerk 4.0 – Gestaltungssystem «Privatbank-Brief», Bedienung «Antwort zuerst»: jede Seite beantwortet ihre Frage
    auf dem ersten Bildschirm, Details klappen auf. Grün und Rot nur für gemessene Ergebnisse, Entgangenes neutral.
-   3.5 «Aufräumen statt Anbauen»: sechs Schriftstufen (13, 15, 18, 20, 26, 34 px), nichts unter 13 px, keine Versalien,
+   4.0: drei Reiter (Heute, Depot, Redaktion), gebaut um das, was es mit echten Daten gibt. 3.5 «Aufräumen statt Anbauen»: sechs Schriftstufen (13, 15, 18, 20, 26, 34 px), nichts unter 13 px, keine Versalien,
    Etiketten in normaler Schreibung; was der Nutzer nicht braucht, steht nicht auf der Seite (die Daten bleiben im Hintergrund).
    Briefpapier statt App-Grau: warmes Papier, Tinte und eine einzige Signalfarbe (Königsblau wie Füllertinte).
    Linien statt Kästen, grosse Zahlen in der Serifenschrift (Tabellenziffern).
@@ -109,7 +109,7 @@ main { min-width: 0; padding: 18px var(--abstand) calc(var(--leiste-h) + env(saf
 .spalte.weit { max-width: 52rem; }
 
 nav.leiste {
-  position: fixed; inset: auto 0 0 0; z-index: 30; display: grid; grid-template-columns: repeat(4, 1fr);
+  position: fixed; inset: auto 0 0 0; z-index: 30; display: grid; grid-template-columns: repeat(3, 1fr);
   padding-bottom: env(safe-area-inset-bottom); background: var(--flaeche); border-top: 1px solid var(--linie-stark);
 }
 nav.leiste a {
@@ -428,7 +428,7 @@ th button { background: none; border: 0; padding: 0; color: inherit; font: inher
 .pos-zeile { cursor: pointer; }
 .pos-zeile:hover b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.15em; }
 .pos-name { display: flex; flex-direction: column; min-width: 0; }
-.pos-name b { font: 500 var(--t-lese)/1.3 var(--serif); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pos-name b { font: 500 var(--t-lese)/1.25 var(--serif); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .pos-name .meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .spark { display: block; width: 64px; height: 26px; }
 .spark polyline { fill: none; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
@@ -680,3 +680,24 @@ g[class^="stufe-"] text { font: 600 13px var(--sans); }
 .diagramm svg:focus:not(:focus-visible) { outline: none; }
 h3.abstand-o { margin: 28px 0 8px; }
 .tip { max-width: 12rem; }
+
+/* ---------------------------------------------------------------- 4.0: Für dich, Redaktion, Hinweise */
+.heute-schritte li > a:only-child { flex: 1; }
+.heute-depot { display: grid; gap: 2px; margin-top: 12px; padding: 12px 0; border-top: 1px solid var(--linie); color: inherit; text-decoration: none; min-height: 44px; }
+.heute-depot-zahl { font: 500 var(--t-h3)/1.2 var(--serif); }
+.heute-depot .meta { color: var(--schiefer); }
+.heute-erwaehnt { margin: 0; padding: 12px 0 4px; border-top: 1px solid var(--linie); font-size: var(--t-ui); line-height: 1.6; }
+.heute-erwaehnt .kapital { display: block; margin-bottom: 2px; }
+.heute-erwaehnt a { color: inherit; text-decoration: underline; text-decoration-color: var(--linie-stark); text-underline-offset: 0.18em; padding: 6px 0; }
+.call-zu-liste { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--tinte); }
+.call-zu-liste > li { border-bottom: 1px solid var(--linie); }
+.call-zu-liste a { display: grid; gap: 4px; padding: 12px 0; color: inherit; text-decoration: none; min-height: 44px; }
+.call-zu-kopf { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
+.call-zu-kopf b { font: 500 var(--t-lese)/1.3 var(--serif); }
+.call-zu-grund { font-size: var(--t-ui); line-height: 1.45; color: var(--schiefer); }
+.seit-call { font-size: var(--t-ui); }
+.pos-hinweise li { align-items: baseline; }
+.pos-hinweise li > span:last-child { text-align: right; }
+.pos-hinweise a { color: inherit; text-decoration: underline; text-decoration-color: var(--linie-stark); text-underline-offset: 0.18em; }
+.fehler-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--t-meta); line-height: 1.4; margin: 6px 0 0; color: var(--schiefer); }
+.duell-eingebettet .duell-tafel { margin-top: 0; }
