@@ -5,7 +5,7 @@
   "description": "Trendwerk 3 – Zeitung, Prognose-Protokoll und Depot-Sicht",
   "type": "module",
   "scripts": {
-    "bau": "tsc -p tsconfig.json && node werkzeug/vendor.mjs",
+    "bau": "tsc -p tsconfig.json && node werkzeug/vendor.mjs && node werkzeug/version.mjs",
     "typen": "tsc -p tsconfig.json --noEmit",
     "test": "node --test tests/einheit/*.test.js"
   },

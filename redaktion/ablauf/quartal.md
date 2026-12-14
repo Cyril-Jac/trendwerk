@@ -1,5 +1,7 @@
 # Ablauf des Quartalsrückblicks (Ombudsmann)
 
+**Keine Freigaben:** Im Lauf ist niemand da, der eine Frage oder Freigabe beantwortet; ein Schritt, der eine verlangt, hält den ganzen Lauf an. Webseiten darum nur über Treffer der Websuche abrufen oder über Links auf einer schon abgerufenen Seite, nie eine Adresse selbst zusammensetzen, aus einer Datei übernehmen oder ihren Pfad ändern (EDGAR, FRED, Firmenseiten). Findet sich eine Quelle so nicht: andere Suchbegriffe oder als Lücke vermerken. Diese Regel gibst du jedem Unteragenten wörtlich mit.
+
 Läuft am 5. Januar, April, Juli und Oktober, und einmal am Ende des Probebetriebs.
 
 ## 0. Vorbereitung

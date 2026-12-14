@@ -153,5 +153,10 @@ function probe(d: Daten): boolean {
   return s ? s.version.startsWith("0.") : !!d.ausgaben[0]?.probe;
 }
 
-if ("serviceWorker" in navigator && !TEST) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator && !TEST) {
+  // Neue Hülle übernommen: einmal neu laden, damit sofort der neue Code läuft (nicht beim allerersten Besuch)
+  const alt = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => alt && location.reload());
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
+}
 render(<Wurzel />, document.getElementById("app")!);
