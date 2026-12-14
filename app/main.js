@@ -128,6 +128,9 @@ function probe(d) {
     const s = d.statut.find((x) => x.status === "in_kraft");
     return s ? s.version.startsWith("0.") : !!d.ausgaben[0]?.probe;
 }
-if ("serviceWorker" in navigator && !TEST)
-    navigator.serviceWorker.register("sw.js").catch(() => { });
+if ("serviceWorker" in navigator && !TEST) {
+    const alt = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener("controllerchange", () => alt && location.reload());
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => { });
+}
 render(_jsx(Wurzel, {}), document.getElementById("app"));

@@ -322,7 +322,7 @@ function PositionBlatt({ p, tag, stand, zu }: { p: Position; tag: Tag | null; st
         {z ? <GvTabelle kurs={z.kurs_chf} waehrung={z.art === "cfd" ? undefined : z.waehrung_chf} waehrungText={waehrungText(p, z)} kosten={z.kosten_chf}
           cfd={z.art === "cfd"} total={z.total_chf} pct={z.pct} pctText={z.investiert_chf ? `auf ${chf(z.investiert_chf, 2)} bezahlt` : undefined} />
           : <p class="meta">Aufschlüsselung nach dem nächsten Abendlauf; bis dahin Saxos Zahl (nur Kurs).</p>}
-        {z?.art === "kasse" && z.vollstaendig && z.saxo_gv_chf != null && <p class="meta">Saxo zeigt {chfDiff(z.saxo_gv_chf, 2)}, nur den Kurs.{z.kauf_von ? ` Gekauft ${z.kauf_bis && z.kauf_bis !== z.kauf_von ? `${datum(z.kauf_von)} bis ${datum(z.kauf_bis)}` : `am ${datum(z.kauf_von)}`}`.replace(/\.?$/, ".") : ""}</p>}
+        {z?.art === "kasse" && z.vollstaendig && z.saxo_gv_chf != null && <p class="meta">Saxo zeigt {chfDiff(z.saxo_gv_chf, 2)}, nur den Kurs.</p>}
       </section>
       {c && <p class="abstand-o"><a href={`#/call/${c.id}`} onClick={zu}>Zum Call {c.id} der Redaktion ({c.art === "kauf" ? "Kauf" : "Warnung"}, {offen(c) ? "offen" : "abgeschlossen"})</a></p>}
       <div class="knopfreihe">

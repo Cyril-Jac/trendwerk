@@ -38,7 +38,7 @@ jobs:
       - name: Typen prüfen und übersetzen; ausgeliefertes JavaScript muss aktuell sein
         run: |
           npm run bau
-          git diff --exit-code -- app vendor fonts || (echo "::error::app/, vendor/ oder fonts/ nicht aktuell: npm run bau ausführen und einchecken"; exit 1)
+          git diff --exit-code -- app vendor fonts sw.js index.html || (echo "::error::app/, vendor/, fonts/, sw.js oder index.html nicht aktuell: npm run bau ausführen und einchecken"; exit 1)
       - name: Einheitstests
         run: npm test
       - uses: actions/setup-python@v5

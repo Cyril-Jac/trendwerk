@@ -172,11 +172,20 @@ def test_leistungsbudget():
 def test_versionen_gleich():
     import json
     import re
-    v = json.loads((WURZEL / "package.json").read_text())["version"]
+    import hashlib
+    # Hüllen-Version = Prüfsumme über den ausgelieferten Inhalt (werkzeug/version.mjs); sonst sieht das Handy alten Code
+    h = hashlib.sha256()
+    for o in ("app", "styles", "vendor", "fonts"):
+        for p in sorted((WURZEL / o).rglob("*"), key=lambda x: x.relative_to(WURZEL).parts):
+            if p.is_file():
+                h.update(str(p.relative_to(WURZEL)).replace("\\", "/").encode() + b"\0" + p.read_bytes() + b"\0")
+    h.update(b"manifest.webmanifest\0" + (WURZEL / "manifest.webmanifest").read_bytes() + b"\0")
+    v = h.hexdigest()[:10]
     html = (WURZEL / "index.html").read_text(encoding="utf-8")
     sw = (WURZEL / "sw.js").read_text(encoding="utf-8")
-    assert f"app/main.js?v={v}" in html and f"styles/app.css?v={v}" in html
+    assert f"app/main.js?v={v}" in html and f"styles/app.css?v={v}" in html, "npm run bau ausführen (Hüllen-Version)"
     assert f'"trendwerk-{v}"' in sw and f"app/main.js?v={v}" in sw
+    assert json.loads((WURZEL / "package.json").read_text())["version"]
     assert re.search(r"Trendwerk 3", (WURZEL / "src" / "seiten" / "betrieb.tsx").read_text(encoding="utf-8"))
 
 
