@@ -28,3 +28,9 @@ def test_kein_verzicht_bei_kauf_eilmeldung_oder_ohne_kandidat():
 def test_verzicht_text_ohne_messung():
     z = zeugnis([], [], "2026-12-17")
     assert verzicht_text(z) == "Noch keine Verzichte gemessen."
+
+
+def test_verzicht_text_aus_sicht_der_aktie():
+    z = {"n_calls": 2, "ausgefuehrt": 2, "seit": "2026-12-09", "alle": {"mittel_relativ_welt": -0.039, "trefferquote": 0.5}}
+    t = verzicht_text(z)
+    assert "+3,9 %" in t and "1 von 2" in t and "zu vorsichtig" in t
