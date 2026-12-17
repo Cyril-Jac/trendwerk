@@ -307,15 +307,19 @@ def _pct(x):
 
 
 def verzicht_text(z: dict) -> str:
-    """Bilanz der Verzichte: positiv = der Verzicht war richtig (Titel blieb hinter der Welt), negativ = zu vorsichtig."""
+    """Bilanz der Verzichte aus Sicht der Aktie (wie in der App): Läuft der verzichtete Titel der Welt davon, war der
+    Verzicht zu vorsichtig. Intern bleibt relativ_welt = Welt − Titel (positiv = Verzicht richtig)."""
     if z["n_calls"] == 0:
         return "Noch keine Verzichte gemessen."
     a = z["alle"]
-    t = (f"{z['n_calls']} Verzichte seit {z['seit']}, {z['ausgefuehrt']} gemessen. Gegen die Welt im Mittel {_pct(a['mittel_relativ_welt'])} "
-         f"(positiv = Verzicht richtig), richtig in "
-         f"{'–' if a['trefferquote'] is None else str(round(a['trefferquote'] * 100)) + ' %'} der Fälle.")
-    if a["mittel_relativ_welt"] is not None and a["mittel_relativ_welt"] < 0:
-        t += " Die Redaktion war bisher zu vorsichtig."
+    n = z["ausgefuehrt"]
+    if not n or a["mittel_relativ_welt"] is None:
+        return f"{z['n_calls']} Verzichte seit {z['seit']}, gemessen wird ab der nächsten Eröffnung."
+    richtig = round((a["trefferquote"] or 0) * n)
+    t = (f"{n} {'Verzicht' if n == 1 else 'Verzichte'} seit {z['seit']}. Die verzichteten Titel liegen im Mittel "
+         f"{_pct(-a['mittel_relativ_welt'])} gegenüber der Welt; richtig war der Verzicht in {richtig} von {n} Fällen.")
+    if a["mittel_relativ_welt"] < 0:
+        t += " Bisher war die Redaktion zu vorsichtig."
     return t
 
 
