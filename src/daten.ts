@@ -80,6 +80,7 @@ export async function laden(): Promise<Daten> {
   const d: Daten = {
     ausgaben, calls: callsZusammen(calls, ausgaben, ereignisse, stand.filter((x) => x.quelle === "autor")), stand: standKarte,
     fragen, anfragen, anfrage_stand: Object.fromEntries(stand.filter((x) => x.quelle === "anfrage").map((x) => [x.id, x.daten])),
+    verzicht_stand: Object.fromEntries(stand.filter((x) => x.quelle === "verzicht").map((x) => [x.id, x.daten])),
     laeufe, statut, einstellungen: Object.fromEntries(einst.map((e) => [e.schluessel, e.wert])), instrumente: inst, geladen: new Date().toISOString(), insider,
   };
   speichern(d);

@@ -1,7 +1,7 @@
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "preact/jsx-runtime";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { call as callVon, depot as depotVon, offen, useApp } from "../kontext.js";
-import { anteil, chfDiff, datum, datumLang, HALTUNG, kurs, kurzName, laenge, quellen, zeit } from "../format.js";
+import { anteil, chfDiff, datum, datumLang, HALTUNG, kurs, kurzName, laenge, pct, quellen, zeit } from "../format.js";
 import { fakten as faktenLaden } from "../daten.js";
 import { belegliste, Text } from "../text.js";
 import { Blatt, CallZeile, Haltungsmarke, Leer, Veraenderung, Zeichen } from "../ui.js";
@@ -143,10 +143,29 @@ function Kandidatenliste({ k }) {
 function Entscheide({ a, belege, oeffnen }) {
     const { daten } = useApp();
     const neue = daten.calls.filter((c) => c.ausgabe_id === a.id);
-    return _jsxs(_Fragment, { children: [a.bester_kandidat && (_jsxs("aside", { class: "kasten", "aria-label": "Bester Kandidat", children: [_jsx("h3", { children: "Bester gepr\u00FCfter Kandidat" }), _jsxs("div", { class: "entscheid", children: [_jsx("span", { class: `entscheid-wort ${a.bester_kandidat.kaufen ? "ja" : ""}`, children: a.bester_kandidat.kaufen ? "Ja, kaufen" : "Nein, nicht jetzt" }), _jsxs("span", { class: "meta", children: [a.bester_kandidat.name, " (", a.bester_kandidat.symbol, ")"] })] }), _jsx(Text, { text: a.bester_kandidat.begruendung, belege: belege, oeffnen: oeffnen })] })), a.diesmal_nichts && _jsxs("aside", { class: "kasten", "aria-label": "Diesmal nichts", children: [_jsx("h3", { children: "Diesmal nichts" }), _jsx("p", { class: "lese", children: "Die Redaktion kauft in dieser Ausgabe nichts Neues." })] }), (a.haltungen || []).length > 0 && (_jsxs("section", { class: "abschnitt", "aria-labelledby": `h-${a.id}`, children: [_jsx("h2", { id: `h-${a.id}`, children: "Haltung zu den offenen Calls" }), _jsx("ul", { class: "liste-schlicht", children: a.haltungen.map((h) => {
+    return _jsxs(_Fragment, { children: [a.bester_kandidat && (_jsxs("aside", { class: "kasten", "aria-label": "Bester Kandidat", children: [_jsx("h3", { children: "Bester gepr\u00FCfter Kandidat" }), _jsxs("div", { class: "entscheid", children: [_jsx("span", { class: `entscheid-wort ${a.bester_kandidat.kaufen ? "ja" : ""}`, children: a.bester_kandidat.kaufen ? "Ja, kaufen" : "Nein, nicht jetzt" }), _jsxs("span", { class: "meta", children: [a.bester_kandidat.name, " (", a.bester_kandidat.symbol, ")"] })] }), _jsx(Text, { text: a.bester_kandidat.begruendung, belege: belege, oeffnen: oeffnen }), gekippt(a) && _jsxs("p", { class: "meta", children: ["Urspr\u00FCnglich \u00ABJa, kaufen\u00BB, nach der Gegenlesung verworfen", a.bester_kandidat.gekippt_weil
+                                ? `: ${a.bester_kandidat.gekippt_weil}` : ". Die Einwände stehen unter «So entstand diese Ausgabe»."] }), !a.bester_kandidat.kaufen && a.diesmal_nichts && _jsx(VerzichtStand, { a: a })] })), a.diesmal_nichts && _jsxs("aside", { class: "kasten", "aria-label": "Diesmal nichts", children: [_jsx("h3", { children: "Diesmal nichts" }), _jsx("p", { class: "lese", children: "Die Redaktion kauft in dieser Ausgabe nichts Neues." })] }), (a.haltungen || []).length > 0 && (_jsxs("section", { class: "abschnitt", "aria-labelledby": `h-${a.id}`, children: [_jsx("h2", { id: `h-${a.id}`, children: "Haltung zu den offenen Calls" }), _jsx("ul", { class: "liste-schlicht", children: a.haltungen.map((h) => {
                             const c = callVon(daten, h.call);
                             return (_jsxs("li", { children: [_jsxs("div", { class: "zeile", children: [_jsx("a", { href: `#/call/${h.call}`, class: "call-link", children: c?.name || h.call }), _jsx(Haltungsmarke, { h: h.haltung, text: HALTUNG[h.haltung] || h.haltung })] }), _jsx(Text, { text: h.begruendung, belege: belege, oeffnen: oeffnen }), h.aenderung && Object.keys(h.aenderung).length > 0 && (_jsxs("p", { class: "meta", children: ["Neu: ", Object.entries(h.aenderung).map(([k2, v]) => `${k2 === "horizont_bis" ? "Horizont" : k2 === "kursziel" ? "Ziel" : k2 === "stopp" ? "Stopp" : "Plan"} ${typeof v === "number" ? kurs(v) : k2 === "horizont_bis" ? datum(String(v)) : String(v)}`).join(", ")] }))] }, h.call));
                         }) })] })), neue.length > 0 && (_jsxs("section", { class: "abschnitt", "aria-labelledby": `n-${a.id}`, children: [_jsx("h2", { id: `n-${a.id}`, children: neue.length === 1 ? "Neuer Call" : "Neue Calls" }), _jsx("ul", { class: "call-liste", children: neue.map((c) => _jsx("li", { children: _jsx(CallZeile, { c: c }) }, c.id)) })] }))] });
+}
+export function gekippt(a) {
+    const bk = a.bester_kandidat;
+    if (!bk || bk.kaufen)
+        return false;
+    if (bk.urteil_vorher === "kauf")
+        return true;
+    return (a.gegenlesung || []).some((g) => g.geaendert && /\bCall\b[^.]*\bentf(ä|ae)llt\b/i.test(g.antwort || ""));
+}
+function VerzichtStand({ a }) {
+    const { daten } = useApp();
+    const st = daten.verzicht_stand?.[`V-${a.id}`];
+    const e = st?.ergebnis;
+    if (!st)
+        return _jsx("p", { class: "meta", children: "Der Verzicht wird gemessen: drei Monate ab der n\u00E4chsten Er\u00F6ffnung gegen die Welt." });
+    if (!st.einstieg || !e || e.relativ_welt == null)
+        return _jsx("p", { class: "meta", children: "Der Verzicht wird ab der n\u00E4chsten Er\u00F6ffnung gemessen." });
+    return (_jsxs("p", { class: "meta", children: ["Verzicht gemessen seit ", datum(st.einstieg.datum), ": ", a.bester_kandidat.name, " ", pct(e.brutto_chf ?? null), " in Franken,", " ", pct(-e.relativ_welt), " gegen die Welt. ", e.relativ_welt >= 0 ? "Der Verzicht war bisher richtig." : "Der Verzicht war bisher zu vorsichtig."] }));
 }
 function Entstehung({ a }) {
     const k = a.kennzahlen || {};

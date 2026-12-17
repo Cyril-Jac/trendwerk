@@ -5,6 +5,8 @@ Zwei Blickwinkel, beide werden gerechnet:
     gegen die Vergleichs-ETFs über genau dasselbe Zeitfenster (ebenfalls nach Kosten).
   * Prognosegüte: Kaufen und halten ab Einstieg über feste Horizonte (1, 3, 6, 12 Monate), vor Kosten, gegen dieselben ETFs.
 Warnungen sind richtig, wenn das Instrument hinter der Welt zurückbleibt (relativ = Welt − Instrument).
+Verzichte (bester Kandidat ohne Kauf, Chat 17.12.2026) werden gleich gemessen: richtig, wenn der Titel hinter der Welt bleibt;
+sie zählen nie ins Zeugnis des Autors, sondern in ein eigenes (zeugnis_verzichte).
 Vierfeld: Kurs (besser als die Welt?) × Begründung (ist der Fahrplan eingetreten? geurteilt vom Faktenprüfer)."""
 from __future__ import annotations
 
@@ -78,7 +80,7 @@ def bewerten(p: dict, ausf: dict, reihen: dict, heute: str, waehrungen: dict | N
     sym, art = p["symbol"], p.get("art", "kauf")
     w_sym = p.get("waehrung") or (reihen.get(sym) or {}).get("waehrung") or waehrungen.get(sym)
     betrag = K.MODELL["messbetrag"].get(p.get("einsatz") or "normal", 5000.0)
-    zeichen = -1 if art == "warnung" else 1
+    zeichen = -1 if art in ("warnung", "verzicht") else 1
     d = {"zustand": ausf["zustand"], "einstieg": ausf.get("einstieg"), "ausstieg": ausf.get("ausstieg"),
          "letzter": ausf.get("letzter"), "hypothese": ausf.get("hypothese"), "waehrung": w_sym, "messbetrag_chf": betrag,
          "ergebnis": None, "horizonte": [], "verpasst": None, "vierfeld": None, "hinweise": list(ausf.get("hinweise") or []),
@@ -121,8 +123,8 @@ def bewerten(p: dict, ausf: dict, reihen: dict, heute: str, waehrungen: dict | N
                    "welt_netto_chf": _rund(v.get("welt")), "thema_netto_chf": _rund(v.get("thema"))}
             for name in ("welt", "thema"):
                 if v.get(name) is not None:
-                    erg[f"relativ_{name}"] = _rund(zeichen * (netto - v[name]) if art != "warnung" else (v[name] - netto))
-            if art == "warnung":   # Warnung: brutto ohne Kosten gegen die Welt ohne Kosten (keine Position)
+                    erg[f"relativ_{name}"] = _rund(zeichen * (netto - v[name]) if art not in ("warnung", "verzicht") else (v[name] - netto))
+            if art in ("warnung", "verzicht"):   # Warnung und Verzicht: brutto ohne Kosten gegen die Welt ohne Kosten (keine Position)
                 vb = vergleich(e["datum"], von_art, bis, bis_art, False)
                 for name in ("welt", "thema"):
                     if vb.get(name) is not None:
@@ -302,6 +304,19 @@ def qualitaet(ausgaben: list[dict]) -> dict:
 
 def _pct(x):
     return "–" if x is None else f"{x * 100:+.1f} %".replace(".", ",")
+
+
+def verzicht_text(z: dict) -> str:
+    """Bilanz der Verzichte: positiv = der Verzicht war richtig (Titel blieb hinter der Welt), negativ = zu vorsichtig."""
+    if z["n_calls"] == 0:
+        return "Noch keine Verzichte gemessen."
+    a = z["alle"]
+    t = (f"{z['n_calls']} Verzichte seit {z['seit']}, {z['ausgefuehrt']} gemessen. Gegen die Welt im Mittel {_pct(a['mittel_relativ_welt'])} "
+         f"(positiv = Verzicht richtig), richtig in "
+         f"{'–' if a['trefferquote'] is None else str(round(a['trefferquote'] * 100)) + ' %'} der Fälle.")
+    if a["mittel_relativ_welt"] is not None and a["mittel_relativ_welt"] < 0:
+        t += " Die Redaktion war bisher zu vorsichtig."
+    return t
 
 
 def zeugnis_text(z: dict) -> str:

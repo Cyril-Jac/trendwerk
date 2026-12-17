@@ -470,7 +470,7 @@ async function lage() {
     treiber: treiber.map((x) => ({ ...x, letzte: verlauf.find((v) => v.treiber_id === x.id) ?? null,
       bewegungen: verlauf.filter((v) => v.treiber_id === x.id).length })),
     treiber_geschlossen: geschlossen,
-    zeugnis: await stand("zeugnis_autor"), markt: await stand("markt"), anlaesse: await stand("anlaesse"),
+    zeugnis: await stand("zeugnis_autor"), verzichte: await stand("zeugnis_verzichte"), markt: await stand("markt"), anlaesse: await stand("anlaesse"),
     kostenmodell: await stand("kostenmodell"),
   };
 }
@@ -718,7 +718,7 @@ async function werkSymbole() {
 }
 async function werkPrognosen() {
   const calls = await callsMitStand();
-  const ausgaben = await alle<Row>((a, b) => SB.from("zt_ausgaben").select("id,art,veroeffentlicht_at,kennzahlen,diesmal_nichts,probe,statut_version").order("id").range(a, b));
+  const ausgaben = await alle<Row>((a, b) => SB.from("zt_ausgaben").select("id,art,veroeffentlicht_at,kennzahlen,diesmal_nichts,bester_kandidat,probe,statut_version").order("id").range(a, b));
   const anfragen = await q(SB.from("zt_anfragen").select("id,symbol,name,status,prognose,ergebnis,gestellt_at,beantwortet_at").eq("status", "fertig"));
   return { calls, ausgaben, anfragen };
 }

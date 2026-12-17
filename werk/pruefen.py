@@ -268,6 +268,9 @@ def pruefen(e: dict, lage: dict, kurse: dict, fakten: list[dict], heute: str, en
                                                        for c in e.get("calls") or []) \
                 and not any(c.get("symbol") == bk.get("symbol") for c in offene.values()):
             F.append("Bester Kandidat mit kaufen=true, aber ohne Kauf-Call im Entwurf")
+        if bk and bk.get("urteil_vorher") is not None and (bk.get("urteil_vorher") != "kauf" or bk.get("kaufen") is not False
+                                                           or not _t(bk.get("gekippt_weil"))):
+            F.append("Bester Kandidat: urteil_vorher nur als «kauf», bei kaufen=false und mit gekippt_weil (ein Satz)")
         noetig += 1
 
     # ---------- Neue Calls

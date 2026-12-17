@@ -3,7 +3,7 @@
 // dafür gibt es die Reiter. Gelesen wird kapitelweise (#/ausgabe/<id>/<n>, Wischen), am Stück unter #/ausgabe/<id>/ganz.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { call as callVon, depot as depotVon, offen, useApp } from "../kontext.js";
-import { anteil, chfDiff, datum, datumLang, HALTUNG, kurs, kurzName, laenge, quellen, zeit } from "../format.js";
+import { anteil, chfDiff, datum, datumLang, HALTUNG, kurs, kurzName, laenge, pct, quellen, zeit } from "../format.js";
 import { fakten as faktenLaden } from "../daten.js";
 import { belegliste, Text } from "../text.js";
 import type { Belegliste } from "../text.js";
@@ -279,6 +279,9 @@ function Entscheide({ a, belege, oeffnen }: { a: Ausgabe; belege: Belegliste; oe
           <span class="meta">{a.bester_kandidat.name} ({a.bester_kandidat.symbol})</span>
         </div>
         <Text text={a.bester_kandidat.begruendung} belege={belege} oeffnen={oeffnen} />
+        {gekippt(a) && <p class="meta">Ursprünglich «Ja, kaufen», nach der Gegenlesung verworfen{a.bester_kandidat.gekippt_weil
+          ? `: ${a.bester_kandidat.gekippt_weil}` : ". Die Einwände stehen unter «So entstand diese Ausgabe»."}</p>}
+        {!a.bester_kandidat.kaufen && a.diesmal_nichts && <VerzichtStand a={a} />}
       </aside>
     )}
     {a.diesmal_nichts && <aside class="kasten" aria-label="Diesmal nichts"><h3>Diesmal nichts</h3><p class="lese">Die Redaktion kauft in dieser Ausgabe nichts Neues.</p></aside>}
@@ -308,6 +311,28 @@ function Entscheide({ a, belege, oeffnen }: { a: Ausgabe; belege: Belegliste; oe
       </section>
     )}
   </>;
+}
+
+// Hat die Gegenlesung ein Ja gekippt? Ab 17.12.2026 sagt es der Autor (urteil_vorher); ältere Ausgaben erkennt man an der
+// Antwort, dass der Kauf-Call entfällt.
+export function gekippt(a: Ausgabe): boolean {
+  const bk = a.bester_kandidat;
+  if (!bk || bk.kaufen) return false;
+  if (bk.urteil_vorher === "kauf") return true;
+  return (a.gegenlesung || []).some((g) => g.geaendert && /\bCall\b[^.]*\bentf(ä|ae)llt\b/i.test(g.antwort || ""));
+}
+
+// Verzicht = Prognose: gemessen wie eine Warnung ab der nächsten Eröffnung (positiv = der Titel blieb hinter der Welt).
+function VerzichtStand({ a }: { a: Ausgabe }) {
+  const { daten } = useApp();
+  const st = daten.verzicht_stand?.[`V-${a.id}`];
+  const e = st?.ergebnis;
+  if (!st) return <p class="meta">Der Verzicht wird gemessen: drei Monate ab der nächsten Eröffnung gegen die Welt.</p>;
+  if (!st.einstieg || !e || e.relativ_welt == null) return <p class="meta">Der Verzicht wird ab der nächsten Eröffnung gemessen.</p>;
+  return (
+    <p class="meta">Verzicht gemessen seit {datum(st.einstieg.datum)}: {a.bester_kandidat!.name} {pct(e.brutto_chf ?? null)} in Franken,
+      {" "}{pct(-e.relativ_welt)} gegen die Welt. {e.relativ_welt >= 0 ? "Der Verzicht war bisher richtig." : "Der Verzicht war bisher zu vorsichtig."}</p>
+  );
 }
 
 function Entstehung({ a }: { a: Ausgabe }) {

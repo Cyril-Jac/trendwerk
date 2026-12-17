@@ -189,6 +189,23 @@ def prognose_aus_anfrage(a: dict) -> dict | None:
             "benchmark_thema": p.get("benchmark_thema") or WELT, "fahrplan": p.get("fahrplan") or [], "waehrung": p.get("waehrung")}
 
 
+VERZICHT_MONATE = 3
+
+
+def prognose_aus_verzicht(a: dict) -> dict | None:
+    """Ausgabe mit «diesmal nichts» und bestem Kandidaten ohne Kauf: der Verzicht wird gemessen wie eine Warnung
+    (ab der ersten Eröffnung nach der Veröffentlichung, drei Monate, gegen die Welt). Nie im Zeugnis des Autors."""
+    bk = a.get("bester_kandidat") or {}
+    if a.get("art") != "ausgabe" or not a.get("diesmal_nichts") or bk.get("kaufen") is not False or not bk.get("symbol") \
+            or not a.get("veroeffentlicht_at"):
+        return None
+    return {"id": f"V-{a['id']}", "art": "verzicht", "symbol": bk["symbol"], "name": bk.get("name") or bk["symbol"],
+            "veroeffentlicht_at": a["veroeffentlicht_at"], "ausfuehrung": {"typ": "markt"}, "ausstieg": {},
+            "horizont_bis": bewertung.plus_monate(str(a["veroeffentlicht_at"])[:10], VERZICHT_MONATE), "haltungen": [],
+            "einsatz": "normal", "benchmark_welt": WELT, "benchmark_thema": None, "fahrplan": [], "waehrung": None,
+            "probe": a.get("probe", True), "ausgabe_id": a["id"], "urteil_vorher": bk.get("urteil_vorher")}
+
+
 def festhalten(c: dict, ausf: dict) -> tuple[dict, list[dict]]:
     """Bereits festgehaltene Ausführungen gelten (keine nachträgliche Korrektur durch geänderte Kurse); neue werden
     festgehalten, sobald ihr Tag abgeschlossen ist."""
@@ -298,10 +315,12 @@ def teil_markt():
     anf = [prognose_aus_anfrage(a) for a in anfragen]
     anf = [a for a in anf if a]
     anf_sym = {a["symbol"] for a in anf} | {a["benchmark_thema"] for a in anf}
+    verz = [v for v in (prognose_aus_verzicht(a) for a in ausgaben) if v]
+    verz_sym = {v["symbol"] for v in verz}
     depot_sym = {boersen.yahoo_aus_saxo(s, {z["saxo"]: z["symbol"] for z in inst.values() if z.get("saxo")}) for s in sym.get("depot") or []}
     depot_sym.discard(None)
     bench = {z["benchmark"] for z in inst.values() if z.get("benchmark")}
-    pruefen = call_sym | anf_sym | depot_sym | {WELT, KERN}
+    pruefen = call_sym | anf_sym | verz_sym | depot_sym | {WELT, KERN}
     K = Kurse(abdeckung)
     treiber_sym = {x for x in sym.get("treiber") or [] if x}   # Firmen der offenen Treiber: Kurse frisch, ohne KI
     K.holen(pruefen | bench | treiber_sym | set(KONTEXT), pruefen=pruefen)
@@ -365,6 +384,16 @@ def teil_markt():
         st = bewertung.bewerten(p, ausfuehrung.ausfuehren(p, r, heute=h), K.reihen, h, waehrungen)
         prognosen.append({"quelle": "anfrage", "id": p["id"], "daten": st})
         anf_eintraege.append({"call": p, "stand": st})
+    verz_eintraege = []
+    for p in verz:
+        r = K.reihen.get(p["symbol"])
+        if not r:
+            continue
+        st = bewertung.bewerten(p, ausfuehrung.ausfuehren(p, r, heute=h), K.reihen, h, waehrungen)
+        prognosen.append({"quelle": "verzicht", "id": p["id"], "daten": st})
+        verz_eintraege.append({"call": p, "stand": st})
+    zeugnis_verz = bewertung.zeugnis(verz_eintraege, [], h)
+    zeugnis_verz["text"] = bewertung.verzicht_text(zeugnis_verz)
 
     offiziell = [x for x in eintraege if not x["call"].get("probe")]
     probe = [x for x in eintraege if x["call"].get("probe")]
@@ -379,6 +408,7 @@ def teil_markt():
     stand = {
         "zeugnis_autor": zeugnis,
         "zeugnis_anfragen": bewertung.zeugnis(anf_eintraege, [], h),
+        "zeugnis_verzichte": zeugnis_verz,
         "anlaesse": {"stand": h, "liste": anl},
         "markt": markt_bild(K.reihen, h),
         "kostenmodell": {**kosten.MODELL, "kurse_fx": fx_letzt, "stand": h},
@@ -387,7 +417,7 @@ def teil_markt():
                            "abweichung_ueber_2_prozent": abw_gross, "quellen": K.quellen_stand(), "auffaellig": K.auffaellig()},
     }
     netz.post("werk", "stand", {"stand": stand, "prognosen": prognosen})
-    log(f"Bewertung: {len(eintraege)} Calls, {len(anf_eintraege)} Anfragen, {len(ereignisse)} neue Ereignisse, {len(anl)} Anlässe")
+    log(f"Bewertung: {len(eintraege)} Calls, {len(anf_eintraege)} Anfragen, {len(verz_eintraege)} Verzichte, {len(ereignisse)} neue Ereignisse, {len(anl)} Anlässe")
     return K
 
 

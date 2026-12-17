@@ -23,6 +23,8 @@ Alle Symbole, Namen, Themen und Zahlen im Beispiel sind Platzhalter. Sie sagen n
   "diesmal_nichts": false,
   "bester_kandidat": {"symbol": "SYMBOL", "name": "<Name>", "kaufen": true,
                       "begruendung": "Mindestens zwei Sätze, warum ja oder nein, mit Belegen [F4]."},
+  // nur wenn die Gegenlesung ein Ja in ein Nein gekippt hat (dann kaufen: false):
+  //   "urteil_vorher": "kauf", "gekippt_weil": "Ein Satz, welcher Einwand das Ja gekippt hat."
   "haltungen": [
     {"call": "C-0001", "haltung": "bleibt", "begruendung": "Mindestens zwei Sätze mit Belegen.", "aenderung": {}},
     {"call": "C-0002", "haltung": "aendert", "begruendung": "…", "aenderung": {"stopp": 92.0, "horizont_bis": "2027-09-30", "plan": "…"}},
