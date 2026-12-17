@@ -1,0 +1,34 @@
+# Depotseite nach dem Cloud-Saxo-Abzug neu rechnen (Chat 17.12.2026): der Abzug laeuft in Cyril-Jac/digitales-ich
+# stuendlich um :43, dieser Lauf 15 Min. spaeter. Nur Teil «depot» des Werks, ohne KI; im Protokoll nur Zahlen.
+name: Depot
+on:
+  schedule:
+    - cron: "58 7-21 * * 1-5"   # Mo-Fr 08:58-22:58 Zuerich (Winterzeit)
+    - cron: "58 8 * * 6"        # Samstag
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trendwerk-werk
+  cancel-in-progress: false
+
+jobs:
+  depot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet requests==2.32.3 defusedxml==0.7.1
+      - uses: ./.github/actions/zeitung-schluessel
+      - name: Depot-Sicht
+        env:
+          PYTHONUTF8: "1"
+        run: python -m werk.lauf depot
