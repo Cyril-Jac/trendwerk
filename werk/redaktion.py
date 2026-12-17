@@ -68,6 +68,9 @@ def lage_text(l: dict) -> str:
              f"{' (Probebetrieb: Calls zählen separat)' if str(st.get('version', '')).startswith('0.') else ''}. "
              f"Nächste Ausgabe Nr. {l.get('naechste_nummer')}.\n")
     m.append(f"**Eigene Bilanz:** {z.get('text') or 'noch keine'}\n")
+    v = l.get("verzichte") or {}
+    if v.get("n_calls"):
+        m.append(f"**Bilanz der Verzichte** (bester Kandidat mit «nein», gemessen wie eine Warnung): {v.get('text')}\n")
     mk = l.get("markt") or {}
     if mk.get("werte"):
         m.append(f"## Markt (Stand {mk.get('stand')})\n")

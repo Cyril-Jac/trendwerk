@@ -22,6 +22,7 @@ export function Duell({ eingebettet }: { eingebettet?: boolean } = {}) {
   const a = du?.autor.mittel_relativ_welt, m = du?.du.mittel_relativ_welt;
   const { vorne, abstand } = duellStand(a, m);
   const z = za ? za[teil] : null;
+  const verz = daten.stand.zeugnis_verzichte as Z | undefined;
   const punkte: Idee[] = [
     // wie das Werk: nur ausgeführte Calls ab Beginn des Vergleichs
     ...daten.calls.filter((c) => c.stand?.einstieg && c.stand.ergebnis?.relativ_welt != null && c.veroeffentlicht_at.slice(0, 10) >= (du?.seit || "")).map((c) => ({ d: c.veroeffentlicht_at, v: c.stand!.ergebnis!.relativ_welt!, name: c.name, wer: "autor" as const })),
@@ -67,6 +68,11 @@ export function Duell({ eingebettet }: { eingebettet?: boolean } = {}) {
         {za!.offiziell.n_calls > 0 && <Segmente<"probe" | "offiziell"> etikett="Zeitraum" wert={teil} setzen={setTeil} optionen={[["offiziell", "Offiziell"], ["probe", "Probebetrieb"]]} />}
         <div class="abstand-o"><Autor z={z} /></div>
       </> : <Leer titel="Die Bilanz entsteht nach dem ersten Abendlauf.">Sie misst jeden Call ab der nächsten Eröffnung nach seiner Veröffentlichung.</Leer>}
+      {verz && verz.n_calls > 0 && <>
+        <h3 class="abstand-o">Verzichte</h3>
+        <p class="meta">Bester Kandidat mit «nein», gemessen wie eine Warnung: drei Monate ab der nächsten Eröffnung gegen die Welt. Positiv heisst, der Verzicht war richtig. Zählt nicht in die Bilanz oben.</p>
+        <p>{verz.text}</p>
+      </>}
     </div>
   );
 }

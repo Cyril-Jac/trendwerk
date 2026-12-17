@@ -13,7 +13,8 @@ Regeln (Statut, Abschnitt «Ehrliche Ausführung»):
     «Raus» in einer Ausgabe → Eröffnung der nächsten Sitzung nach deren Veröffentlichung.
   * Neue Stopps/Ziele aus einer Ausgabe gelten ab der nächsten Sitzung nach deren Veröffentlichung.
   * Dividenden mit Ex-Tag nach dem Einstiegstag bis und mit Ausstiegstag gehören dazu.
-  * Warnungen: Bezugskurs ist die erste Eröffnung; Ende am Horizont (letzter Schluss am oder vor dem Datum) oder bei «raus»."""
+  * Warnungen: Bezugskurs ist die erste Eröffnung; Ende am Horizont (letzter Schluss am oder vor dem Datum) oder bei «raus».
+  * Verzichte (bester Kandidat mit «nein»): wie eine Warnung, ab der ersten Eröffnung nach der Ausgabe bis zum Horizont."""
 from __future__ import annotations
 
 import datetime as dt
@@ -55,7 +56,7 @@ def ausfuehren(p: dict, reihe: dict, heute: str | None = None) -> dict:
         return aus
     a = p.get("ausfuehrung") or {"typ": "markt"}
     typ = a.get("typ") or "markt"
-    if p.get("art") == "warnung":
+    if p.get("art") in ("warnung", "verzicht"):
         typ = "markt"
     gueltig = _datum(a.get("gueltig_bis")) or _datum(p.get("horizont_bis"))
     haltungen = _haltungen(p)
@@ -146,7 +147,7 @@ def ausfuehren(p: dict, reihe: dict, heute: str | None = None) -> dict:
         {"datum": reihe["d"][markt_i], "kurs": eroeffnung_oder_schluss(reihe, markt_i)}
 
     # ---------------- Ausstieg
-    if p.get("art") == "warnung":
+    if p.get("art") in ("warnung", "verzicht"):
         return _warnung_ende(p, reihe, ei, raus, aus, sym)
 
     ausstieg = dict(p.get("ausstieg") or {})

@@ -115,3 +115,21 @@ def test_zeugnis_zwischenstand_und_qualitaet():
     assert z["zwischenstand"] is True and z["n_calls"] == 1 and z["ausgefuehrt"] == 1
     assert z["qualitaet"]["halluzinationsrate"] == 0.05 and z["qualitaet"]["laehmungsrate"] == 0.0
     assert "Zwischenstand" in z["text"]
+
+
+def test_verzicht_wie_warnung_richtig_wenn_hinter_der_welt():
+    """Verzicht (bester Kandidat ohne Kauf, 17.12.2026): positiv, wenn der Titel hinter der Welt bleibt."""
+    reihen = welt_und_fx()
+    reihen["ABC"] = reihe("ABC", TAGE, [100, 95, 92, 90])
+    p = call(art="verzicht", horizont_bis="2026-12-10")
+    d = bewerten(p, ausfuehren(p, reihen["ABC"]), reihen, "2026-12-10")
+    assert d["ergebnis"]["relativ_welt"] > 0
+    assert d["ergebnis"]["netto_chf"] is None
+
+
+def test_verzicht_zu_vorsichtig_wenn_titel_steigt():
+    reihen = welt_und_fx()
+    reihen["ABC"] = reihe("ABC", TAGE, [100, 110, 118, 125])
+    p = call(art="verzicht", horizont_bis="2026-12-10")
+    d = bewerten(p, ausfuehren(p, reihen["ABC"]), reihen, "2026-12-10")
+    assert d["ergebnis"]["relativ_welt"] < 0

@@ -3,7 +3,7 @@
 export type Haltungsart = "bleibt" | "aendert" | "raus" | "bedingung_erfuellt" | "bedingung_faellt";
 export interface Abschnitt { titel?: string; text: string }
 export interface Haltung { call: string; haltung: Haltungsart; begruendung: string; aenderung?: Record<string, unknown> | null }
-export interface Kandidat { symbol: string; name: string; kaufen: boolean; begruendung: string }
+export interface Kandidat { symbol: string; name: string; kaufen: boolean; begruendung: string; urteil_vorher?: string | null; gekippt_weil?: string | null }
 
 export interface Ausgabe {
   id: string; art: "ausgabe" | "eilmeldung" | "these" | "quartal"; nummer: number; titel: string; dachzeile?: string | null;
@@ -109,6 +109,8 @@ export interface CallVoll extends Call { veroeffentlicht_at: string; stand: Prog
 
 export interface Daten {
   ausgaben: Ausgabe[]; calls: CallVoll[]; stand: Record<string, unknown>; fragen: Frage[]; anfragen: Anfrage[]; anfrage_stand: Record<string, PrognoseStand>;
+  /** Verzichte (bester Kandidat ohne Kauf), id «V-<Ausgabe>»; fehlt in älteren gespeicherten Ständen */
+  verzicht_stand?: Record<string, PrognoseStand>;
   laeufe: Lauf[]; statut: Statut[]; einstellungen: Record<string, unknown>; instrumente: Instrument[]; geladen: string;
   /** Insider-Geschäfte (SEC Form 4) je US-Titel, neuester Stand; fehlt in älteren gespeicherten Ständen */
   insider?: Record<string, Insider>;
