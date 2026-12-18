@@ -18,8 +18,8 @@ from zoneinfo import ZoneInfo
 
 from . import ausfuehrung, bewertung, boersen, depot, kosten, netz, quellen
 from .zweitquellen import Zweitquellen
-from .kurse import (KERN, KONTEXT, WELT, aus_zeilen, devisen_symbol, ezb, ezb_chf, gegenpruefen, index_am, umsatz_median, yahoo, zahl,
-                    zeilen as kurs_zeilen, zusammenfuehren)
+from .kurse import (KERN, KONTEXT, WELT, aus_zeilen, devisen_symbol, ezb, ezb_chf, fehlende_tage, gegenpruefen, index_am, leer,
+                    umsatz_median, yahoo, zahl, zeilen as kurs_zeilen, zusammenfuehren)
 
 FX_IMMER = ["EURCHF=X", "USDCHF=X", "GBPCHF=X"]
 
@@ -72,6 +72,9 @@ class Kurse:
         self.ezb_kurse: dict | None = None
         self.zq = Zweitquellen(self.s, umgebung=quellen_schluessel())
         self.zq_quelle: dict[str, str] = {}
+        self.zweit: dict[str, tuple[dict, str]] = {}   # Zweitreihe je Symbol (zum Gegenprüfen und zum Füllen von Lücken)
+        self.luecken: list[dict] = []
+        self.luecken_gefuellt = 0
         self.quellen = {"ezb_devisen": {"geprueft": 0, "status": "nicht_gebraucht"}}
 
     def _ezb(self, s: str) -> dict | None:
@@ -114,11 +117,16 @@ class Kurse:
                 continue
             abw = {}
             if s.endswith("CHF=X"):
-                abw = gegenpruefen(r, self._ezb(s))
+                z = self._ezb(s)
+                abw = gegenpruefen(r, z)
                 self.quellen["ezb_devisen"]["geprueft"] += 1 if abw else 0
+                if z:
+                    self.zweit[s] = (z, "ezb")
             else:
                 z, q = self.zq.reihe(s, wichtig=bool(pruefen and s in pruefen))
                 abw = gegenpruefen(r, z) if z else {}
+                if z:
+                    self.zweit[s] = (z, q)
                 if abw:
                     self.zq.gezaehlt(q)
                     self.zq_quelle[s] = q
@@ -127,6 +135,48 @@ class Kurse:
             zz = kurs_zeilen(r, abw)
             self.zu_schreiben += zz if neu else zz[-40:]
             self.abdeckung[s] = r["d"][0] if neu else min(self.abdeckung[s], r["d"][0])
+
+    def luecken_schliessen(self) -> int:
+        """Fehlende Schlusskurse der letzten Handelstage (Yahoo vergisst Tage oder liefert sie erst Stunden später).
+        Ein Tag fehlt wirklich, wenn ein anderer Titel derselben Börse ihn hat; ohne Vergleichstitel zählt nur der zuletzt
+        erwartete Tag. So gelten Feiertage nicht als Lücke. Gefüllt wird aus der Zweitquelle (Schlusskurs, Quelle vermerkt);
+        was offen bleibt, steht in der Datenqualität. Der nächste Lauf fragt Yahoo wieder und ersetzt den Zweitquellen-Kurs.
+        Rückgabe: Zahl der gefüllten Tage."""
+        eigene = {s: r for s, r in self.reihen.items() if s not in self.fehlt and r.get("boerse") and r["d"]}
+        tage: dict[str, set] = {}
+        anzahl: dict[str, int] = {}
+        for r in eigene.values():
+            tage.setdefault(r["boerse"], set()).update(r["d"][-20:])
+            anzahl[r["boerse"]] = anzahl.get(r["boerse"], 0) + 1
+        offen, gefuellt = [], 0
+        for s, r in sorted(eigene.items()):
+            b = r["boerse"]
+            echt = [d for d in fehlende_tage(r, r.get("erwartet"))
+                    if d in tage[b] or (anzahl[b] == 1 and d == r.get("erwartet"))]
+            if not echt:
+                continue
+            z, q = self.zweit.get(s, (None, None))
+            karte = dict(zip(z["d"], z["c"])) if z else {}
+            neu = leer(s)
+            for d in echt:
+                c = karte.get(d)
+                if not c:
+                    offen.append({"symbol": s, "datum": d, "grund": "Yahoo ohne Kurs, keine Zweitquelle" if not z else f"Yahoo ohne Kurs, {q} auch nicht"})
+                    continue
+                neu["d"].append(d)
+                neu["c"].append(c)
+                for k in ("o", "h", "l", "v"):
+                    neu[k].append(None)
+                neu["div"].append(0.0)
+                self.zu_schreiben.append({"symbol": s, "datum": d, "eroeffnung": None, "hoch": None, "tief": None, "schluss": c,
+                                          "dividende": 0, "volumen": None, "waehrung": r.get("waehrung"), "quelle": q,
+                                          "zweitquelle_abw": None, "geholt_at": dt.datetime.now(dt.timezone.utc).isoformat()})
+            if neu["d"]:
+                gefuellt += len(neu["d"])
+                self.reihen[s] = zusammenfuehren(neu, r)   # Yahoo-Tage bleiben, die gefüllten kommen dazu
+        self.luecken = sorted(offen, key=lambda x: (x["datum"], x["symbol"]))
+        self.luecken_gefuellt += gefuellt
+        return gefuellt
 
     def tief(self, symbole, jahre: int = 5) -> int:
         """Ältere Kurse für die Depotpositionen: einmal bis «jahre» zurück ins Archiv, damit lang gehaltene Titel
@@ -326,6 +376,9 @@ def teil_markt():
     K.holen(pruefen | bench | treiber_sym | set(KONTEXT), pruefen=pruefen)
     K.holen(fx_symbole([r.get("waehrung") for r in K.reihen.values()] + [c.get("waehrung") for c in calls]))
     K.archiv_ergaenzen()
+    gefuellt = K.luecken_schliessen()
+    if gefuellt or K.luecken:
+        log(f"Kurslücken: {gefuellt} Tage aus Zweitquellen gefüllt, {len(K.luecken)} offen")
     aelter = K.tief(depot_sym, jahre=DEPOT_JAHRE)
     if aelter:
         log(f"Ältere Kurse fürs Depot: {aelter} Tage ergänzt (bis {DEPOT_JAHRE} Jahre zurück)")
@@ -414,7 +467,8 @@ def teil_markt():
         "kostenmodell": {**kosten.MODELL, "kurse_fx": fx_letzt, "stand": h},
         "kurs_abdeckung": K.abdeckung,
         "datenqualitaet": {"stand": h, "reihen": len(K.reihen), "ohne_yahoo": len(K.fehlt), "gegengeprueft": sum(1 for a in K.abw.values() if a),
-                           "abweichung_ueber_2_prozent": abw_gross, "quellen": K.quellen_stand(), "auffaellig": K.auffaellig()},
+                           "abweichung_ueber_2_prozent": abw_gross, "quellen": K.quellen_stand(), "auffaellig": K.auffaellig(),
+                           "luecken_gefuellt": K.luecken_gefuellt, "luecken": K.luecken[:20]},
     }
     netz.post("werk", "stand", {"stand": stand, "prognosen": prognosen})
     log(f"Bewertung: {len(eintraege)} Calls, {len(anf_eintraege)} Anfragen, {len(verz_eintraege)} Verzichte, {len(ereignisse)} neue Ereignisse, {len(anl)} Anlässe")
@@ -429,6 +483,7 @@ def teil_depot(K: Kurse | None = None):
     K = K or Kurse({})
     K.holen({WELT, KERN} | bench, tage=900)
     K.holen(fx_symbole(["EUR", "USD"] + [z.get("waehrung") for z in inst]))
+    K.luecken_schliessen()
     hebel = {z["symbol"]: z.get("hebel") for z in d.get("hebel") or []}
     pos = d.get("positionen") or []
     verlauf = d.get("verlauf") or []

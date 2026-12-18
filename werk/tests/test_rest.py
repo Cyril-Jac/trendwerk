@@ -229,3 +229,90 @@ def test_kurzfassung_und_kandidaten_im_entwurf():
     r3 = pruefen(e3, {}, {}, [], "2026-12-11")
     assert not [x for x in r3["fehler"] if x.startswith(("kurz", "kandidaten"))]
     assert not [h for h in r3["hinweise"] if "fehlt:" in h and ("kurz" in h or "kandidaten" in h)]
+
+
+def test_kursluecke_erkennen_und_aus_zweitquelle_fuellen():
+    """Der 18.12.2026: Yahoo lieferte 3069.HK und SNDK am Morgen ohne den 17.12., obwohl andere Titel derselben Börse ihn hatten."""
+    from werk.kurse import erwarteter_tag, fehlende_tage
+    from werk.lauf import Kurse
+    tz = dt.timezone.utc
+    # Hongkong, Sitzung 18.12. 01:30–08:10 UTC: um 08:26 UTC läuft der Nachlauf noch, erwartet ist der 17.12.
+    meta = {"gmtoffset": 28800, "currentTradingPeriod": {"regular": {
+        "start": int(dt.datetime(2026, 12, 18, 1, 30, tzinfo=tz).timestamp()), "end": int(dt.datetime(2026, 12, 18, 8, 10, tzinfo=tz).timestamp()),
+        "gmtoffset": 28800}}}
+    assert erwarteter_tag(meta, dt.datetime(2026, 12, 18, 8, 26, tzinfo=tz).timestamp()) == "2026-12-17"
+    assert erwarteter_tag(meta, dt.datetime(2026, 12, 18, 9, 0, tzinfo=tz).timestamp()) == "2026-12-18"
+    # Montagmorgen vor Börsenbeginn: erwartet ist der Freitag
+    mo = {"gmtoffset": -18000, "currentTradingPeriod": {"regular": {
+        "start": int(dt.datetime(2026, 12, 21, 14, 30, tzinfo=tz).timestamp()), "end": int(dt.datetime(2026, 12, 21, 21, 0, tzinfo=tz).timestamp())}}}
+    assert erwarteter_tag(mo, dt.datetime(2026, 12, 21, 8, 0, tzinfo=tz).timestamp()) == "2026-12-18"
+    assert erwarteter_tag({}, 0) is None
+
+    def reihe(s, boerse, tage, erwartet):
+        r = leer(s)
+        r["boerse"], r["erwartet"], r["waehrung"] = boerse, erwartet, "USD"
+        for d in tage:
+            for k, v in (("d", d), ("o", 1), ("h", 1), ("l", 1), ("c", 10.0), ("v", 1), ("div", 0.0)):
+                r[k].append(v)
+        return r
+    woche = ["2026-12-14", "2026-12-15", "2026-12-16"]
+    assert fehlende_tage(reihe("A", "X", woche, "2026-12-17"), "2026-12-17") == ["2026-12-17"]
+    assert fehlende_tage(reihe("A", "X", ["2026-12-11", "2026-12-15"], None)) == ["2026-12-14"]
+
+    K = Kurse.__new__(Kurse)
+    K.reihen, K.fehlt, K.zu_schreiben, K.luecken, K.luecken_gefuellt = {}, set(), [], [], 0
+    K.reihen["MU"] = reihe("MU", "NasdaqGS", woche + ["2026-12-17"], "2026-12-17")
+    K.reihen["SNDK"] = reihe("SNDK", "NasdaqGS", woche, "2026-12-17")          # Lücke, Zweitquelle hat den Tag
+    K.reihen["3069.HK"] = reihe("3069.HK", "HKSE", woche, "2026-12-17")       # einziger Titel der Börse, keine Zweitquelle
+    K.reihen["EXV1.DE"] = reihe("EXV1.DE", "XETRA", ["2026-12-23", "2026-12-28"], "2026-12-28")
+    K.reihen["SAP.DE"] = reihe("SAP.DE", "XETRA", ["2026-12-23", "2026-12-28"], "2026-12-28")   # 24./25.12.: Feiertage, keine Lücke
+    z = leer("SNDK")
+    z["d"], z["c"] = ["2026-12-16", "2026-12-17"], [92.0, 96.55]
+    K.zweit = {"SNDK": (z, "massive")}
+    assert K.luecken_schliessen() == 1
+    assert K.reihen["SNDK"]["d"][-1] == "2026-12-17" and K.reihen["SNDK"]["c"][-1] == 96.55
+    assert [(x["symbol"], x["datum"], x["quelle"]) for x in K.zu_schreiben] == [("SNDK", "2026-12-17", "massive")]
+    assert [(x["symbol"], x["datum"]) for x in K.luecken] == [("3069.HK", "2026-12-17")]
+    # zweiter Aufruf (Depot-Teil mit derselben Sitzung) füllt nichts doppelt
+    assert K.luecken_schliessen() == 0 and len(K.zu_schreiben) == 1
+
+
+def test_yahoo_fragt_bei_luecke_ein_zweites_mal():
+    from werk.kurse import yahoo
+    tz = dt.timezone.utc
+    jetzt = dt.datetime.now(tz)
+    ende = int((jetzt - dt.timedelta(hours=2)).timestamp())
+    tage = []
+    t = jetzt.date() - dt.timedelta(days=1)
+    while len(tage) < 3:
+        if t.weekday() < 5:
+            tage.append(t)
+        t -= dt.timedelta(days=1)
+    tage.reverse()   # die letzten drei abgeschlossenen Wochentage vor heute
+
+    def antwort(liste):
+        ts = [int(dt.datetime(d.year, d.month, d.day, 14, 30, tzinfo=tz).timestamp()) for d in liste]
+        return {"chart": {"result": [{"meta": {"symbol": "ABC", "currency": "USD", "gmtoffset": 0,
+                                               "currentTradingPeriod": {"regular": {"start": ende - 3600, "end": ende, "gmtoffset": 0}}},
+                                      "timestamp": ts, "indicators": {"quote": [{"open": [1] * len(ts), "high": [1] * len(ts), "low": [1] * len(ts),
+                                                                                  "close": [5.0] * len(ts), "volume": [1] * len(ts)}]}}]}}
+
+    class Antwort:
+        def __init__(self, j):
+            self.status_code, self._j = 200, j
+
+        def json(self):
+            return self._j
+
+    class Sitzung:
+        def __init__(self):
+            self.aufrufe = []
+
+        def get(self, url, params=None, **_):
+            self.aufrufe.append(params)
+            return Antwort(antwort(tage[:-1] if len(self.aufrufe) == 1 else tage))
+    s = Sitzung()
+    r = yahoo("ABC", sitzung=s)
+    # genau eine zweite Frage (Zeitraum statt Zeitstempel), deren Tag die erste Antwort ergänzt; nie mehr als zwei
+    assert len(s.aufrufe) == 2 and "range" in s.aufrufe[1] and "period1" in s.aufrufe[0]
+    assert r["d"] == [d.isoformat() for d in tage]

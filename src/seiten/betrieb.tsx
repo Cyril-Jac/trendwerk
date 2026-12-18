@@ -34,7 +34,8 @@ export function Betrieb() {
   const inKraft = daten.statut.find((s) => s.status === "in_kraft");
   const vorschlaege = daten.statut.filter((s) => s.status === "vorgeschlagen");
   const dq = daten.stand.datenqualitaet as { stand?: string; reihen?: number; ohne_yahoo?: number; gegengeprueft?: number; abweichung_ueber_2_prozent?: number;
-    quellen?: Record<string, { geprueft?: number; status?: string }>; auffaellig?: { symbol: string; datum: string; abw: number; quelle: string }[] } | undefined;
+    quellen?: Record<string, { geprueft?: number; status?: string }>; auffaellig?: { symbol: string; datum: string; abw: number; quelle: string }[];
+    luecken_gefuellt?: number; luecken?: { symbol: string; datum: string; grund: string }[] } | undefined;
   const einsatz = (daten.einstellungen.einsatz_chf as Record<string, number>) || {};
   const [e, setE] = useState({ klein: String(einsatz.klein ?? ""), normal: String(einsatz.normal ?? ""), gross: String(einsatz.gross ?? "") });
   const [meldung, setMeldung] = useState("");
@@ -87,12 +88,17 @@ export function Betrieb() {
 
       <div class="klapp-liste abstand-gross">
         <Klapp titel="Datenqualität" vorschau={dq ? `${dq.gegengeprueft} von ${dq.reihen} Kursreihen mit Zweitquelle geprüft, ${dq.abweichung_ueber_2_prozent ? `${dq.abweichung_ueber_2_prozent} mit Abweichung über 2 %` : "keine Abweichung über 2 %"}` : "Noch kein Werk-Lauf"}>
-          {dq && <p class="meta">Stand {datum(dq.stand)}; {dq.ohne_yahoo} Reihen ohne Antwort von Yahoo.</p>}
+          {dq && <p class="meta">Stand {datum(dq.stand)}; {dq.ohne_yahoo} Reihen ohne Antwort von Yahoo{dq.luecken_gefuellt ? `; ${dq.luecken_gefuellt} fehlende Schlusskurse aus Zweitquellen ergänzt` : ""}.</p>}
           {dq?.quellen ? <ul class="zeilen abstand-o">{QUELLEN.filter(([k]) => dq.quellen![k]).map(([k, n]) =>
             <li key={k}><span>{n}</span><span>{quelleText(dq.quellen![k])}</span></li>)}</ul> : null}
           {dq?.auffaellig?.length ? <>
             <h3 class="abstand-o">Abweichungen über 0.5 %</h3>
             <ul class="zeilen">{dq.auffaellig.map((a) => <li key={a.symbol + a.datum}><span>{a.symbol}, {datum(a.datum)}, {a.quelle}</span><span>{a.abw > 0 ? "+" : ""}{a.abw.toFixed(2)} %</span></li>)}</ul>
+          </> : null}
+          {dq?.luecken?.length ? <>
+            <h3 class="abstand-o">Fehlende Schlusskurse</h3>
+            <p class="meta">Holt der nächste Werk-Lauf nach, sobald Yahoo den Tag liefert.</p>
+            <ul class="zeilen">{dq.luecken.map((l) => <li key={l.symbol + l.datum}><span>{l.symbol}, {datum(l.datum)}</span><span>{l.grund}</span></li>)}</ul>
           </> : null}
         </Klapp>
         {q && <Klapp titel="Qualität der Redaktion" vorschau={`${anteil(q.halluzinationsrate)} der Aussagen beanstandet, ${q.haltungen_fehlend ? `${q.haltungen_fehlend} Haltungen fehlen` : "keine Haltung fehlt"}`}>

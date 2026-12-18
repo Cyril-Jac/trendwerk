@@ -28,7 +28,7 @@ NACHLAUF_S = 30 * 60
 
 
 def leer(symbol: str) -> dict:
-    return {"symbol": symbol, "waehrung": None, "name": None, "kurzname": None, "art": None, "boerse": None,
+    return {"symbol": symbol, "waehrung": None, "name": None, "kurzname": None, "art": None, "boerse": None, "erwartet": None,
             "d": [], "o": [], "h": [], "l": [], "c": [], "v": [], "div": []}
 
 
@@ -57,6 +57,43 @@ def laufender_tag(meta: dict, jetzt: float | None = None) -> str | None:
     return dt.datetime.fromtimestamp(int(ende) + off, dt.timezone.utc).date().isoformat()
 
 
+def _vorheriger_wochentag(tag: dt.date) -> dt.date:
+    tag -= dt.timedelta(days=1)
+    while tag.weekday() >= 5:
+        tag -= dt.timedelta(days=1)
+    return tag
+
+
+def erwarteter_tag(meta: dict, jetzt: float | None = None) -> str | None:
+    """Letzter Handelstag, dessen Schlusskurs schon feststehen muss (Börsendatum). Ist die Sitzung aus meta.currentTradingPeriod
+    samt Nachlauf vorbei, ist es ihr Tag, sonst der Wochentag davor. Feiertage kennt Yahoo hier nicht; darum gilt ein fehlender
+    Tag erst als Lücke, wenn ihn ein anderer Titel derselben Börse hat (Kurse.luecken_schliessen). None: keine Sitzungsangaben."""
+    reg = ((meta.get("currentTradingPeriod") or {}).get("regular") or {})
+    ende = _zahl(reg.get("end"))
+    if not ende:
+        return None
+    jetzt = time.time() if jetzt is None else jetzt
+    off = int(reg.get("gmtoffset") if reg.get("gmtoffset") is not None else (meta.get("gmtoffset") or 0))
+    tag = dt.datetime.fromtimestamp(int(ende) + off, dt.timezone.utc).date()
+    return (tag if jetzt >= ende + NACHLAUF_S else _vorheriger_wochentag(tag)).isoformat()
+
+
+def fehlende_tage(reihe: dict, bis: str | None = None, fenster: int = 10) -> list[str]:
+    """Wochentage ohne Schlusskurs in den letzten «fenster» Handelstagen der Reihe, bis «bis» (erwarteter Tag) verlängert.
+    Kann Feiertage enthalten; ob ein Tag wirklich fehlt, entscheidet der Vergleich mit anderen Titeln derselben Börse."""
+    if not reihe["d"]:
+        return []
+    da = set(reihe["d"])
+    tag = dt.date.fromisoformat(reihe["d"][-min(fenster, len(reihe["d"]))])
+    ende = max(reihe["d"][-1], bis or "")
+    aus = []
+    while tag.isoformat() <= ende:
+        if tag.weekday() < 5 and tag.isoformat() not in da:
+            aus.append(tag.isoformat())
+        tag += dt.timedelta(days=1)
+    return aus
+
+
 def _zahl(x):
     try:
         f = float(x)
@@ -78,6 +115,7 @@ def aus_yahoo(res: dict, symbol: str | None = None, jetzt: float | None = None) 
     r["name"] = meta.get("longName") or meta.get("shortName") or sym
     r["kurzname"] = meta.get("shortName")
     laufend = laufender_tag(meta, jetzt)
+    r["erwartet"] = erwarteter_tag(meta, jetzt)
     r["art"] = meta.get("instrumentType")
     r["boerse"] = meta.get("fullExchangeName") or meta.get("exchangeName")
     q = ((res.get("indicators") or {}).get("quote") or [{}])[0]
@@ -152,6 +190,7 @@ def yahoo(symbol: str, tage: int = 800, versuche: int = 4, sitzung=None) -> dict
     import requests
     s = sitzung or requests
     jetzt = int(time.time())
+    reihe = None
     for i in range(versuche):
         try:
             r = s.get(f"https://query{1 + i % 2}.finance.yahoo.com/v8/finance/chart/{symbol}",
@@ -166,10 +205,26 @@ def yahoo(symbol: str, tage: int = 800, versuche: int = 4, sitzung=None) -> dict
             if not res:
                 return None
             reihe = aus_yahoo(res[0], symbol)
-            return reihe if reihe["d"] else None
+            break
         except Exception:
             time.sleep(1.5 * (i + 1))
-    return None
+    if not reihe or not reihe["d"]:
+        return None
+    if fehlende_tage(reihe, reihe.get("erwartet")):
+        # Yahoo liefert einen abgeschlossenen Tag manchmal erst Stunden später (z. B. 3069.HK am 18.12.2026 ohne den 17.12.).
+        # Einmal anders fragen (anderer Server, Zeitraum statt Zeitstempel); was dort steht, ergänzt die erste Antwort.
+        try:
+            r = s.get(f"https://query2.finance.yahoo.com/v8/finance/chart/{symbol}",
+                      params={"range": "3mo", "interval": "1d", "events": "div,splits", "includePrePost": "false"},
+                      headers=KOPF, timeout=30)
+            res = (r.json().get("chart") or {}).get("result") if r.status_code == 200 else None
+            if res:
+                zweit = aus_yahoo(res[0], symbol)
+                if zweit["d"]:
+                    reihe = zusammenfuehren(reihe, zweit)
+        except Exception:
+            pass
+    return reihe
 
 
 def stooq(symbol: str, sitzung=None, schluessel: str | None = None) -> tuple[dict | None, str]:
@@ -354,7 +409,7 @@ def zusammenfuehren(alt: dict, neu: dict) -> dict:
         for i, d in enumerate(r["d"]):
             tage[d] = {k: r[k][i] for k in FELDER}
     aus = leer(neu["symbol"] or alt["symbol"])
-    for k in ("waehrung", "name", "kurzname", "art", "boerse"):
+    for k in ("waehrung", "name", "kurzname", "art", "boerse", "erwartet"):
         aus[k] = neu.get(k) or alt.get(k)
     for d in sorted(tage):
         aus["d"].append(d)
