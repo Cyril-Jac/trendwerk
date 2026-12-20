@@ -68,6 +68,27 @@ export interface Position {
   engagement_chf: number; hebel: number; gewicht: number | null; einstand_chf: number; gv_chf: number; gv_pct: number | null;
   thema: string; region: string; benchmark?: string | null; seit?: string; welt_seit_kauf?: number | null; thema_seit_kauf?: number | null;
   zerlegung?: Zerlegung;
+  /** Bilanz aus den Saxo-Buchungen (werk/depot.py bilanz_position); fehlt in älteren Ständen */
+  bilanz?: Bilanz | null;
+}
+/** Gewinn oder Verlust seit dem ersten Kauf, wie er auf dem Konto ankommt: heutiger Wert (CFD: offener Gewinn) plus alle
+ *  Saxo-Buchungen des Titels. kurs_chf und waehrung_chf nur, wenn die Zerlegung vollständig ist (sonst null). */
+export interface Bilanz {
+  von: string; offen_chf: number; kurs_und_waehrung_chf: number; kurs_chf: number | null; waehrung_chf: number | null;
+  gebuehren_chf: number; dividenden_chf: number; finanzierung_chf: number; uebrige_chf: number; total_chf: number;
+  eingesetzt_chf: number | null; pct: number | null; finanzierung_30t_chf: number | null; fruehere_verkaeufe: boolean;
+  typen: Record<string, number>;
+}
+/** Verkaufter Titel in der Rückschau (alle Buchungen von Kauf bis Verkauf). */
+export interface Abgeschlossen {
+  symbol: string; name: string; cfd: boolean; asset: string; von: string; bis: string; total_chf: number; kurs_chf: number;
+  gebuehren_chf: number; dividenden_chf: number; finanzierung_chf: number; uebrige_chf: number; eingesetzt_chf: number | null; pct: number | null;
+}
+/** Bilanz seit Kontoeröffnung (werk/depot.py rueckschau): Kontowert minus Einzahlungen, aufgeteilt. */
+export interface Rueckschau {
+  vollstaendig: boolean; seit?: string | null; einzahlungen_chf?: number; wert_chf?: number; gewinn_chf?: number; pct_auf_einzahlungen?: number | null;
+  offen_chf?: number; abgeschlossen_chf?: number; zinsen_chf?: number; kontogebuehren_chf?: number; rest_chf?: number;
+  gebuehren_chf?: number; dividenden_chf?: number; finanzierung_chf?: number; abgeschlossen?: Abgeschlossen[]; positionen_ohne_buchungen?: number;
 }
 /** G/V seit Kauf in Franken, zerlegt vom Werk (werk/depot.py zerlegung): Kurs + Währung − Kosten = Total = Wert − bezahlte Franken. */
 export interface Zerlegung {
@@ -84,6 +105,9 @@ export interface DepotAnalyse {
   nach: { thema: Teil[]; region: Teil[]; waehrung: Teil[]; art: Teil[]; topf: Teil[] };
   verlauf: { depot: { datum: string; index: number; wert: number }[]; welt: { datum: string; wert: number }[]; kern: { datum: string; wert: number }[];
     rendite: { depot: number | null; welt: number | null; kern: number | null }; differenz_chf: { welt: number | null; kern: number | null }; seit: string | null; bis: string | null };
+  /** Kontowert wie in der Saxo-App (mit Abgrenzungen); fehlt in älteren Ständen */
+  kontowert_chf?: number;
+  rueckschau?: Rueckschau;
 }
 export interface Gruppe { n: number; mittel_relativ_welt: number | null; trefferquote: number | null }
 export interface Vergleich {

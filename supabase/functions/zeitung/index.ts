@@ -731,6 +731,8 @@ async function werkDepot() {
     stand: st[0]?.stand ?? null, positionen,
     verlauf: await alle<Row>((a, b) => SB.from("depot_verlauf").select("*").order("datum").range(a, b)),
     trades: await alle<Row>((a, b) => SB.from("depot_trades").select("*").order("datum").order("id").range(a, b)),
+    // Saxo-Buchungen seit Eröffnung: Gebühren, Dividenden, CFD-Finanzierung, Ein- und Auszahlungen (20.12.2026)
+    buchungen: await alle<Row>((a, b) => SB.from("depot_buchungen").select("id,datum,typ,asset,name,symbol,betrag_chf,klasse").order("datum").order("id").range(a, b)),
     hebel: await q(SB.from("depot_instrumente").select("symbol,hebel")),
     cfd, instrumente: await q(SB.from("zt_instrumente").select("*")),
     zuordnung: await q(SB.from("zt_zuordnung").select("*")), einstellungen: await q(SB.from("zt_einstellungen").select("*")),

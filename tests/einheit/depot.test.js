@@ -77,3 +77,31 @@ test("G/V: Zerlegung des Werks gilt, sonst Saxos Zahl mit Prozent aus Franken (n
   assert.ok(Math.abs(s.kasse.pct - (-42.38 / 1199.23)) < 1e-9 && s.zerlegt);
   assert.equal(gvSumme([mit, ohne]).zerlegt, false);
 });
+
+test("G/V: Bilanz aus den Saxo-Buchungen geht vor (mit Gebühren, Dividenden und CFD-Finanzierung)", () => {
+  const z = { art: "kasse", kurs_chf: 121, waehrung_chf: -76.84, kosten_chf: 6.2, total_chf: 37.96, investiert_chf: 1503.04, pct: 0.02526, vollstaendig: true };
+  const aktie = { art: "Aktie", gv_chf: 121, einstand_chf: 1420, zerlegung: z,
+    bilanz: { kurs_und_waehrung_chf: 41.9, kurs_chf: 121, waehrung_chf: -79.1, gebuehren_chf: -3.3, dividenden_chf: 4.08, finanzierung_chf: 0, uebrige_chf: 0, total_chf: 42.68, eingesetzt_chf: 1499.1, pct: 0.02847 } };
+  assert.deepEqual(gvVon(aktie), { chf: 42.68, pct: 0.02847, zerlegt: true });
+  const cfd = { art: "CFD", gv_chf: -40, einstand_chf: 0,
+    bilanz: { kurs_und_waehrung_chf: -40, kurs_chf: null, waehrung_chf: null, gebuehren_chf: -15, dividenden_chf: 2, finanzierung_chf: -6.84, uebrige_chf: 0, total_chf: -59.84, eingesetzt_chf: null, pct: null } };
+  const s = gvSumme([aktie, cfd]);
+  assert.ok(s.bilanz && s.zerlegt);
+  assert.ok(Math.abs(s.total - (42.68 - 59.84)) < 1e-9);
+  assert.ok(Math.abs(s.kurs + s.waehrung - (41.9 - 40)) < 1e-9, "Kurs und Währung");
+  assert.ok(Math.abs(s.kosten - 18.3) < 1e-9 && Math.abs(s.dividenden - 6.08) < 1e-9 && Math.abs(s.finanzierung - 6.84) < 1e-9);
+  assert.ok(Math.abs(s.cfd.total + 59.84) < 1e-9 && Math.abs(s.cfd.finanzierung - 6.84) < 1e-9);
+  assert.ok(Math.abs(s.kasse.pct - 42.68 / 1499.1) < 1e-9);
+  assert.equal(gvSumme([aktie, { art: "Aktie", gv_chf: 5, einstand_chf: 50 }]).bilanz, false);
+});
+
+test("Zeitraum Max: Rendite pro Jahr erst ab einem Jahr", () => {
+  const tage = ["2025-01-02", "2025-07-01", "2026-01-02"];
+  const lang = { depot: tage.map((d, i) => ({ datum: d, index: [100, 105, 121][i], wert: [1000, 1050, 1210][i] })),
+    welt: tage.map((d, i) => ({ datum: d, wert: [1000, 1020, 1100][i] })), kern: [] };
+  const b = bereich(lang, "MAX");
+  assert.ok(Math.abs(b.rendite.depot - 0.21) < 1e-9);
+  assert.ok(Math.abs(b.proJahr.depot - (Math.pow(1.21, 365.25 / 365) - 1)) < 1e-9);
+  assert.equal(b.proJahr.kern, null);
+  assert.equal(bereich(lang, "3M").proJahr.depot, null);
+});

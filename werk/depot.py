@@ -393,3 +393,153 @@ def vergleich_text(v: dict) -> str:
             f"Gefolgte Calls: {g['n']} ({_pct(g['mittel_relativ_welt'])}). "
             f"Ignorierte Calls: {i['n']} ({_pct(i['mittel_relativ_welt'])}). "
             f"Alle Calls des Autors: {a['n']} ({_pct(a['mittel_relativ_welt'])}).")
+
+
+
+# ------------------------------------------------------------------ Bilanz aus den Saxo-Buchungen (20.12.2026)
+# Saxo bucht jede Geldbewegung einzeln: Kauf- und Verkaufsbetrag, Courtage, Stempel, Börsengebühr, Dividende, Quellensteuer,
+# CFD-Finanzierung über Nacht, Dividendenausgleich auf CFD, Ein- und Auszahlungen, Zinsen. Alles in Franken zum Kurs am
+# Buchungstag (betrag_chf). Damit ist die Bilanz eines Titels exakt: heutiger Wert (CFD: offener Gewinn) plus alle
+# Buchungen zu diesem Titel. Die Summe über alle Titel und das Konto ergibt Depotwert minus Einzahlungen; was übrig
+# bleibt, ist der Wechselkurs auf Fremdwährungs-Cash und Zinsen, die Saxo erst abgegrenzt und noch nicht gebucht hat.
+
+TEIL_NACH_TYP = {
+    "Share Amount": "kurs", "Premium": "kurs", "P/L": "kurs", "Corporate Actions - Fractions": "kurs",
+    "Commission": "gebuehren", "Client Commission Credit": "gebuehren", "Swiss Stamp Duty Foreign": "gebuehren",
+    "Swiss Stamp Duty": "gebuehren", "UK Stamp Duty": "gebuehren", "Exchange Fee": "gebuehren",
+    "Corporate Actions - Cash Dividends": "dividenden", "Corporate Actions - Withholding Tax": "dividenden",
+    "Additional Swiss Withholding Tax USA": "dividenden", "Securities Lending Client Fee": "dividenden",
+    "CFD Cash Adjustment": "dividenden",          # Dividendenausgleich auf CFD samt Abzug (dieselbe Corporate Action)
+    "Client CFD Finance": "finanzierung",
+    "Cash Amount": "einzahlungen",
+    "Client Interest": "zinsen", "Swiss Withholding Tax Interest": "zinsen",
+    "Client Custody Fee": "kontogebuehren", "VAT on Fee Client": "kontogebuehren",
+}
+TEILE = ("kurs", "gebuehren", "dividenden", "finanzierung", "uebrige")
+KONTO_TEILE = ("einzahlungen", "zinsen", "kontogebuehren", "konto_uebrige")
+
+
+def teil_von(b: dict) -> str:
+    """Teil der Bilanz für eine Buchung. Unbekannte Arten nach Saxos Kostenklasse, sonst «übrige» (nie verloren)."""
+    t = TEIL_NACH_TYP.get(b.get("typ") or "")
+    if t:
+        return t
+    klasse, asset = (b.get("klasse") or "").lower(), (b.get("asset") or "").lower()
+    if not b.get("symbol") or asset == "cash":
+        return "konto_uebrige"
+    if "transactioncosts" in klasse:
+        return "gebuehren"
+    if "ongoing" in klasse and asset.startswith("cfd"):
+        return "finanzierung"
+    return "uebrige"
+
+
+def titel_schluessel(symbol: str | None, cfd: bool) -> str:
+    """Aktie und CFD auf denselben Titel sind zwei Positionen (Saxo-Symbol gleich, Anlageart verschieden)."""
+    return f"{symbol or ''}|{'cfd' if cfd else 'kasse'}"
+
+
+def bilanz_je_titel(buchungen: list[dict], heute: str) -> tuple[dict, dict]:
+    """Buchungen nach Titel und Teil summieren: ({schlüssel: titel}, {teil: chf} fürs Konto). Eingesetzt ist der höchste
+    Stand der bezahlten Franken (Käufe minus Verkäufe, je Tag saldiert: ein Split als Verkauf und Kauf am selben Tag
+    verdoppelt nichts). finanzierung_30t: CFD-Finanzierung der letzten 30 Tage, was die Position zurzeit kostet."""
+    titel, konto, kauf_tage = {}, {k: 0.0 for k in KONTO_TEILE}, {}
+    grenze = (dt.date.fromisoformat(heute) - dt.timedelta(days=30)).isoformat()
+    for b in sorted(buchungen, key=lambda x: (str(x.get("datum")), str(x.get("id")))):
+        chf, teil, d = _z(b.get("betrag_chf")), teil_von(b), str(b.get("datum"))[:10]
+        if teil in KONTO_TEILE:
+            konto[teil] += chf
+            continue
+        cfd = (b.get("asset") or "").lower().startswith("cfd")
+        k = titel_schluessel(b.get("symbol"), cfd)
+        t = titel.setdefault(k, {"symbol": b.get("symbol"), "name": b.get("name"), "cfd": cfd, "asset": b.get("asset"),
+                                 "von": d, "bis": d, "teile": {x: 0.0 for x in TEILE}, "typen": {}, "finanzierung_30t": 0.0,
+                                 "buchungen": 0})
+        t["bis"], t["buchungen"] = d, t["buchungen"] + 1
+        t["teile"][teil] += chf
+        t["typen"][b.get("typ") or "?"] = t["typen"].get(b.get("typ") or "?", 0.0) + chf
+        if b.get("typ") in ("Share Amount", "Premium"):
+            tage = kauf_tage.setdefault(k, {})
+            tage[d] = tage.get(d, 0.0) - chf
+        if teil == "finanzierung" and d > grenze:
+            t["finanzierung_30t"] += chf
+    for k, t in titel.items():
+        lauf = hoch = 0.0
+        for d in sorted(kauf_tage.get(k, {})):
+            lauf += kauf_tage[k][d]
+            hoch = max(hoch, lauf)
+        t["eingesetzt_chf"] = round(hoch, 2) if hoch > 0.005 else None
+        t["teile"] = {x: round(v, 2) for x, v in t["teile"].items()}
+        t["typen"] = {x: round(v, 2) for x, v in sorted(t["typen"].items(), key=lambda kv: kv[1])}
+        t["finanzierung_30t"] = round(t["finanzierung_30t"], 2)
+        t["total_chf"] = round(sum(t["teile"].values()), 2)
+    return titel, {x: round(v, 2) for x, v in konto.items()}
+
+
+def bilanz_position(p: dict, t: dict | None, zerlegung_: dict | None = None, fruehere_verkaeufe: bool = False) -> dict | None:
+    """Gewinn oder Verlust einer gehaltenen Position seit dem ersten Kauf, wie er wirklich auf dem Konto ankommt:
+    heutiger Wert (CFD: Saxos offener Gewinn) plus alle Buchungen des Titels (Kauf, Verkauf, Courtage, Stempel,
+    Dividende netto, CFD-Finanzierung). Mit vollständiger Zerlegung (Lose mit Wechselkurs am Kauftag) wird «Kurs und
+    Währung» geteilt: Kurs wie in der Zerlegung, die Währung ist der Rest (samt Wechselspesen, die Saxo im Kurs bucht)."""
+    if not t:
+        return None
+    cfd = (p.get("art") or "").upper() == "CFD"
+    offen = _z(p.get("gv_chf")) if cfd else _z(p.get("wert_chf"))
+    te = t["teile"]
+    kurs_und_waehrung = offen + te["kurs"]
+    total = kurs_und_waehrung + te["gebuehren"] + te["dividenden"] + te["finanzierung"] + te["uebrige"]
+    kurs = waehrung = None
+    z = zerlegung_ or {}
+    if not cfd and not fruehere_verkaeufe and z.get("vollstaendig") and z.get("art") == "kasse":
+        kurs = round(_z(z.get("kurs_chf")), 2)
+        waehrung = round(kurs_und_waehrung - kurs, 2)
+    eing = t.get("eingesetzt_chf")
+    return {"von": t["von"], "offen_chf": round(offen, 2), "kurs_und_waehrung_chf": round(kurs_und_waehrung, 2),
+            "kurs_chf": kurs, "waehrung_chf": waehrung, "gebuehren_chf": te["gebuehren"], "dividenden_chf": te["dividenden"],
+            "finanzierung_chf": te["finanzierung"], "uebrige_chf": te["uebrige"], "total_chf": round(total, 2),
+            "eingesetzt_chf": eing, "pct": round(total / eing, 5) if (eing and not cfd) else None,
+            "finanzierung_30t_chf": t["finanzierung_30t"] if cfd else None, "fruehere_verkaeufe": fruehere_verkaeufe,
+            "typen": t["typen"]}
+
+
+def rueckschau(positionen: list[dict], titel: dict, konto: dict, depotwert: float, verlauf: list[dict]) -> dict:
+    """Bilanz seit Kontoeröffnung: Kontowert minus Einzahlungen, aufgeteilt in offene Positionen, verkaufte Titel, Zinsen
+    und Kontogebühren. Der Rest ist der Wechselkurs auf Fremdwährungs-Cash (Saxo führt EUR-Unterkonten, gebucht wird zum
+    Tageskurs) und was Saxo schon abgegrenzt, aber noch nicht gebucht hat (Finanzierung, Zinsen). Quer dazu: alle
+    Gebühren, Dividenden und CFD-Finanzierung seit Eröffnung."""
+    v = sorted(verlauf, key=lambda x: str(x["datum"]))
+    einz = konto.get("einzahlungen")
+    if not einz:   # ohne Buchungen: die kumulierten Einzahlungen aus Saxos Zeitreihe
+        einz = next((_z(z.get("einzahlungen_chf")) for z in reversed(v) if z.get("einzahlungen_chf") is not None), None)
+    if not einz:
+        return {"vollstaendig": False}
+    gehalten = {titel_schluessel(p["saxo"], (p.get("art") or "").upper() == "CFD") for p in positionen}
+    offen, ohne = 0.0, 0
+    for p in positionen:
+        b = p.get("bilanz")
+        if b:
+            offen += b["total_chf"]
+        else:
+            ohne += 1
+            offen += _z((p.get("zerlegung") or {}).get("total_chf"), _z(p.get("gv_chf")))
+    zu = []
+    for k, t in titel.items():
+        if k in gehalten:
+            continue
+        zu.append({"symbol": t["symbol"], "name": t["name"], "cfd": t["cfd"], "asset": t["asset"], "von": t["von"], "bis": t["bis"],
+                   "total_chf": t["total_chf"], "kurs_chf": t["teile"]["kurs"], "gebuehren_chf": t["teile"]["gebuehren"],
+                   "dividenden_chf": t["teile"]["dividenden"], "finanzierung_chf": t["teile"]["finanzierung"],
+                   "uebrige_chf": t["teile"]["uebrige"], "eingesetzt_chf": t["eingesetzt_chf"],
+                   "pct": round(t["total_chf"] / t["eingesetzt_chf"], 5) if t["eingesetzt_chf"] else None})
+    zu.sort(key=lambda x: x["bis"], reverse=True)
+    abg = round(sum(x["total_chf"] for x in zu), 2)
+    gewinn = depotwert - einz
+    zinsen, kontogeb = konto.get("zinsen", 0.0), konto.get("kontogebuehren", 0.0) + konto.get("konto_uebrige", 0.0)
+    summe = lambda teil: round(sum(t["teile"][teil] for t in titel.values()), 2)   # noqa: E731
+    return {"seit": v[0]["datum"] if v else min((t["von"] for t in titel.values()), default=None),
+            "einzahlungen_chf": round(einz, 2), "wert_chf": round(depotwert, 2), "gewinn_chf": round(gewinn, 2),
+            "pct_auf_einzahlungen": round(gewinn / einz, 5) if einz > 0 else None,
+            "offen_chf": round(offen, 2), "abgeschlossen_chf": abg, "zinsen_chf": round(zinsen, 2),
+            "kontogebuehren_chf": round(kontogeb, 2), "rest_chf": round(gewinn - offen - abg - zinsen - kontogeb, 2),
+            "gebuehren_chf": summe("gebuehren"), "dividenden_chf": summe("dividenden"), "finanzierung_chf": summe("finanzierung"),
+            "abgeschlossen": zu, "positionen_ohne_buchungen": ohne, "vollstaendig": ohne == 0 and bool(titel)}

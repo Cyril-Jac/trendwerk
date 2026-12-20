@@ -59,9 +59,12 @@ export function bereich(v, z) {
     const wertAm = (r, d) => r.find((x) => x.datum === d)?.wert;
     const w0 = wertAm(v.welt, teil[0].datum), w1 = wertAm(v.welt, bis);
     const vorsprung = w0 != null && w1 != null ? (teil[teil.length - 1].wert - teil[0].wert) - (w1 - w0) : null;
+    const rendite = { depot: depot[depot.length - 1].v, welt: w.length > 1 ? w[w.length - 1].v : null, kern: k.length > 1 ? k[k.length - 1].v : null };
+    const jahre = (Date.parse(bis) - Date.parse(teil[0].datum)) / (365.25 * 864e5);
+    const pa = (r) => (r == null || jahre < 0.999 || r <= -1 ? null : Math.pow(1 + r, 1 / jahre) - 1);
     return {
-        ab: teil[0].datum, bis, depot, welt: w, kern: k,
-        rendite: { depot: depot[depot.length - 1].v, welt: w.length > 1 ? w[w.length - 1].v : null, kern: k.length > 1 ? k[k.length - 1].v : null },
+        ab: teil[0].datum, bis, depot, welt: w, kern: k, rendite,
+        proJahr: { depot: pa(rendite.depot), welt: pa(rendite.welt), kern: pa(rendite.kern) },
         gewinnChf: Math.round(gewinn * 100) / 100, vorsprungChf: vorsprung == null ? null : Math.round(vorsprung * 100) / 100,
     };
 }
@@ -109,6 +112,8 @@ export function aufteilung(teile, cash) {
     return { liste, rest };
 }
 export function gvVon(p) {
+    if (p.bilanz)
+        return { chf: p.bilanz.total_chf, pct: p.bilanz.pct, zerlegt: true };
     const z = p.zerlegung;
     if (z)
         return { chf: z.total_chf, pct: z.pct, zerlegt: z.vollstaendig };
@@ -116,24 +121,35 @@ export function gvVon(p) {
     return { chf: gv, pct: p.einstand_chf > 0 ? gv / p.einstand_chf : null, zerlegt: false };
 }
 export function gvSumme(ps) {
-    const s = { total: 0, kurs: 0, waehrung: 0, kosten: 0, kasse: { total: 0, investiert: 0, pct: null }, cfd: { total: 0, kurs: 0, kosten: 0, n: 0 }, zerlegt: ps.length > 0 };
+    const s = { total: 0, kurs: 0, waehrung: 0, kosten: 0, dividenden: 0, finanzierung: 0, kasse: { total: 0, investiert: 0, pct: null },
+        cfd: { total: 0, kurs: 0, kosten: 0, finanzierung: 0, n: 0 }, zerlegt: ps.length > 0, bilanz: ps.length > 0 };
     for (const p of ps) {
-        const z = p.zerlegung, g = gvVon(p);
+        const z = p.zerlegung, b = p.bilanz, g = gvVon(p);
+        const cfd = b ? p.art === "CFD" : z?.art === "cfd" || (!z && p.art === "CFD");
         s.total += g.chf;
-        s.kurs += z ? z.kurs_chf : p.gv_chf || 0;
-        s.waehrung += z?.waehrung_chf || 0;
-        s.kosten += z?.kosten_chf || 0;
         if (!g.zerlegt)
             s.zerlegt = false;
-        if (z?.art === "cfd" || (!z && p.art === "CFD")) {
+        if (!b)
+            s.bilanz = false;
+        const kurs = b ? b.kurs_chf ?? b.kurs_und_waehrung_chf : z ? z.kurs_chf : p.gv_chf || 0;
+        const kosten = b ? -b.gebuehren_chf : z?.kosten_chf || 0;
+        s.kurs += kurs;
+        s.waehrung += b ? (b.kurs_chf != null ? b.waehrung_chf || 0 : 0) : z?.waehrung_chf || 0;
+        s.kosten += kosten;
+        if (b) {
+            s.dividenden += b.dividenden_chf + b.uebrige_chf;
+            s.finanzierung += -b.finanzierung_chf;
+        }
+        if (cfd) {
             s.cfd.n += 1;
             s.cfd.total += g.chf;
-            s.cfd.kurs += z ? z.kurs_chf : p.gv_chf || 0;
-            s.cfd.kosten += z?.kosten_chf || 0;
+            s.cfd.kurs += kurs;
+            s.cfd.kosten += kosten;
+            s.cfd.finanzierung += b ? -b.finanzierung_chf : 0;
         }
         else {
             s.kasse.total += g.chf;
-            s.kasse.investiert += z ? z.investiert_chf || 0 : Math.max(0, p.einstand_chf || 0);
+            s.kasse.investiert += b ? b.eingesetzt_chf || 0 : z ? z.investiert_chf || 0 : Math.max(0, p.einstand_chf || 0);
         }
     }
     s.kasse.pct = s.kasse.investiert > 0 ? s.kasse.total / s.kasse.investiert : null;

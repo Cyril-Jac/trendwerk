@@ -182,15 +182,30 @@ export function beispiel() {
     const leerZ = { ...zeugnis, n_calls: 0, ausgefuehrt: 0, text: "Noch keine Calls." };
     const pos = [
         { saxo: "WLT:xswx", yahoo: "WLT.SW", name: "Erfundener Welt-ETF", art: "ETF", topf: "kern", waehrung: "CHF", menge: 120, kurs: 41.2, wert_chf: 4944, engagement_chf: 4944, hebel: 1, gewicht: 0.412, einstand_chf: 4500, gv_chf: 444, gv_pct: 0.09867, thema: "Welt-Aktien", region: "Welt",
-            zerlegung: { art: "kasse", kurs_chf: 444, waehrung_chf: 0, kosten_chf: 9, finanzierung_chf: null, total_chf: 435, investiert_chf: 4509, pct: 0.09647, vollstaendig: true, einstandskurs: 37.5, kauf_von: "2025-03-05", kauf_bis: "2025-06-05", fx_kauf: 1, fx_jetzt: 1, saxo_gv_chf: 444 } },
+            zerlegung: { art: "kasse", kurs_chf: 444, waehrung_chf: 0, kosten_chf: 9, finanzierung_chf: null, total_chf: 435, investiert_chf: 4509, pct: 0.09647, vollstaendig: true, einstandskurs: 37.5, kauf_von: "2025-03-05", kauf_bis: "2025-06-05", fx_kauf: 1, fx_jetzt: 1, saxo_gv_chf: 444 },
+            bilanz: { von: "2025-03-05", offen_chf: 4944, kurs_und_waehrung_chf: 441.6, kurs_chf: null, waehrung_chf: null, gebuehren_chf: -9, dividenden_chf: 38.4, finanzierung_chf: 0, uebrige_chf: 0,
+                total_chf: 471, eingesetzt_chf: 4502.4, pct: 0.10461, finanzierung_30t_chf: null, fruehere_verkaeufe: false,
+                typen: { "Share Amount": -4502.4, Commission: -6, "Swiss Stamp Duty Foreign": -3, "Corporate Actions - Cash Dividends": 38.4 } } },
         { saxo: "PGW:xnas", yahoo: "PGW", name: "Pacific Gridworks", art: "Aktie", topf: "trading", waehrung: "USD", menge: 30, kurs: 64.2, wert_chf: 1541, engagement_chf: 1541, hebel: 1, gewicht: 0.128, einstand_chf: 1420, gv_chf: 121, gv_pct: 0.08521, thema: "Netze und Energie", region: "USA", benchmark: "GRDX", seit: "2026-10-12", welt_seit_kauf: 0.004, thema_seit_kauf: 0.031,
-            zerlegung: { art: "kasse", kurs_chf: 121, waehrung_chf: -76.84, kosten_chf: 6.2, finanzierung_chf: null, total_chf: 37.96, investiert_chf: 1503.04, pct: 0.02526, vollstaendig: true, einstandskurs: 58.9, kauf_von: "2026-10-12", kauf_bis: "2026-10-12", fx_kauf: 0.84, fx_jetzt: 0.8001, saxo_gv_chf: 121 } },
+            zerlegung: { art: "kasse", kurs_chf: 121, waehrung_chf: -76.84, kosten_chf: 6.2, finanzierung_chf: null, total_chf: 37.96, investiert_chf: 1503.04, pct: 0.02526, vollstaendig: true, einstandskurs: 58.9, kauf_von: "2026-10-12", kauf_bis: "2026-10-12", fx_kauf: 0.84, fx_jetzt: 0.8001, saxo_gv_chf: 121 },
+            bilanz: { von: "2026-10-12", offen_chf: 1541, kurs_und_waehrung_chf: 41.9, kurs_chf: 121, waehrung_chf: -79.1, gebuehren_chf: -3.3, dividenden_chf: 4.08, finanzierung_chf: 0, uebrige_chf: 0,
+                total_chf: 42.68, eingesetzt_chf: 1499.1, pct: 0.02847, finanzierung_30t_chf: null, fruehere_verkaeufe: false,
+                typen: { "Share Amount": -1499.1, Commission: -1, "Swiss Stamp Duty Foreign": -2.3, "Corporate Actions - Cash Dividends": 5.8, "Corporate Actions - Withholding Tax": -0.86, "Additional Swiss Withholding Tax USA": -0.86 } } },
         { saxo: "HRB:xswx", yahoo: "HRB.SW", name: "Helvetia Robotik", art: "Aktie", topf: "trading", waehrung: "CHF", menge: 14, kurs: 88.4, wert_chf: 1238, engagement_chf: 1238, hebel: 1, gewicht: 0.103, einstand_chf: 1310, gv_chf: -72, gv_pct: -0.05496, thema: "Robotik", region: "Schweiz",
-            zerlegung: { art: "kasse", kurs_chf: -72, waehrung_chf: 0, kosten_chf: 7.1, finanzierung_chf: null, total_chf: -79.1, investiert_chf: 1317.1, pct: -0.06006, vollstaendig: true, einstandskurs: 93.6, kauf_von: "2026-02-10", kauf_bis: "2026-02-10", fx_kauf: 1, fx_jetzt: 1, saxo_gv_chf: -72 } },
+            zerlegung: { art: "kasse", kurs_chf: -72, waehrung_chf: 0, kosten_chf: 7.1, finanzierung_chf: null, total_chf: -79.1, investiert_chf: 1317.1, pct: -0.06006, vollstaendig: true, einstandskurs: 93.6, kauf_von: "2026-02-10", kauf_bis: "2026-02-10", fx_kauf: 1, fx_jetzt: 1, saxo_gv_chf: -72 },
+            bilanz: { von: "2026-02-10", offen_chf: 1238, kurs_und_waehrung_chf: -72, kurs_chf: -72, waehrung_chf: 0, gebuehren_chf: -7.1, dividenden_chf: 12.35, finanzierung_chf: 0, uebrige_chf: 0,
+                total_chf: -66.75, eingesetzt_chf: 1310, pct: -0.05095, finanzierung_30t_chf: null, fruehere_verkaeufe: false,
+                typen: { "Share Amount": -1310, Commission: -6.12, "Swiss Stamp Duty": -0.98, "Corporate Actions - Cash Dividends": 19, "Corporate Actions - Withholding Tax": -6.65 } } },
         { saxo: "NRD:xcse", yahoo: "NRD.CO", name: "Erfundene Nordic Pharma", art: "Aktie", topf: "trading", waehrung: "DKK", menge: 9, kurs: 610, wert_chf: 702, engagement_chf: 702, hebel: 1, gewicht: 0.0585, einstand_chf: 980, gv_chf: -278, gv_pct: -0.28367, thema: "Gesundheit", region: "Europa",
-            zerlegung: { art: "kasse", kurs_chf: -278, waehrung_chf: 32.22, kosten_chf: 5.4, finanzierung_chf: null, total_chf: -251.18, investiert_chf: 953.18, pct: -0.26352, vollstaendig: true, kauf_von: "2025-12-29", kauf_bis: "2025-12-29", fx_kauf: 0.122, fx_jetzt: 0.12787, saxo_gv_chf: -278 } },
+            zerlegung: { art: "kasse", kurs_chf: -278, waehrung_chf: 32.22, kosten_chf: 5.4, finanzierung_chf: null, total_chf: -251.18, investiert_chf: 953.18, pct: -0.26352, vollstaendig: true, kauf_von: "2025-12-29", kauf_bis: "2025-12-29", fx_kauf: 0.122, fx_jetzt: 0.12787, saxo_gv_chf: -278 },
+            bilanz: { von: "2025-12-29", offen_chf: 702, kurs_und_waehrung_chf: -246.1, kurs_chf: -278, waehrung_chf: 31.9, gebuehren_chf: -5.4, dividenden_chf: 17.59, finanzierung_chf: 0, uebrige_chf: 0,
+                total_chf: -233.91, eingesetzt_chf: 948.1, pct: -0.24672, finanzierung_30t_chf: null, fruehere_verkaeufe: false,
+                typen: { "Share Amount": -948.1, Commission: -4, "Swiss Stamp Duty Foreign": -1.4, "Corporate Actions - Cash Dividends": 24.1, "Corporate Actions - Withholding Tax": -6.51 } } },
         { saxo: "SLR:xetr", yahoo: "SLR.DE", name: "Erfundene Solar CFD", art: "CFD", topf: "trading", waehrung: "EUR", menge: 20, kurs: 52, wert_chf: -40, engagement_chf: 980, hebel: 1, gewicht: 0.0817, einstand_chf: 0, gv_chf: -40, gv_pct: null, thema: "Netze und Energie", region: "Europa",
-            zerlegung: { art: "cfd", kurs_chf: -40, waehrung_chf: null, kosten_chf: 15, finanzierung_chf: null, total_chf: -55, investiert_chf: null, pct: null, vollstaendig: true, kauf_von: "2026-11-02" } },
+            zerlegung: { art: "cfd", kurs_chf: -40, waehrung_chf: null, kosten_chf: 15, finanzierung_chf: null, total_chf: -55, investiert_chf: null, pct: null, vollstaendig: true, kauf_von: "2026-11-02" },
+            bilanz: { von: "2026-11-02", offen_chf: -40, kurs_und_waehrung_chf: -40, kurs_chf: null, waehrung_chf: null, gebuehren_chf: -15, dividenden_chf: 0, finanzierung_chf: -6.84, uebrige_chf: 0,
+                total_chf: -61.84, eingesetzt_chf: null, pct: null, finanzierung_30t_chf: -5.21, fruehere_verkaeufe: false,
+                typen: { Commission: -15, "Client CFD Finance": -6.84 } } },
     ];
     const mehr = [
         ["Erfundener Hang Seng Biotech Index ETF", "ETF", "HKD", "Gesundheit", 412, -61], ["Erfundener MSCI USA Daily Leveraged UCITS ETF", "ETF", "EUR", "Welt-Aktien", 2380, 318],
@@ -202,7 +217,11 @@ export function beispiel() {
     mehr.forEach(([name, art, w, thema, wert, gv], i) => pos.push({ ...pos[1], saxo: `X${i}:xnas`, yahoo: `X${i}.TEST`, name, art, waehrung: w, thema, region: "Welt",
         topf: "trading", wert_chf: wert, engagement_chf: art === "CFD" ? 600 + 90 * i : wert, gv_chf: gv, gv_pct: gv / Math.max(1, wert - gv), benchmark: undefined, seit: undefined,
         zerlegung: { art: art === "CFD" ? "cfd" : "kasse", kurs_chf: gv + 6, waehrung_chf: art === "CFD" ? null : 0, kosten_chf: 6, finanzierung_chf: null, total_chf: gv,
-            investiert_chf: art === "CFD" ? null : wert - gv, pct: art === "CFD" ? null : gv / (wert - gv), vollstaendig: true, kauf_von: "2026-03-02" } }));
+            investiert_chf: art === "CFD" ? null : wert - gv, pct: art === "CFD" ? null : gv / (wert - gv), vollstaendig: true, kauf_von: "2026-03-02" },
+        bilanz: { von: "2026-03-02", offen_chf: art === "CFD" ? gv : wert, kurs_und_waehrung_chf: gv + 6, kurs_chf: null, waehrung_chf: null, gebuehren_chf: -6, dividenden_chf: 0,
+            finanzierung_chf: art === "CFD" ? -48 - 7 * i : 0, uebrige_chf: 0, total_chf: art === "CFD" ? gv - 48 - 7 * i : gv, eingesetzt_chf: art === "CFD" ? null : wert - gv - 6,
+            pct: art === "CFD" ? null : gv / (wert - gv - 6), finanzierung_30t_chf: art === "CFD" ? -6.1 : null, fruehere_verkaeufe: false,
+            typen: art === "CFD" ? { Commission: -6, "Client CFD Finance": -48 - 7 * i } : { "Share Amount": -(wert - gv - 6), Commission: -6 } } }));
     const summe = pos.reduce((s, p) => s + p.wert_chf, 0) + 3615;
     for (const p of pos)
         p.gewicht = Math.round((p.engagement_chf / summe) * 1e4) / 1e4;
@@ -214,13 +233,13 @@ export function beispiel() {
             topf: [{ name: "kern", chf: 4944, gewicht: 0.412 }, { name: "trading", chf: 4461, gewicht: 0.372 }] },
         verlauf: (() => {
             const tage = [];
-            for (const t = new Date("2026-09-01T12:00:00Z"); t.toISOString().slice(0, 10) <= "2026-12-08"; t.setUTCDate(t.getUTCDate() + 1))
+            for (const t = new Date("2025-02-03T12:00:00Z"); t.toISOString().slice(0, 10) <= "2026-12-08"; t.setUTCDate(t.getUTCDate() + 1))
                 if (t.getUTCDay() % 6 !== 0)
                     tage.push(t.toISOString().slice(0, 10));
             const r = (saat, trend, breite) => { let x = saat; return tage.map(() => { x = (x * 9301 + 49297) % 233280; return trend + ((x / 233280) - 0.5) * breite; }); };
             const rd = r(71, 0.0006, 0.022), rw = r(73, 0.0004, 0.012), rk = r(79, 0.0007, 0.026);
-            const fluss = (d) => (d === "2026-11-02" ? 1000 : 0);
-            let wd = 10750, ww = 10750, wk = 10750, idx = 100;
+            const fluss = (d) => (d === "2026-11-02" ? 1000 : d === "2025-09-01" ? 3500 : 0);
+            let wd = 6000, ww = 6000, wk = 6000, idx = 100;
             const depot = [], welt = [], kern = [];
             tage.forEach((d, i) => {
                 if (i) {
@@ -237,6 +256,18 @@ export function beispiel() {
             return { depot, welt, kern, rendite: { depot: idx / 100 - 1, welt: null, kern: null },
                 differenz_chf: { welt: Math.round(z(depot) - z(welt)), kern: Math.round(z(depot) - z(kern)) }, seit: tage[0], bis: tage[tage.length - 1] };
         })() };
+    const offen = Math.round(pos.reduce((x, p) => x + (p.bilanz?.total_chf || 0), 0) * 100) / 100;
+    const abg = [
+        { symbol: "OLD1:xswx", name: "Erfundener Schweizer Dividenden-ETF", cfd: false, asset: "Etf", von: "2025-02-10", bis: "2026-06-15", total_chf: 184.2, kurs_chf: 197, gebuehren_chf: -12.8, dividenden_chf: 0, finanzierung_chf: 0, uebrige_chf: 0, eingesetzt_chf: 1240, pct: 0.14855 },
+        { symbol: "OLD2:xnys", name: "Erfundene Windpark Holding", cfd: true, asset: "CfdOnStock", von: "2025-06-02", bis: "2025-09-30", total_chf: 96.4, kurs_chf: 131, gebuehren_chf: -22.1, dividenden_chf: 0, finanzierung_chf: -12.5, uebrige_chf: 0, eingesetzt_chf: null, pct: null },
+        { symbol: "OLD3:xeur", name: "Erfundene Logistik Call Jun2026", cfd: false, asset: "StockOption", von: "2025-11-03", bis: "2025-11-03", total_chf: -151.3, kurs_chf: -148, gebuehren_chf: -3.3, dividenden_chf: 0, finanzierung_chf: 0, uebrige_chf: 0, eingesetzt_chf: 148, pct: -1.0223 },
+    ];
+    const abgS = Math.round(abg.reduce((x, a) => x + a.total_chf, 0) * 100) / 100;
+    const einz = Math.round((summe - (offen + abgS - 12.4 - 0.25 - 18.3)) * 100) / 100, gewinn = Math.round((summe - einz) * 100) / 100;
+    depot.kontowert_chf = summe;
+    depot.rueckschau = { vollstaendig: true, seit: "2025-02-03", einzahlungen_chf: einz, wert_chf: summe, gewinn_chf: gewinn, pct_auf_einzahlungen: gewinn / einz,
+        offen_chf: offen, abgeschlossen_chf: abgS, zinsen_chf: -12.4, kontogebuehren_chf: -0.25, rest_chf: Math.round((gewinn - offen - abgS + 12.4 + 0.25) * 100) / 100,
+        gebuehren_chf: -142.5, dividenden_chf: 76.0, finanzierung_chf: -170.8, abgeschlossen: abg, positionen_ohne_buchungen: 0 };
     const vergleich = { seit: "2026-10-12", stand: "2026-12-08", eigene_ideen: { n: 3, mittel_relativ_welt: -0.071, trefferquote: 0.3333 },
         gefolgt: { n: 1, mittel_relativ_welt: 0.074, trefferquote: 1, autor_dieselben_calls: { n: 1, mittel_relativ_welt: 0.075, trefferquote: 1 } },
         ignoriert: { n: 1, mittel_relativ_welt: -0.206, trefferquote: 0 }, autor_alle: { n: 3, mittel_relativ_welt: -0.0243, trefferquote: 0.6667 },

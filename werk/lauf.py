@@ -427,20 +427,32 @@ def teil_depot(K: Kurse | None = None):
     inst = d.get("instrumente") or []
     bench = {z["benchmark"] for z in inst if z.get("benchmark")}
     K = K or Kurse({})
-    K.holen({WELT, KERN} | bench, tage=900)
-    K.holen(fx_symbole(["EUR", "USD"] + [z.get("waehrung") for z in inst]))
+    verlauf = d.get("verlauf") or []
+    # Vergleichsreihen bis zur Kontoeröffnung zurück (Rückschau seit Eröffnung, 20.12.2026)
+    erster = min((str(z["datum"])[:10] for z in verlauf), default=h)
+    tage = max(900, (dt.date.fromisoformat(h) - dt.date.fromisoformat(erster)).days + 10)
+    fx = fx_symbole(["EUR", "USD"] + [z.get("waehrung") for z in inst])
+    for sym in ({WELT, KERN} | bench | set(fx)) & set(K.reihen):   # aus dem Marktteil, aber zu kurz für die Rückschau
+        if K.reihen[sym]["d"] and K.reihen[sym]["d"][0] > erster:
+            K.reihen.pop(sym)
+    K.holen({WELT, KERN} | bench, tage=tage)
+    K.holen(fx, tage=tage)
     hebel = {z["symbol"]: z.get("hebel") for z in d.get("hebel") or []}
     pos = d.get("positionen") or []
-    verlauf = d.get("verlauf") or []
     cash = float((verlauf[-1] if verlauf else {}).get("cash_chf") or 0)
     auft = depot.aufteilung(pos, cash, hebel, inst)
     # Lose in Franken (Buchung in CHF oder Fremdwährung, Splits), daraus die G/V-Zerlegung je Position und das Kaufdatum
     waehr = {z.get("saxo"): z.get("waehrung") for z in inst if z.get("saxo")} | {z["symbol"]: z.get("waehrung") for z in pos}
     cfd = set(d.get("cfd") or []) | {z["symbol"] for z in pos if (z.get("art") or "").upper() == "CFD"}
     l = depot.lose(d.get("trades") or [], cfd, K.reihen, waehr, mit_cfd=True)
+    # Bilanz je Titel aus den Saxo-Buchungen: Gebühren, Dividenden netto, CFD-Finanzierung (20.12.2026)
+    titel, konto = depot.bilanz_je_titel(d.get("buchungen") or [], h)
     for p in auft["positionen"]:
         eig = [x for x in l if x["symbol"] == p["saxo"] and x["rest"] > 1e-9]
         p["zerlegung"] = depot.zerlegung(p, eig)
+        verkauft = any(x["rest"] <= 1e-9 for x in l if x["symbol"] == p["saxo"])   # Teilverkauf oder frühere Runde
+        p["bilanz"] = depot.bilanz_position(p, titel.get(depot.titel_schluessel(p["saxo"], p["art"] == "CFD")),
+                                            p["zerlegung"], verkauft)
         if not eig:
             continue
         seit = min(x["datum"] for x in eig)
@@ -449,7 +461,14 @@ def teil_depot(K: Kurse | None = None):
             if b and b in K.reihen:
                 fr = bewertung.fenster_rendite(K.reihen, b, K.reihen[b].get("waehrung"), seit, "schluss", h, "schluss")
                 p[f"{name}_seit_kauf"] = round(fr["rendite"], 5) if fr else None
-    analyse = {**auft, "stand": d.get("stand"), "verlauf": depot.verlauf_vergleich(verlauf, K.reihen), "berechnet": h}
+    # Kontowert wie in der Saxo-App (mit aufgelaufenen, noch nicht gebuchten Zinsen und Finanzierungskosten), sofern der
+    # Verlauf so frisch ist wie die Positionen; sonst Positionen plus Cash
+    letzte = verlauf[-1] if verlauf else {}
+    kontowert = float(letzte["wert_chf"]) if letzte.get("wert_chf") is not None and \
+        str(letzte.get("datum"))[:10] >= str(d.get("stand") or "")[:10] else auft["depotwert_chf"]
+    analyse = {**auft, "stand": d.get("stand"), "verlauf": depot.verlauf_vergleich(verlauf, K.reihen), "berechnet": h,
+               "kontowert_chf": round(kontowert, 2),
+               "rueckschau": depot.rueckschau(auft["positionen"], titel, konto, kontowert, verlauf)}
     progn = netz.get("werk", "prognosen")
     start = min((str(c.get("veroeffentlicht_at") or "")[:10] for c in progn["calls"]), default=None)
     einst = {z["schluessel"]: z["wert"] for z in d.get("einstellungen") or []}
@@ -458,7 +477,8 @@ def teil_depot(K: Kurse | None = None):
                          start or h, h, waehr)
     netz.post("werk", "stand", {"stand": {"depot_analyse": analyse, "vergleich": vg}})
     K.schreiben()
-    log(f"Depot: {auft['anzahl']} Positionen, Verlauf {len(verlauf)} Tage, Vergleich {len(vg['lose'])} Lose")
+    log(f"Depot: {auft['anzahl']} Positionen, Verlauf {len(verlauf)} Tage, {len(d.get('buchungen') or [])} Buchungen, "
+        f"Vergleich {len(vg['lose'])} Lose")
 
 
 def teil_daten():
