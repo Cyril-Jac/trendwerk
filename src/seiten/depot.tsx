@@ -188,7 +188,7 @@ function RueckschauBlatt({ r, v, n, zu }: { r: Rueckschau; v: DepotAnalyse["verl
             <li key={`${x.symbol}|${x.asset}`}><div class="gv-zeile">
               <span class="gv-name">{kurzName(x.name, x.symbol)}</span>
               <span class="gv-wert"><Betrag x={x.total_chf} /></span>
-              <span class="meta">{x.cfd ? "CFD, " : ""}{datum(x.von, false)} bis {datum(x.bis)}</span>
+              <span class="meta">{x.cfd ? "CFD, " : ""}{datum(x.von, x.von.slice(0, 4) !== x.bis.slice(0, 4))} bis {datum(x.bis)}</span>
               <span class="meta gv-wert">{x.pct == null ? "" : <Veraenderung x={x.pct} />}</span>
             </div></li>
           ))}
