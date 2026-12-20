@@ -35,6 +35,8 @@ export interface Bereich {
   ab: string; bis: string;
   depot: { d: string; v: number }[]; welt: { d: string; v: number }[]; kern: { d: string; v: number }[];
   rendite: { depot: number | null; welt: number | null; kern: number | null };
+  /** Rendite pro Jahr (geometrisch), erst ab einem Jahr Dauer, sonst null. */
+  proJahr: { depot: number | null; welt: number | null; kern: number | null };
   /** Wertveränderung ohne Ein- und Auszahlungen. */
   gewinnChf: number | null;
   /** Vorsprung gegen das Schattendepot Welt in Franken über den Zeitraum. */
@@ -76,9 +78,12 @@ export function bereich(v: Verlauf, z: Zeitraum): Bereich | null {
   const wertAm = (r: { datum: string; wert: number }[], d: string) => r.find((x) => x.datum === d)?.wert;
   const w0 = wertAm(v.welt, teil[0].datum), w1 = wertAm(v.welt, bis);
   const vorsprung = w0 != null && w1 != null ? (teil[teil.length - 1].wert - teil[0].wert) - (w1 - w0) : null;
+  const rendite = { depot: depot[depot.length - 1].v, welt: w.length > 1 ? w[w.length - 1].v : null, kern: k.length > 1 ? k[k.length - 1].v : null };
+  const jahre = (Date.parse(bis) - Date.parse(teil[0].datum)) / (365.25 * 864e5);
+  const pa = (r: number | null) => (r == null || jahre < 0.999 || r <= -1 ? null : Math.pow(1 + r, 1 / jahre) - 1);
   return {
-    ab: teil[0].datum, bis, depot, welt: w, kern: k,
-    rendite: { depot: depot[depot.length - 1].v, welt: w.length > 1 ? w[w.length - 1].v : null, kern: k.length > 1 ? k[k.length - 1].v : null },
+    ab: teil[0].datum, bis, depot, welt: w, kern: k, rendite,
+    proJahr: { depot: pa(rendite.depot), welt: pa(rendite.welt), kern: pa(rendite.kern) },
     gewinnChf: Math.round(gewinn * 100) / 100, vorsprungChf: vorsprung == null ? null : Math.round(vorsprung * 100) / 100,
   };
 }
@@ -132,9 +137,11 @@ export function aufteilung(teile: { name: string; gewicht: number | null }[], ca
   return { liste, rest };
 }
 
-/** G/V seit Kauf einer Position in Franken: aus der Zerlegung des Werks (heutiger Wert − bezahlte Franken), sonst Saxos
- *  Zahl (nur der Kurs, ohne Währung und Kosten). Prozent immer als Bruch aus Franken, nie aus Saxos Prozentfeld. */
+/** G/V seit Kauf einer Position in Franken: zuerst die Bilanz aus den Saxo-Buchungen (Wert plus alle Buchungen: Kauf,
+ *  Courtage, Stempel, Dividende netto, CFD-Finanzierung), dann die Zerlegung des Werks (heutiger Wert − bezahlte Franken),
+ *  sonst Saxos Zahl (nur der Kurs). Prozent immer als Bruch aus Franken, nie aus Saxos Prozentfeld. */
 export function gvVon(p: Position): { chf: number; pct: number | null; zerlegt: boolean } {
+  if (p.bilanz) return { chf: p.bilanz.total_chf, pct: p.bilanz.pct, zerlegt: true };
   const z = p.zerlegung;
   if (z) return { chf: z.total_chf, pct: z.pct, zerlegt: z.vollstaendig };
   const gv = p.gv_chf || 0;
@@ -142,26 +149,36 @@ export function gvVon(p: Position): { chf: number; pct: number | null; zerlegt: 
 }
 
 export interface GvSumme {
-  total: number; kurs: number; waehrung: number; kosten: number;
-  kasse: { total: number; investiert: number; pct: number | null }; cfd: { total: number; kurs: number; kosten: number; n: number };
+  /** kurs + waehrung = Kurs und Währung; kosten, finanzierung positiv = bezahlt; dividenden netto (mit übrigen Buchungen) */
+  total: number; kurs: number; waehrung: number; kosten: number; dividenden: number; finanzierung: number;
+  kasse: { total: number; investiert: number; pct: number | null }; cfd: { total: number; kurs: number; kosten: number; finanzierung: number; n: number };
+  /** alle Positionen vollständig zerlegt (Bilanz oder Zerlegung) */
   zerlegt: boolean;
+  /** alle Positionen mit Bilanz aus den Saxo-Buchungen (Dividenden und Finanzierung sind enthalten) */
+  bilanz: boolean;
 }
-/** Summe über das Depot: Kurs, Währung, Kosten (positiv = bezahlt) und Total; Aktien und ETF mit Prozent auf die
- *  bezahlten Franken, CFD getrennt (kein eingesetztes Kapital). zerlegt: alle Positionen vollständig zerlegt. */
+/** Summe über das Depot: Kurs und Währung, Kosten, Dividenden, Finanzierung und Total; Aktien und ETF mit Prozent auf die
+ *  eingesetzten Franken, CFD getrennt (kein eingesetztes Kapital). */
 export function gvSumme(ps: Position[]): GvSumme {
-  const s: GvSumme = { total: 0, kurs: 0, waehrung: 0, kosten: 0, kasse: { total: 0, investiert: 0, pct: null }, cfd: { total: 0, kurs: 0, kosten: 0, n: 0 }, zerlegt: ps.length > 0 };
+  const s: GvSumme = { total: 0, kurs: 0, waehrung: 0, kosten: 0, dividenden: 0, finanzierung: 0, kasse: { total: 0, investiert: 0, pct: null },
+    cfd: { total: 0, kurs: 0, kosten: 0, finanzierung: 0, n: 0 }, zerlegt: ps.length > 0, bilanz: ps.length > 0 };
   for (const p of ps) {
-    const z = p.zerlegung, g = gvVon(p);
+    const z = p.zerlegung, b = p.bilanz, g = gvVon(p);
+    const cfd = b ? p.art === "CFD" : z?.art === "cfd" || (!z && p.art === "CFD");
     s.total += g.chf;
-    s.kurs += z ? z.kurs_chf : p.gv_chf || 0;
-    s.waehrung += z?.waehrung_chf || 0;
-    s.kosten += z?.kosten_chf || 0;
     if (!g.zerlegt) s.zerlegt = false;
-    if (z?.art === "cfd" || (!z && p.art === "CFD")) {
-      s.cfd.n += 1; s.cfd.total += g.chf; s.cfd.kurs += z ? z.kurs_chf : p.gv_chf || 0; s.cfd.kosten += z?.kosten_chf || 0;
+    if (!b) s.bilanz = false;
+    const kurs = b ? b.kurs_chf ?? b.kurs_und_waehrung_chf : z ? z.kurs_chf : p.gv_chf || 0;
+    const kosten = b ? -b.gebuehren_chf : z?.kosten_chf || 0;
+    s.kurs += kurs;
+    s.waehrung += b ? (b.kurs_chf != null ? b.waehrung_chf || 0 : 0) : z?.waehrung_chf || 0;
+    s.kosten += kosten;
+    if (b) { s.dividenden += b.dividenden_chf + b.uebrige_chf; s.finanzierung += -b.finanzierung_chf; }
+    if (cfd) {
+      s.cfd.n += 1; s.cfd.total += g.chf; s.cfd.kurs += kurs; s.cfd.kosten += kosten; s.cfd.finanzierung += b ? -b.finanzierung_chf : 0;
     } else {
       s.kasse.total += g.chf;
-      s.kasse.investiert += z ? z.investiert_chf || 0 : Math.max(0, p.einstand_chf || 0);
+      s.kasse.investiert += b ? b.eingesetzt_chf || 0 : z ? z.investiert_chf || 0 : Math.max(0, p.einstand_chf || 0);
     }
   }
   s.kasse.pct = s.kasse.investiert > 0 ? s.kasse.total / s.kasse.investiert : null;

@@ -163,8 +163,9 @@ def test_leistungsbudget():
     js = sum(len(gzip.compress(p.read_bytes())) for p in (WURZEL / "app").rglob("*.js") if p.name != "beispiel.js")
     js += sum(len(gzip.compress((WURZEL / "vendor" / "preact" / n).read_bytes())) for n in ("preact.module.js", "hooks.module.js", "jsxRuntime.module.js"))
     css = len(gzip.compress((WURZEL / "styles" / "app.css").read_bytes()))
-    # 72 kB seit 14.12.2026 (vorher 70 kB): G/V-Aufschlüsselung und SEC-Absender; weiter knapp halten
-    assert js <= 72_000, f"JavaScript der App {js} Bytes gzip (Budget 72 kB)"
+    # 73 kB seit 20.12.2026 (vorher 72 kB): Bilanz aus den Saxo-Buchungen und Rückschau seit Eröffnung; dafür fielen die
+    # alte Zerlegungstabelle und die Renditezeile weg. 72 kB seit 14.12.2026 (vorher 70 kB). Weiter knapp halten.
+    assert js <= 73_000, f"JavaScript der App {js} Bytes gzip (Budget 73 kB)"
     assert css <= 15_000, f"CSS {css} Bytes gzip (Budget 15 kB)"
     html = (WURZEL / "index.html").read_text(encoding="utf-8")
     assert html.count('rel="preload"') <= 2
