@@ -93,7 +93,7 @@ def schattendepot(verlauf: list[dict], reihen: dict, symbol: str, waehrung: str 
     if not r or not r["d"] or not verlauf:
         return []
     v = sorted(verlauf, key=lambda x: str(x["datum"]))
-    aus, wert, vorher_kurs, vorher_ein = [], None, None, None
+    aus, wert, vorher_kurs, vorher_ein, erster_kurs = [], None, None, None, None
     for z in v:
         d = str(z["datum"])[:10]
         i = index_am(r, d)
@@ -103,10 +103,11 @@ def schattendepot(verlauf: list[dict], reihen: dict, symbol: str, waehrung: str 
         ein = _z(z.get("einzahlungen_chf"), None) if z.get("einzahlungen_chf") is not None else None
         fluss = (ein - vorher_ein) if (ein is not None and vorher_ein is not None) else 0.0
         if wert is None:
-            wert = _z(z.get("wert_chf"))
+            wert, erster_kurs = _z(z.get("wert_chf")), kurs
         else:
             wert = wert * (kurs / vorher_kurs) + fluss
-        aus.append({"datum": d, "wert": round(wert, 2)})
+        # index: zeitgewichtet (ohne die Zahlungen) = Kurs des Vergleichs-ETF in Franken, 100 am ersten Tag
+        aus.append({"datum": d, "wert": round(wert, 2), "index": round(100 * kurs / erster_kurs, 4) if erster_kurs else None})
         vorher_kurs, vorher_ein = kurs, (ein if ein is not None else vorher_ein)
     return aus
 
@@ -130,11 +131,10 @@ def verlauf_vergleich(verlauf: list[dict], reihen: dict) -> dict:
     depot = zeitgewichtet(verlauf)
     welt = schattendepot(verlauf, reihen, WELT, "EUR")
     kern = schattendepot(verlauf, reihen, KERN, "EUR")
-    def rendite(reihe, feld):
-        return round(reihe[-1][feld] / reihe[0][feld] - 1, 5) if len(reihe) >= 2 and reihe[0][feld] else None
+    def rendite(reihe):   # zeitgewichtet: Ein- und Auszahlungen zählen nicht (vor dem 20.12.2026 Wert gegen Wert)
+        return round(reihe[-1]["index"] / reihe[0]["index"] - 1, 5) if len(reihe) >= 2 and reihe[0].get("index") else None
     return {"depot": depot, "welt": welt, "kern": kern,
-            "rendite": {"depot": round(depot[-1]["index"] / 100 - 1, 5) if len(depot) >= 2 else None,
-                        "welt": rendite(welt, "wert") if welt else None, "kern": rendite(kern, "wert") if kern else None},
+            "rendite": {"depot": rendite(depot), "welt": rendite(welt), "kern": rendite(kern)},
             "differenz_chf": {"welt": round(depot[-1]["wert"] - welt[-1]["wert"], 2) if depot and welt else None,
                               "kern": round(depot[-1]["wert"] - kern[-1]["wert"], 2) if depot and kern else None},
             "seit": depot[0]["datum"] if depot else None, "bis": depot[-1]["datum"] if depot else None}

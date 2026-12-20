@@ -1,7 +1,7 @@
 """Depot-Sicht mit erfundenen Zahlen: Gewichte, Schattendepot, Lose und «du gegen den Autor»."""
 import pytest
 
-from werk.depot import aufteilung, buchung_chf, lose, schattendepot, vergleich, zeitgewichtet, zerlegung, zuordnen
+from werk.depot import aufteilung, buchung_chf, lose, schattendepot, verlauf_vergleich, vergleich, zeitgewichtet, zerlegung, zuordnen
 from werk.kurse import leer
 
 
@@ -39,6 +39,16 @@ def test_schattendepot_und_zeitgewichtet_mit_einzahlung():
     assert [x["wert"] for x in s] == [1000, 1100, 1510]
     z = zeitgewichtet(v)
     assert z[-1]["index"] == pytest.approx(100 * 1.1 * (1200 / 1100))
+    assert [x["index"] for x in s] == [100, 110, 121]
+
+
+def test_verlauf_vergleich_rendite_ohne_einzahlungen():
+    """Rendite des Schattendepots zeitgewichtet: die Einzahlung von 300 zählt nicht als Gewinn (vorher +51 %)."""
+    v = [{"datum": T[0], "wert_chf": 1000, "einzahlungen_chf": 0}, {"datum": T[1], "wert_chf": 1100, "einzahlungen_chf": 0},
+         {"datum": T[2], "wert_chf": 1500, "einzahlungen_chf": 300}]
+    r = verlauf_vergleich(v, REIHEN)["rendite"]
+    assert r["welt"] == pytest.approx(0.21) and r["kern"] == pytest.approx(0.0)
+    assert r["depot"] == pytest.approx(1.1 * 1200 / 1100 - 1, abs=1e-5)
 
 
 def test_lose_fifo_und_vergleich():
