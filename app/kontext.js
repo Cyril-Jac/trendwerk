@@ -13,8 +13,9 @@ export function call(d, id) { return d.calls.find((c) => c.id === id); }
 export function depot(d) { return d.stand.depot_analyse || null; }
 export function kostenmodell(d) { return { ...STANDARD_MODELL, ...(d.stand.kostenmodell || {}) }; }
 export function zeugnis(d) { return d.stand.zeugnis_autor || null; }
+export function ausgabeVon(d, id) { return [...d.ausgaben, ...(d.ersetzte || [])].find((x) => x.id === id); }
 export function ausgabeName(d, id) {
-    const a = d.ausgaben.find((x) => x.id === id);
+    const a = ausgabeVon(d, id);
     if (!a)
         return id;
     return a.art === "ausgabe" || a.art === "quartal" ? `Ausgabe Nr. ${a.nummer}` : `${a.art === "eilmeldung" ? "Eilmeldung" : "These"} vom ${datum(a.veroeffentlicht_at, false)}`;

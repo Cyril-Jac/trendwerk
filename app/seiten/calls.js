@@ -1,6 +1,6 @@
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "preact/jsx-runtime";
 import { useEffect, useMemo, useState } from "preact/hooks";
-import { ausgabeName, offen, useApp } from "../kontext.js";
+import { ausgabeName, ausgabeVon, offen, useApp } from "../kontext.js";
 import { AUSF, ausfuehrungText, datum, GRUND, HALTUNG, heuteIso, kurs, laenge, pct, quellen, ZUSTAND } from "../format.js";
 import { fakten as faktenLaden, kurse as kurseLaden } from "../daten.js";
 import { belegliste, Text } from "../text.js";
@@ -69,7 +69,7 @@ export function CallSeite({ id }) {
     if (s?.einstieg)
         marken.push({ d: s.einstieg.datum, text: `Einstieg zu ${kurs(s.einstieg.kurs, c.waehrung)}`, art: "ein" });
     for (const x of haltungen) {
-        const ag = daten.ausgaben.find((y) => y.id === x.ausgabe_id);
+        const ag = ausgabeVon(daten, String(x.ausgabe_id));
         if (ag)
             marken.push({ d: ag.veroeffentlicht_at.slice(0, 10), text: `${ausgabeName(daten, ag.id)}: ${HALTUNG[String(x.daten.haltung)] || String(x.daten.haltung)}` });
     }

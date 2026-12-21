@@ -36,7 +36,7 @@ export function SeitCall({ c, etikett }) {
 function Verzichte() {
     const { daten } = useApp();
     const st = daten.verzicht_stand || {};
-    const liste = daten.ausgaben.filter((a) => a.diesmal_nichts && a.bester_kandidat && !a.bester_kandidat.kaufen && st[`V-${a.id}`]);
+    const liste = [...daten.ausgaben, ...(daten.ersetzte || [])].filter((a) => a.diesmal_nichts && a.bester_kandidat && !a.bester_kandidat.kaufen && st[`V-${a.id}`]);
     if (!liste.length)
         return null;
     const z = daten.stand.zeugnis_verzichte;

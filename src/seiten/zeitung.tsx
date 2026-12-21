@@ -2,7 +2,7 @@
 // Kurzfassung und Kapiteln, daneben oder darunter die letzten Ausgaben. Märkte und Kennzahlen stehen nicht hier.
 // dafür gibt es die Reiter. Gelesen wird kapitelweise (#/ausgabe/<id>/<n>, Wischen), am Stück unter #/ausgabe/<id>/ganz.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { call as callVon, depot as depotVon, offen, useApp } from "../kontext.js";
+import { ausgabeName, ausgabeVon, call as callVon, depot as depotVon, offen, useApp } from "../kontext.js";
 import { anteil, chfDiff, datum, datumLang, HALTUNG, kurs, kurzName, laenge, pct, quellen, zeit } from "../format.js";
 import { fakten as faktenLaden } from "../daten.js";
 import { belegliste, Text } from "../text.js";
@@ -168,11 +168,11 @@ function FuerDich() {
 // ------------------------------------------------------------------ Einzelne Ausgabe: Übersicht oder am Stück
 export function AusgabeSeite({ id, ganz }: { id: string; ganz?: boolean }) {
   const { daten } = useApp();
-  const a = daten.ausgaben.find((x) => x.id === id);
+  const a = ausgabeVon(daten, id);
   const start = useRef<{ x: number; y: number } | null>(null);
   if (!a) return <Leer titel="Diese Ausgabe gibt es nicht.">Vielleicht ist der Link alt. <a href="#/">Zur neuesten Ausgabe</a></Leer>;
   const i = daten.ausgaben.indexOf(a);
-  const neuer = daten.ausgaben[i - 1], aelter = daten.ausgaben[i + 1];
+  const neuer = i < 0 ? undefined : daten.ausgaben[i - 1], aelter = i < 0 ? undefined : daten.ausgaben[i + 1];
   const wischen = (e: TouchEvent) => {
     const s = start.current, t = e.changedTouches[0];
     start.current = null;
@@ -184,6 +184,7 @@ export function AusgabeSeite({ id, ganz }: { id: string; ganz?: boolean }) {
   return (
     <div class="spalte" onTouchStart={(e) => { const t = e.touches[0]; start.current = t ? { x: t.clientX, y: t.clientY } : null; }} onTouchEnd={ganz ? undefined : wischen}>
       <p><a href={ganz ? uebersicht(daten, a) : "#/"} class="meta">{ganz ? "← Übersicht dieser Ausgabe" : "← Zur neuesten Ausgabe"}</a></p>
+      {a.ersetzt_durch && <p class="lese klein">Diese Ausgabe gilt nicht mehr. Ersetzt durch <a href={`#/ausgabe/${a.ersetzt_durch}`}>{ausgabeName(daten, a.ersetzt_durch)}</a>.</p>}
       {ganz ? <AusgabeAnsicht a={a} /> : <>
         <AusgabeKopf a={a} />
         <Inhalt a={a} />
@@ -201,7 +202,7 @@ export function AusgabeSeite({ id, ganz }: { id: string; ganz?: boolean }) {
 // ------------------------------------------------------------------ Kapitel lesen
 export function KapitelSeite({ id, n }: { id: string; n: number }) {
   const { daten, chat } = useApp();
-  const a = daten.ausgaben.find((x) => x.id === id);
+  const a = ausgabeVon(daten, id);
   const neue = a ? daten.calls.filter((c) => c.ausgabe_id === a.id) : [];
   const k = a ? kapitelVon(a, neue.length) : [];
   const i = Math.min(Math.max(1, n || 1), Math.max(1, k.length)) - 1;
