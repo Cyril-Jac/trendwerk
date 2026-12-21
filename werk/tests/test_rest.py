@@ -230,7 +230,7 @@ def test_recherche_texte_und_ablage(tmp_path):
     assert "kein Konsens" in recherche.text_maerkte({"begriff": "x", "polymarket": [], "kalshi": []}).replace("keinen Konsens", "kein Konsens")
     p, text = recherche.ablegen(tmp_path, "etf", "XSD", {"symbol": "XSD", "name": "Halbleiter (USA)", "stand": "17-Dec-2026", "anzahl": 1,
                                                        "sektoren": {}, "posten": [{"name": "LATTICE", "ticker": "LSCC", "gewicht_prozent": 3.4}]})
-    assert p.name == "etf_xsd.md" and "| LATTICE | LSCC | 3.4 % |" in text and "quellen/etf_xsd.md" in (tmp_path / "quellen.md").read_text()
+    assert p.name == "etf_xsd.md" and "| LATTICE | LSCC | 3.4 % | – | – | – |" in text and "quellen/etf_xsd.md" in (tmp_path / "quellen.md").read_text()
     assert recherche.dateiname("news", '"memory chip" sourcelang:english') == "news_memory-chip-sourcelang-english"
 
     class Netz:
@@ -255,3 +255,10 @@ def test_kurzfassung_und_kandidaten_im_entwurf():
     r3 = pruefen(e3, {}, {}, [], "2026-12-11")
     assert not [x for x in r3["fehler"] if x.startswith(("kurz", "kandidaten"))]
     assert not [h for h in r3["hinweise"] if "fehlt:" in h and ("kurz" in h or "kandidaten" in h)]
+
+
+def test_termine_text_finnhub_und_hinweis():
+    md = recherche.text_termine({"von": "2026-12-21", "bis": "2027-01-04", "hinweise": ["Nasdaq-Konjunkturkalender antwortet nicht"],
+                                 "quartalszahlen": [{"datum": "2026-12-23", "symbol": "WS", "umsatz_schaetzung_mrd_usd": 3, "zeit": "nach Börsenschluss"}],
+                                 "konjunktur": []})
+    assert "- 2026-12-23 WS · Umsatz geschätzt 3 Mrd. USD, nach Börsenschluss" in md and "Nasdaq-Konjunkturkalender antwortet nicht" in md

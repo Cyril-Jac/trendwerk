@@ -36,7 +36,7 @@ Neue Treiber nimmst du auf, wenn du einen findest, der Kurse bewegen kann und no
 Ein Treiber, der weiter als zwölf Monate reicht, braucht Zwischenschritte innerhalb dieser Frist, an denen man sieht, ob er trägt. Ein Treiber darf unsicher sein; er muss belegt sein (Stufe C genügt). Gibt es dazu einen Prognosemarkt in `quellen/` oder in den Datenfakten, nenn ihn (`markt`, mit Schlüssel aus dem Datenbeleg oder der Adresse aus `quellen/`); die Zeitung verfolgt ihn dann. Wie wahrscheinlich der Treiber ist, beurteilt der Autor, nicht du.
 
 ### 3. Betroffenheit
-Welche Sektoren treffen die Lage und die Treiber, und wie direkt? **Erste Ordnung** (direkt betroffen), **zweite Ordnung** (Zulieferer, Abnehmer, Engpass), **dritte Ordnung** (wer still mitverdient oder verliert, z. B. Finanzierer, Versicherer, Logistik). Je Sektor ein Beleg für die Verbindung und ein passender ETF aus der Liste der verfügbaren Bestände (`quellen etf` ohne Symbol nennt sie; für Europa und die Welt SPEU, SPDW, SPEM mit Sektorfilter). Dazu die Begriffe (englisch), zu denen die Chefredaktion Prognosemärkte und Nachrichten holen soll.
+Welche Sektoren treffen die Lage und die Treiber, und wie direkt? **Erste Ordnung** (direkt betroffen), **zweite Ordnung** (Zulieferer, Abnehmer, Engpass), **dritte Ordnung** (wer still mitverdient oder verliert, z. B. Finanzierer, Versicherer, Logistik). Je Sektor ein Beleg für die Verbindung und ein passender ETF aus der Liste der verfügbaren Bestände (`quellen etf` ohne Symbol nennt sie; für Europa die Sektor-ETFs STZ, STN, STW, STQ, STK, STR, STS, STP, STU, STT mit Branchenfilter, z. B. Banks oder Insurance). Dazu die Begriffe (englisch), zu denen die Chefredaktion Prognosemärkte und Nachrichten holen soll.
 
 ## Auftrag A2: Grobauswahl aus dem Universum
 Die Chefredaktion gibt dir `quellen.md` mit den ETF-Beständen (das Universum) und `kurse.md` mit der Bewegung der Sektor-ETFs gegen die Welt (IUSQ.DE).
@@ -82,7 +82,7 @@ Alle Namen, Symbole, Termine und Schlüssel in den Beispielen sind Platzhalter; 
 ```json
 {"sektoren": [{"name": "<Sektor>", "ordnung": 1, "treiber": "T-0001", "etf": "XSD", "sektorfilter": null,
                "verbindung": "<Wie der Treiber auf den Sektor wirkt>", "fakten": ["F3"]},
-              {"name": "<Sektor>", "ordnung": 2, "treiber": "T1", "etf": "SPEU", "sektorfilter": "Financials", "verbindung": "…", "fakten": ["F4"]}],
+              {"name": "<Sektor>", "ordnung": 2, "treiber": "T1", "etf": "STZ", "sektorfilter": "Banks", "verbindung": "…", "fakten": ["F4"]}],
  "begriffe_maerkte": ["fed january", "tariff"], "begriffe_news": ["\"memory chip\" sourcelang:english"]}
 ```
 

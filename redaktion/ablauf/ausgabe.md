@@ -37,12 +37,12 @@ Die Reihenfolge ist fest: Bestand, Lagebild, Folgerung, Betroffenheit, eingeprei
 | Was gerade Geld und Aufmerksamkeit anzieht | Prognosemärkte nach Umsatz 24 h; Wikipedia-Seitenaufrufe | `quellen top`, `quellen aufmerksamkeit <Artikel>` | D |
 | Nachrichtenlage weltweit (65 Sprachen) | GDELT | `quellen news '<Suche>'` | C (Artikel selbst zitieren) |
 | Kurse, Sektor- und Länder-ETFs, Rohstoffe, Devisen | Archiv: Massive (US), EZB (Devisen), Yahoo (übrige) | `kurse` | A/B |
-| Welche Firmen zu einem Sektor gehören (Universum) | Bestand der SPDR-Sektor- und Branchen-ETFs (USA, Europa, Welt) | `quellen etf <Symbol> [--sektor …]` | A |
+| Welche Firmen zu einem Sektor gehören (Universum) | Bestand der SPDR-ETFs: USA nach Sektor und Branche (z. B. XSD, KRE), Europa nach Sektor mit Branche und Land (STZ, STN, STK …), dazu Welt und Schwellenländer | `quellen etf <Symbol> [--sektor <Branche>]` | A |
 | Zahlen und Bewertung von US-Firmen | SEC XBRL und Einreichungen | `einreichungen` | A |
 | Garantien, Kunden, Lieferanten, Rechtsfälle | SEC-Volltextsuche (Prüfung, nicht Ideensuche) | `quellen edgar '"<Wortgruppe>"'` | A |
 | Insider | Form 4 (Datenfakten in `lage.md`) | – | A |
 | Positionierung der Spekulanten | CFTC Commitments of Traders | `quellen cot "<Markt>"` | B |
-| Quartalszahlen und Konjunkturdaten der nächsten Tage | Nasdaq-Kalender | `quellen termine` | C |
+| Quartalszahlen (USA) und Konjunkturdaten der nächsten Tage | Finnhub (Quartalszahlen), Nasdaq-Kalender (Konjunktur) | `quellen termine` | C |
 | Branchendaten (Preise, Kapazitäten) | Fachdienste | Websuche des Rechercheurs | C |
 
 Gesperrt als Faktenquelle: Aggregatoren, SEO- und KI-Textseiten (Liste in `werk/recherche.py`, die Prüfung lehnt sie ab) und Kursziele als Begründung.
@@ -60,7 +60,7 @@ Ergebnis: `/tmp/redaktion/lagebild.md`. Hol zusätzlich die Prognosemärkte zu d
 ```bash
 TW_RK=<Wert> python3 -m werk.redaktion kurse IUSQ.DE XSD XLK …
 TW_RK=<Wert> python3 -m werk.redaktion quellen etf XSD
-TW_RK=<Wert> python3 -m werk.redaktion quellen etf SPEU --sektor Financials
+TW_RK=<Wert> python3 -m werk.redaktion quellen etf STZ --sektor Banks
 TW_RK=<Wert> python3 -m werk.redaktion quellen maerkte "<Begriff>"
 TW_RK=<Wert> python3 -m werk.redaktion quellen news '"<Wortgruppe>" sourcelang:english'
 ```

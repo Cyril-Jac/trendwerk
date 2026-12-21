@@ -839,7 +839,7 @@ Deno.serve(async (req) => {
       if (pfad === "suche" && G) return json(await suche(String(url.searchParams.get("q") || "").trim()));
       if (pfad === "einreichungen" && G) return json(await einreichungen(symbole(url, 6), url.searchParams.get("text") === "1"));
       if (pfad === "treiber" && G) return json(await treiberVoll(String(url.searchParams.get("id") || "")));
-      if (pfad === "quellen" && G) return json(await quellenHolen(url, secKopf, htmlText));
+      if (pfad === "quellen" && G) return json(await quellenHolen(url, secKopf, htmlText, geheim));
       if (pfad === "veroeffentlichen" && P) return json(await veroeffentlichen(body));
       if (pfad === "statut-vorschlag" && P) {
         pruef(/^\d+\.\d+$/.test(String(body.version)) && txt(body.text, 100000) && txt(body.begruendung, 8000), "version, text, begruendung");

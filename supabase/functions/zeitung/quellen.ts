@@ -10,7 +10,7 @@
 //   aufmerksamkeit Wikipedia-Seitenaufrufe: letzte 7 Tage gegen die 30 Tage davor
 //   cot            Positionierung der Spekulanten an US-Terminbörsen (CFTC Commitments of Traders)
 //   notenbanken    Mitteilungen von Fed, EZB, SNB, BoJ und BoE
-//   termine        Quartalszahlen grosser Firmen und Konjunkturdaten der nächsten Tage (Nasdaq-Kalender)
+//   termine        Quartalszahlen grosser US-Firmen (Finnhub) und Konjunkturdaten der nächsten Tage (Nasdaq-Kalender)
 
 type Row = Record<string, unknown>;
 const UA = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36" };
@@ -54,7 +54,7 @@ const KA = "https://api.elections.kalshi.com/trade-api/v2";
 // Dünne Märkte zählen nicht (Statut 0.10, 3a.3): wenig Geld drin heisst wenig Aussage
 export const MIN_VOLUMEN_USD = 100_000, MIN_LIQ_USD = 5_000, MIN_KALSHI_KONTRAKTE = 20_000;
 const PM_WEG = new Set(["sports", "games", "esports", "crypto prices", "movies", "culture", "tweet markets", "box office", "music", "awards",
-  "nfl", "nba", "soccer", "mentions", "weather", "pop culture", "celebrities", "hide from new"]);
+  "nfl", "nba", "soccer", "mentions", "weather", "pop culture", "celebrities", "hide from new", "crypto culture"]);
 
 function json<T>(x: unknown, standard: T): T {
   if (typeof x !== "string") return (x as T) ?? standard;
@@ -104,16 +104,23 @@ async function kalshiSuche(q: string) {
     if (!liste.length) return { maerkte: [], hinweis: "Kalshi antwortet nicht" };
     kalshiSerien = { bis: Date.now() + 3600_000, liste };
   }
+  // Serientitel sind kurz («Fed meeting», «CPI»): jedes Wort zählt einzeln, die Serien mit den meisten Treffern zuerst
   const woerter = q.toLowerCase().split(/\s+/).filter((w) => w.length > 2);
-  const serien = kalshiSerien.liste.filter((s) => {
+  const serien = kalshiSerien.liste.map((s) => {
     const t = `${s.title} ${s.ticker}`.toLowerCase();
-    return woerter.length && woerter.every((w) => t.includes(w));
-  }).slice(0, 6);
+    return { s, n: woerter.filter((w) => new RegExp(`\\b${w.replace(/[^a-z0-9]/g, "")}`).test(t)).length };
+  }).filter((x) => x.n > 0).sort((a, b) => b.n - a.n).slice(0, 24).map((x) => x.s);
+  const antworten: { s: Row; m: Row[] }[] = [];
+  for (let i = 0; i < serien.length; i += 6) {   // höchstens sechs gleichzeitig, sonst antwortet Kalshi mit 429
+    antworten.push(...await Promise.all(serien.slice(i, i + 6).map(async (s) => {
+      const r = await abrufen(`${KA}/markets?series_ticker=${encodeURIComponent(String(s.ticker))}&status=open&limit=100`,
+        { ...UA, Accept: "application/json" }, 3, 1200);
+      return { s, m: r && r.ok ? (((await r.json())?.markets || []) as Row[]) : [] };
+    })));
+  }
   const aus = [];
-  for (const s of serien) {
-    const r = await abrufen(`${KA}/markets?series_ticker=${encodeURIComponent(String(s.ticker))}&status=open&limit=100`, { ...UA, Accept: "application/json" });
-    if (!r || !r.ok) continue;
-    for (const m of (((await r.json())?.markets || []) as Row[])) {
+  for (const { s, m: liste } of antworten) {
+    for (const m of liste) {
       const vol = zahl(m.volume_fp ?? m.volume);
       if (vol < MIN_KALSHI_KONTRAKTE) continue;
       aus.push({ quelle: "Kalshi", ereignis: String(s.title || ""), frage: String(m.title || "").slice(0, 300),
@@ -142,7 +149,7 @@ async function maerkteTop() {
     const tags = ((e.tags || []) as Row[]).map((t) => String(t.label || "").toLowerCase());
     if (tags.some((t) => PM_WEG.has(t))) continue;
     const m = ((e.markets || []) as Row[]).filter((x) => !x.closed).map((x) => pmMarkt(x, e)).filter((x) => x.ja !== null && dick(x))
-      .sort((a, b) => b.umsatz_24h_usd - a.umsatz_24h_usd).slice(0, 4);
+      .sort((a, b) => (b.ja ?? 0) - (a.ja ?? 0)).slice(0, 4);   // die wahrscheinlichsten Ausgänge zuerst
     if (!m.length) continue;
     aus.push({ ereignis: String(e.title || ""), themen: tags.slice(0, 5), umsatz_24h_usd: Math.round(zahl(e.volume24hr)),
       url: `https://polymarket.com/event/${e.slug}`, maerkte: m });
@@ -180,8 +187,10 @@ export async function news(q: string, tage = 7) {
 export function fundstellen(text: string, begriffe: string[], max = 3, breite = 320): string[] {
   const aus: string[] = [];
   const klein = text.toLowerCase();
-  for (const b of begriffe) {
-    let i = 0;
+  // der genaueste Begriff zuerst (meist der längste; ein Firmenname steht sonst schon auf dem Deckblatt), Deckblatt überspringen
+  const start = text.length > 6000 ? 1500 : 0;
+  for (const b of [...begriffe].sort((x, y) => y.length - x.length)) {
+    let i = start;
     while (aus.length < max && (i = klein.indexOf(b.toLowerCase(), i)) >= 0) {
       const a = Math.max(0, i - breite), e = Math.min(text.length, i + b.length + breite);
       const stelle = (a > 0 ? "…" : "") + text.slice(a, e).replace(/\s+/g, " ").trim() + (e < text.length ? "…" : "");
@@ -234,8 +243,13 @@ export const SPDR: Record<string, string> = {
   XHE: "Medizintechnik (USA)", XHS: "Gesundheitsdienste (USA)", KRE: "Regionalbanken (USA)", KBE: "Banken (USA)", KIE: "Versicherungen (USA)",
   KCE: "Kapitalmärkte (USA)", XME: "Metalle und Bergbau (USA)", XOP: "Öl- und Gasförderung (USA)", XES: "Ölfeld-Dienste (USA)",
   XAR: "Luftfahrt und Verteidigung (USA)", XHB: "Hausbau (USA)", XRT: "Detailhandel (USA)", XTN: "Transport (USA)", XTL: "Telekom (USA)",
-  GNR: "Rohstoffe weltweit", SPEU: "Europa", SPDW: "Industrieländer ohne USA", SPEM: "Schwellenländer",
+  GNR: "Rohstoffe weltweit", SPEU: "Europa (ohne Branchenangabe)", SPDW: "Industrieländer ohne USA (ohne Branchenangabe)",
+  SPEM: "Schwellenländer (ohne Branchenangabe)",
+  // Europa nach Sektor (UCITS, mit Land und Branche je Titel; Filter --sektor sucht in der Branche, z. B. Banks, Insurance)
+  STZ: "Finanzen (Europa)", STN: "Energie (Europa)", STW: "Gesundheit (Europa)", STQ: "Industrie (Europa)", STK: "Technologie (Europa)",
+  STR: "Zyklischer Konsum (Europa)", STS: "Basiskonsum (Europa)", STP: "Grundstoffe (Europa)", STU: "Versorger (Europa)", STT: "Kommunikation (Europa)",
 };
+const EUROPA = new Set(["STZ", "STN", "STW", "STQ", "STK", "STR", "STS", "STP", "STU", "STT"]);
 async function entpacken(buf: Uint8Array, name: string): Promise<string | null> {
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   let ende = -1;
@@ -275,22 +289,41 @@ export async function xlsxZeilen(buf: Uint8Array): Promise<string[][]> {
     return aus;
   });
 }
+export function etfPosten(z: string[][]) {
+  // Zwei Formate: USA (Name, Ticker, …, Weight, Sector, …, Local Currency) und Europa (ISIN, SEDOL, Security Name, Currency, …,
+  // Percent of Fund, Trade Country Name, …, Sector Classification, Industry Classification)
+  const k = z.findIndex((x) => (x.includes("Name") && x.includes("Ticker")) || (x.includes("ISIN") && x.includes("Security Name")));
+  if (k < 0) return null;
+  const kopf = z[k], sp = (n: string) => kopf.indexOf(n);
+  const name = sp("Name") >= 0 ? sp("Name") : sp("Security Name"), gewicht = sp("Weight") >= 0 ? sp("Weight") : sp("Percent of Fund");
+  const leer = (x: unknown) => (x && x !== "-" ? String(x) : null);
+  const stand = String((z.find((x) => /^Holdings/.test(String(x[0] || ""))) || [])[1] || "").replace("As of ", "");
+  const posten = z.slice(k + 1).filter((x) => x[name] && Number(x[gewicht]) > 0).map((x) => ({
+    name: x[name], ticker: leer(x[sp("Ticker")]), isin: leer(x[sp("ISIN")]), gewicht_prozent: Math.round(Number(x[gewicht]) * 100) / 100,
+    sektor: leer(x[sp("Sector")] ?? x[sp("Sector Classification")]), branche: leer(x[sp("Industry Classification")]),
+    land: leer(x[sp("Trade Country Name")]), waehrung: leer(x[sp("Local Currency")] ?? x[sp("Currency")]),
+  }));
+  return { stand, posten };
+}
 async function etf(symbol: string, sektor: string) {
   const s = symbol.toUpperCase();
   if (!SPDR[s]) return { hinweis: `Unbekannter ETF. Verfügbar: ${Object.entries(SPDR).map(([k, v]) => `${k} (${v})`).join(", ")}` };
-  const r = await abrufen(`https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-${s.toLowerCase()}.xlsx`);
+  const u = EUROPA.has(s) ? `https://www.ssga.com/library-content/products/fund-data/etfs/emea/holdings-daily-emea-en-${s.toLowerCase()}-fp.xlsx`
+    : `https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-${s.toLowerCase()}.xlsx`;
+  const r = await abrufen(u);
   if (!r || !r.ok) return { symbol: s, hinweis: `Bestand von ${s} nicht erreichbar (${r?.status ?? "keine Antwort"})` };
-  const z = await xlsxZeilen(new Uint8Array(await r.arrayBuffer()));
-  const kopf = z.findIndex((x) => x[0] === "Name" && x[1] === "Ticker");
-  if (kopf < 0) return { symbol: s, hinweis: "Bestandsdatei unlesbar" };
-  const stand = String((z.find((x) => String(x[0] || "").startsWith("Holdings")) || [])[1] || "").replace("As of ", "");
-  const posten = z.slice(kopf + 1).filter((x) => x[0] && x[1] && Number(x[4]) > 0)
-    .map((x) => ({ name: x[0], ticker: x[1], gewicht_prozent: Math.round(Number(x[4]) * 100) / 100, sektor: x[5] && x[5] !== "-" ? x[5] : null, waehrung: x[7] || null }))
-    .filter((x) => !sektor || String(x.sektor || "").toLowerCase().includes(sektor.toLowerCase()));
-  const sektoren: Record<string, number> = {};
-  for (const x of posten) if (x.sektor) sektoren[x.sektor] = Math.round(((sektoren[x.sektor] || 0) + x.gewicht_prozent) * 100) / 100;
-  return { symbol: s, name: SPDR[s], stand, anzahl: posten.length, sektoren, posten: posten.slice(0, 60),
-    regel: "Ticker ausserhalb der USA sind lokale Kürzel ohne Börsenendung: das Yahoo-Symbol mit «suche» finden." };
+  const e = etfPosten(await xlsxZeilen(new Uint8Array(await r.arrayBuffer())));
+  if (!e) return { symbol: s, hinweis: "Bestandsdatei unlesbar" };
+  const f = sektor.toLowerCase();
+  const posten = e.posten.filter((x) => !f || `${x.sektor || ""} ${x.branche || ""}`.toLowerCase().includes(f));
+  const branchen: Record<string, number> = {};
+  for (const x of e.posten) {
+    const b = x.branche || x.sektor;
+    if (b) branchen[b] = Math.round(((branchen[b] || 0) + x.gewicht_prozent) * 100) / 100;
+  }
+  return { symbol: s, name: SPDR[s], stand: e.stand, anzahl: posten.length, branchen, posten: posten.slice(0, 60),
+    regel: EUROPA.has(s) ? "Europa: kein Ticker, aber ISIN, Land und Branche je Titel; das Yahoo-Symbol mit «suche <Name>» finden."
+      : "Ticker ausserhalb der USA sind lokale Kürzel ohne Börsenendung: das Yahoo-Symbol mit «suche» finden." };
 }
 
 // ------------------------------------------------------------------ Aufmerksamkeit (Wikipedia-Seitenaufrufe)
@@ -359,36 +392,49 @@ async function notenbanken(tage: number) {
   return { seit: grenze, mitteilungen: aus, hinweise, regel: "Stufe A. Zitiert wird die Mitteilung selbst (Adresse aus der Liste)." };
 }
 
-// ------------------------------------------------------------------ Termine (Nasdaq-Kalender)
-async function termine(tage: number) {
-  const aus: Row[] = [], konjunktur: Row[] = [], hinweise: string[] = [];
+// ------------------------------------------------------------------ Termine (Finnhub: Quartalszahlen; Nasdaq: Konjunkturdaten)
+// Finnhub gratis (Schlüssel finnhub_apikey): Quartalszahlen-Kalender der USA mit Umsatz- und Gewinnschätzung; der Konjunkturkalender
+// ist bei Finnhub kostenpflichtig, darum kommt er vom Nasdaq-Kalender (ohne Schlüssel; fehlt er, steht ein Hinweis da).
+export const MIN_UMSATZ_QUARTAL_USD = 1e9;   // grosse Firmen: geschätzter Quartalsumsatz ab 1 Mrd. USD (Finnhub liefert keinen Börsenwert)
+export function finnhubTermine(j: Row): Row[] {
+  return (((j?.earningsCalendar) || []) as Row[]).filter((z) => zahl(z.revenueEstimate) >= MIN_UMSATZ_QUARTAL_USD)
+    .map((z) => ({ datum: z.date, symbol: z.symbol, zeit: ({ bmo: "vor Börsenbeginn", amc: "nach Börsenschluss", dmh: "während der Börse" } as Record<string, string>)[String(z.hour)] || null,
+      umsatz_schaetzung_mrd_usd: Math.round(zahl(z.revenueEstimate) / 1e8) / 10, gewinn_je_aktie_schaetzung: z.epsEstimate ?? null }))
+    .sort((a, b) => String(a.datum).localeCompare(String(b.datum)) || zahl(b.umsatz_schaetzung_mrd_usd) - zahl(a.umsatz_schaetzung_mrd_usd));
+}
+async function termine(tage: number, finnhub: string) {
+  const t = Math.min(Math.max(tage, 1), 21);
+  const von = new Date().toISOString().slice(0, 10), bis = new Date(Date.now() + t * 86400_000).toISOString().slice(0, 10);
+  const hinweise: string[] = [];
+  let quartal: Row[] = [];
+  if (!finnhub) hinweise.push("Finnhub-Schlüssel fehlt: keine Quartalszahlen-Termine");
+  else {
+    const r = await abrufen(`https://finnhub.io/api/v1/calendar/earnings?from=${von}&to=${bis}&token=${encodeURIComponent(finnhub)}`, { ...UA, Accept: "application/json" });
+    if (r && r.ok) quartal = finnhubTermine(await r.json());
+    else hinweise.push(`Finnhub antwortet nicht (${r?.status ?? "keine Antwort"})`);
+  }
+  const konjunktur: Row[] = [];
   const kopf = { ...UA, Accept: "application/json, text/plain, */*", Origin: "https://www.nasdaq.com", Referer: "https://www.nasdaq.com/" };
   const LAENDER = new Set(["United States", "Euro Zone", "Switzerland", "Japan", "China", "United Kingdom", "Germany"]);
-  for (let i = 0; i < Math.min(Math.max(tage, 1), 14); i++) {
+  for (let i = 0; i < Math.min(t, 10); i++) {
     const d = new Date(Date.now() + i * 86400_000);
     if (d.getUTCDay() === 0 || d.getUTCDay() === 6) continue;
     const tag = d.toISOString().slice(0, 10);
-    const [e, k] = await Promise.all([abrufen(`https://api.nasdaq.com/api/calendar/earnings?date=${tag}`, kopf, 1),
-      abrufen(`https://api.nasdaq.com/api/calendar/economicevents?date=${tag}`, kopf, 1)]);
-    if (!e || !e.ok) { hinweise.push(`Nasdaq-Kalender ${tag}: keine Antwort`); continue; }
-    for (const z of ((((await e.json().catch(() => null))?.data?.rows) || []) as Row[])) {
-      const mc = zahl(String(z.marketCap || "").replace(/[$,]/g, ""));
-      if (mc >= 10e9) aus.push({ datum: tag, symbol: z.symbol, name: z.name, zeit: z.time, boersenwert_mrd_usd: Math.round(mc / 1e8) / 10 });
-    }
-    if (k && k.ok) {
-      for (const z of ((((await k.json().catch(() => null))?.data?.rows) || []) as Row[])) {
-        if (LAENDER.has(String(z.country))) konjunktur.push({ datum: tag, zeit: z.gmt, land: z.country, ereignis: z.eventName, prognose: z.consensus || null, vorher: z.previous || null });
-      }
+    const k = await abrufen(`https://api.nasdaq.com/api/calendar/economicevents?date=${tag}`, kopf, 1);
+    if (!k || !k.ok) { hinweise.push("Nasdaq-Konjunkturkalender antwortet nicht; Konjunkturtermine über die Notenbanken und die Websuche"); break; }
+    for (const z of ((((await k.json().catch(() => null))?.data?.rows) || []) as Row[])) {
+      if (LAENDER.has(String(z.country))) konjunktur.push({ datum: tag, zeit: z.gmt, land: z.country, ereignis: z.eventName, prognose: z.consensus || null, vorher: z.previous || null });
     }
     await pause(300);
   }
-  return { quartalszahlen: aus.sort((a, b) => zahl(b.boersenwert_mrd_usd) - zahl(a.boersenwert_mrd_usd)).slice(0, 60), konjunktur: konjunktur.slice(0, 80),
-    hinweise, url: "https://www.nasdaq.com/market-activity/earnings",
-    regel: "Stufe B. Quartalszahlen nur von Firmen mit über 10 Mrd. USD Börsenwert. Termine sind Fahrplan, nie Grund für einen Kandidaten." };
+  return { von, bis, quartalszahlen: quartal.slice(0, 80), konjunktur: konjunktur.slice(0, 80), hinweise,
+    url: "https://finnhub.io/docs/api/earnings-calendar",
+    regel: "Stufe C. Quartalszahlen nur von grossen US-Firmen (geschätzter Quartalsumsatz ab 1 Mrd. USD). Termine sind Fahrplan, nie Grund für einen Kandidaten." };
 }
 
 // ------------------------------------------------------------------ Verteilung
-export async function quellen(url: URL, secKopf: () => Promise<Record<string, string> | null>, htmlText: (h: string) => string) {
+export async function quellen(url: URL, secKopf: () => Promise<Record<string, string> | null>, htmlText: (h: string) => string,
+  geheim: (n: string) => Promise<string> = async () => "") {
   const p = (k: string) => String(url.searchParams.get(k) || "").trim();
   const art = p("art");
   const tage = Number(p("tage") || 0);
@@ -403,6 +449,6 @@ export async function quellen(url: URL, secKopf: () => Promise<Record<string, st
   }
   if (art === "cot") return await cot(p("q"));
   if (art === "notenbanken") return await notenbanken(tage || 14);
-  if (art === "termine") return await termine(tage || 10);
+  if (art === "termine") return await termine(tage || 10, (await geheim("finnhub_apikey").catch(() => "")).trim());
   return { hinweis: "art: maerkte, maerkte_top, news, edgar, etf, aufmerksamkeit, cot, notenbanken oder termine" };
 }
