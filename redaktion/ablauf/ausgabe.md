@@ -42,7 +42,7 @@ Die Reihenfolge ist fest: Bestand, Lagebild, Folgerung, Betroffenheit, eingeprei
 | Garantien, Kunden, Lieferanten, Rechtsfälle | SEC-Volltextsuche (Prüfung, nicht Ideensuche) | `quellen edgar '"<Wortgruppe>"'` | A |
 | Insider | Form 4 (Datenfakten in `lage.md`) | – | A |
 | Positionierung der Spekulanten | CFTC Commitments of Traders | `quellen cot "<Markt>"` | B |
-| Quartalszahlen und Konjunkturdaten der nächsten Tage | Nasdaq-Kalender | `quellen termine` | C |
+| Quartalszahlen (USA) und Konjunkturdaten der nächsten Tage | Finnhub (Quartalszahlen), Nasdaq-Kalender (Konjunktur) | `quellen termine` | C |
 | Branchendaten (Preise, Kapazitäten) | Fachdienste | Websuche des Rechercheurs | C |
 
 Gesperrt als Faktenquelle: Aggregatoren, SEO- und KI-Textseiten (Liste in `werk/recherche.py`, die Prüfung lehnt sie ab) und Kursziele als Begründung.

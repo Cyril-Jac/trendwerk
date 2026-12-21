@@ -10,7 +10,7 @@
 //   aufmerksamkeit Wikipedia-Seitenaufrufe: letzte 7 Tage gegen die 30 Tage davor
 //   cot            Positionierung der Spekulanten an US-Terminbörsen (CFTC Commitments of Traders)
 //   notenbanken    Mitteilungen von Fed, EZB, SNB, BoJ und BoE
-//   termine        Quartalszahlen grosser Firmen und Konjunkturdaten der nächsten Tage (Nasdaq-Kalender)
+//   termine        Quartalszahlen grosser US-Firmen (Finnhub) und Konjunkturdaten der nächsten Tage (Nasdaq-Kalender)
 
 type Row = Record<string, unknown>;
 const UA = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36" };
@@ -392,36 +392,49 @@ async function notenbanken(tage: number) {
   return { seit: grenze, mitteilungen: aus, hinweise, regel: "Stufe A. Zitiert wird die Mitteilung selbst (Adresse aus der Liste)." };
 }
 
-// ------------------------------------------------------------------ Termine (Nasdaq-Kalender)
-async function termine(tage: number) {
-  const aus: Row[] = [], konjunktur: Row[] = [], hinweise: string[] = [];
+// ------------------------------------------------------------------ Termine (Finnhub: Quartalszahlen; Nasdaq: Konjunkturdaten)
+// Finnhub gratis (Schlüssel finnhub_apikey): Quartalszahlen-Kalender der USA mit Umsatz- und Gewinnschätzung; der Konjunkturkalender
+// ist bei Finnhub kostenpflichtig, darum kommt er vom Nasdaq-Kalender (ohne Schlüssel; fehlt er, steht ein Hinweis da).
+export const MIN_UMSATZ_QUARTAL_USD = 1e9;   // grosse Firmen: geschätzter Quartalsumsatz ab 1 Mrd. USD (Finnhub liefert keinen Börsenwert)
+export function finnhubTermine(j: Row): Row[] {
+  return (((j?.earningsCalendar) || []) as Row[]).filter((z) => zahl(z.revenueEstimate) >= MIN_UMSATZ_QUARTAL_USD)
+    .map((z) => ({ datum: z.date, symbol: z.symbol, zeit: ({ bmo: "vor Börsenbeginn", amc: "nach Börsenschluss", dmh: "während der Börse" } as Record<string, string>)[String(z.hour)] || null,
+      umsatz_schaetzung_mrd_usd: Math.round(zahl(z.revenueEstimate) / 1e8) / 10, gewinn_je_aktie_schaetzung: z.epsEstimate ?? null }))
+    .sort((a, b) => String(a.datum).localeCompare(String(b.datum)) || zahl(b.umsatz_schaetzung_mrd_usd) - zahl(a.umsatz_schaetzung_mrd_usd));
+}
+async function termine(tage: number, finnhub: string) {
+  const t = Math.min(Math.max(tage, 1), 21);
+  const von = new Date().toISOString().slice(0, 10), bis = new Date(Date.now() + t * 86400_000).toISOString().slice(0, 10);
+  const hinweise: string[] = [];
+  let quartal: Row[] = [];
+  if (!finnhub) hinweise.push("Finnhub-Schlüssel fehlt: keine Quartalszahlen-Termine");
+  else {
+    const r = await abrufen(`https://finnhub.io/api/v1/calendar/earnings?from=${von}&to=${bis}&token=${encodeURIComponent(finnhub)}`, { ...UA, Accept: "application/json" });
+    if (r && r.ok) quartal = finnhubTermine(await r.json());
+    else hinweise.push(`Finnhub antwortet nicht (${r?.status ?? "keine Antwort"})`);
+  }
+  const konjunktur: Row[] = [];
   const kopf = { ...UA, Accept: "application/json, text/plain, */*", Origin: "https://www.nasdaq.com", Referer: "https://www.nasdaq.com/" };
   const LAENDER = new Set(["United States", "Euro Zone", "Switzerland", "Japan", "China", "United Kingdom", "Germany"]);
-  for (let i = 0; i < Math.min(Math.max(tage, 1), 14); i++) {
+  for (let i = 0; i < Math.min(t, 10); i++) {
     const d = new Date(Date.now() + i * 86400_000);
     if (d.getUTCDay() === 0 || d.getUTCDay() === 6) continue;
     const tag = d.toISOString().slice(0, 10);
-    const [e, k] = await Promise.all([abrufen(`https://api.nasdaq.com/api/calendar/earnings?date=${tag}`, kopf, 1),
-      abrufen(`https://api.nasdaq.com/api/calendar/economicevents?date=${tag}`, kopf, 1)]);
-    if (!e || !e.ok) { hinweise.push(`Nasdaq-Kalender ${tag}: keine Antwort`); continue; }
-    for (const z of ((((await e.json().catch(() => null))?.data?.rows) || []) as Row[])) {
-      const mc = zahl(String(z.marketCap || "").replace(/[$,]/g, ""));
-      if (mc >= 10e9) aus.push({ datum: tag, symbol: z.symbol, name: z.name, zeit: z.time, boersenwert_mrd_usd: Math.round(mc / 1e8) / 10 });
-    }
-    if (k && k.ok) {
-      for (const z of ((((await k.json().catch(() => null))?.data?.rows) || []) as Row[])) {
-        if (LAENDER.has(String(z.country))) konjunktur.push({ datum: tag, zeit: z.gmt, land: z.country, ereignis: z.eventName, prognose: z.consensus || null, vorher: z.previous || null });
-      }
+    const k = await abrufen(`https://api.nasdaq.com/api/calendar/economicevents?date=${tag}`, kopf, 1);
+    if (!k || !k.ok) { hinweise.push("Nasdaq-Konjunkturkalender antwortet nicht; Konjunkturtermine über die Notenbanken und die Websuche"); break; }
+    for (const z of ((((await k.json().catch(() => null))?.data?.rows) || []) as Row[])) {
+      if (LAENDER.has(String(z.country))) konjunktur.push({ datum: tag, zeit: z.gmt, land: z.country, ereignis: z.eventName, prognose: z.consensus || null, vorher: z.previous || null });
     }
     await pause(300);
   }
-  return { quartalszahlen: aus.sort((a, b) => zahl(b.boersenwert_mrd_usd) - zahl(a.boersenwert_mrd_usd)).slice(0, 60), konjunktur: konjunktur.slice(0, 80),
-    hinweise, url: "https://www.nasdaq.com/market-activity/earnings",
-    regel: "Stufe B. Quartalszahlen nur von Firmen mit über 10 Mrd. USD Börsenwert. Termine sind Fahrplan, nie Grund für einen Kandidaten." };
+  return { von, bis, quartalszahlen: quartal.slice(0, 80), konjunktur: konjunktur.slice(0, 80), hinweise,
+    url: "https://finnhub.io/docs/api/earnings-calendar",
+    regel: "Stufe C. Quartalszahlen nur von grossen US-Firmen (geschätzter Quartalsumsatz ab 1 Mrd. USD). Termine sind Fahrplan, nie Grund für einen Kandidaten." };
 }
 
 // ------------------------------------------------------------------ Verteilung
-export async function quellen(url: URL, secKopf: () => Promise<Record<string, string> | null>, htmlText: (h: string) => string) {
+export async function quellen(url: URL, secKopf: () => Promise<Record<string, string> | null>, htmlText: (h: string) => string,
+  geheim: (n: string) => Promise<string> = async () => "") {
   const p = (k: string) => String(url.searchParams.get(k) || "").trim();
   const art = p("art");
   const tage = Number(p("tage") || 0);
@@ -436,6 +449,6 @@ export async function quellen(url: URL, secKopf: () => Promise<Record<string, st
   }
   if (art === "cot") return await cot(p("q"));
   if (art === "notenbanken") return await notenbanken(tage || 14);
-  if (art === "termine") return await termine(tage || 10);
+  if (art === "termine") return await termine(tage || 10, (await geheim("finnhub_apikey").catch(() => "")).trim());
   return { hinweis: "art: maerkte, maerkte_top, news, edgar, etf, aufmerksamkeit, cot, notenbanken oder termine" };
 }

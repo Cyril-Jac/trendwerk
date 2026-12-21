@@ -151,15 +151,16 @@ def text_notenbanken(d: dict) -> str:
 
 
 def text_termine(d: dict) -> str:
-    m = _kopf("Termine der nächsten Tage (Nasdaq-Kalender)", d)
+    m = _kopf(f"Termine {d.get('von', '')} bis {d.get('bis', '')} (Quartalszahlen: Finnhub, Konjunktur: Nasdaq-Kalender)", d)
     k = d.get("konjunktur") or []
     if k:
         m += ["**Konjunkturdaten**", ""] + [f"- {x.get('datum')} {x.get('zeit') or ''} · {x.get('land')}: {x.get('ereignis')}"
                                             f" (Prognose {x.get('prognose') or '–'}, vorher {x.get('vorher') or '–'})" for x in k] + [""]
     q = d.get("quartalszahlen") or []
     if q:
-        m += ["**Quartalszahlen (Börsenwert über 10 Mrd. USD)**", ""] + [f"- {x.get('datum')} {x.get('symbol')} {x.get('name')} "
-                                                                       f"({x.get('boersenwert_mrd_usd')} Mrd. USD, {x.get('zeit') or '–'})" for x in q] + [""]
+        m += ["**Quartalszahlen grosser US-Firmen** (geschätzter Quartalsumsatz ab 1 Mrd. USD)", ""]
+        m += [f"- {x.get('datum')} {x.get('symbol')} · Umsatz geschätzt {x.get('umsatz_schaetzung_mrd_usd')} Mrd. USD"
+              f"{', ' + x['zeit'] if x.get('zeit') else ''}" for x in q] + [""]
     if not (k or q):
         m.append("Keine Termine geliefert.")
     return "\n".join(m + [""])

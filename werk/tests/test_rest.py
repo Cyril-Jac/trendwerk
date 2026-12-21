@@ -255,3 +255,10 @@ def test_kurzfassung_und_kandidaten_im_entwurf():
     r3 = pruefen(e3, {}, {}, [], "2026-12-11")
     assert not [x for x in r3["fehler"] if x.startswith(("kurz", "kandidaten"))]
     assert not [h for h in r3["hinweise"] if "fehlt:" in h and ("kurz" in h or "kandidaten" in h)]
+
+
+def test_termine_text_finnhub_und_hinweis():
+    md = recherche.text_termine({"von": "2026-12-21", "bis": "2027-01-04", "hinweise": ["Nasdaq-Konjunkturkalender antwortet nicht"],
+                                 "quartalszahlen": [{"datum": "2026-12-23", "symbol": "WS", "umsatz_schaetzung_mrd_usd": 3, "zeit": "nach Börsenschluss"}],
+                                 "konjunktur": []})
+    assert "- 2026-12-23 WS · Umsatz geschätzt 3 Mrd. USD, nach Börsenschluss" in md and "Nasdaq-Konjunkturkalender antwortet nicht" in md
