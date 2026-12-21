@@ -51,7 +51,7 @@ Alle Symbole, Namen, Themen und Zahlen im Beispiel sind Platzhalter. Sie sagen n
     {"eintrag": "neu", "lokal": "T1", "titel": "<Kurzer Name>", "art": "ereignis",
      "beschreibung": "Was eintreten kann, wer entscheidet, bis wann.", "bis": "2027-06-30",
      "zwischenschritte": [{"ereignis": "<Schritt>", "bis": "2027-02-28"}],
-     "wahrscheinlichkeit": 0.35, "markt": {"slug": "<schlüssel>", "frage": "<Frage>"},
+     "wahrscheinlichkeit": 0.35, "markt": {"url": "https://polymarket.com/event/<ereignis>", "auspraegung": "<Ausprägung>", "frage": "<Frage>"},
      "firmen": [{"symbol": "SYMBOL", "name": "<Name>", "rolle": "zweite_reihe", "wirkung": "Wie stark, mit Beleg [F6]."}],
      "fakten": ["F6", "F7"], "aenderung": "Neu aufgenommen, weil … [F6]."},
     {"eintrag": "aenderung", "id": "T-0001", "wahrscheinlichkeit": 0.5, "fakten": ["F8"],
@@ -76,7 +76,7 @@ Die Liste künftiger Ereignisse und Trends, an denen Kandidaten und Calls hänge
 - `eintrag`: `neu` (mit lokaler Kennung `T1`, `T2` …; die Zeitung vergibt `T-0001` …), `aenderung` oder `schluss` (mit `id`).
 - Neu braucht `titel`, `art` (`ereignis` oder `trend`), `beschreibung`, `bis` (Datum, höchstens zwölf Monate; weiter nur mit `zwischenschritte` innerhalb dieser Frist), `firmen` (je `symbol`, `rolle`: `profiteur`, `verlierer` oder `zweite_reihe`, und `wirkung`), `fakten`.
 - Jeder Eintrag braucht `aenderung`: was neu ist, was sich bewegt hat oder warum geschlossen. Bei einer Änderung stehen nur die Felder, die sich ändern; neue `fakten` kommen zu den alten dazu.
-- `wahrscheinlichkeit` ist das Urteil des Autors, von 0 bis 1. `markt` nur mit einem Prognosemarkt aus den Datenfakten.
+- `wahrscheinlichkeit` ist das Urteil des Autors, von 0 bis 1. `markt` verknüpft den Prognosemarkt, der dieselbe Frage stellt: `url` (Polymarket-Ereignis oder Kalshi-Serie, wie in `quellen/`), `auspraegung` und `frage`; die Zeitung holt seinen Wert dann jede Nacht. Nennt ein Beleg des Treibers einen Prognosemarkt oder ist der alte abgelaufen, muss `markt` gesetzt sein, notfalls auf `null`.
 - In einer Ausgabe muss jeder fällige Treiber (`bis` vorbei) geschlossen oder mit neuem `bis` verlängert werden. Höchstens 20 offene.
 - Im Fliesstext stehen Treiber mit Namen, nicht mit Kennung.
 

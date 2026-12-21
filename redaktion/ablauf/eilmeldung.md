@@ -26,7 +26,7 @@ Rechercheur (Unteragent, `subagent_type: "tw-rechercheur"`) nur zu den Calls mit
 Autor (Unteragent, `subagent_type: "tw-autor"`) mit dem Hinweis: Eilmeldung, kurz (ein bis drei Abschnitte), nur Haltungen zu den Calls mit Anlass, keine neuen Calls, `bester_kandidat` weglassen. `pruefen` bis fehlerfrei.
 
 ## 4. Gegenlesen und Fakten prüfen
-Gegenleser (`tw-gegenleser`, höchstens zwei Einwände genügen) und Faktenprüfer (`tw-faktenpruefer`) wie bei der Ausgabe. `pruefen --endgueltig` bis fehlerfrei.
+Gegenleser (`tw-gegenleser`, höchstens zwei Einwände genügen) und Faktenprüfer (`tw-faktenpruefer`) wie bei der Ausgabe, mit `faktencheck` vor und `nachpruefung` nach der Faktenprüfung. `pruefen --endgueltig` bis fehlerfrei.
 
 ## 5. Veröffentlichen
 `TW_RK=<Wert> python3 -m werk.redaktion einreichen`. Tokens vorher mit `tokens` notieren. Letzte Antwort `ok` oder `fehler`, keine Meldung an den Leser.

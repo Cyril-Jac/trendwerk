@@ -9,6 +9,8 @@
                                                                          news, edgar, etf, aufmerksamkeit, cot, notenbanken, termine
                       python3 -m werk.redaktion treiber [T-0001]         offene Treiber (Lage) oder einer mit ganzem Verlauf (Schlüssel)
                       python3 -m werk.redaktion pruefen [--endgueltig]   Entwurf prüfen (ohne Schlüssel)
+                      python3 -m werk.redaktion faktencheck              Entwurf festhalten, wie ihn der Faktenprüfer bekommt
+                      python3 -m werk.redaktion nachpruefung             danach geänderte Sätze für den Faktenprüfer auflisten
                       python3 -m werk.redaktion tokens autor claude-opus-5-5 123456
                       python3 -m werk.redaktion vermerk "Text"           technischer Vermerk, steht am Ende beim Lauf (Betrieb)
     TW_RK=<Schlüssel> python3 -m werk.redaktion einreichen               prüfen und veröffentlichen (je Lauf genau einmal)
@@ -29,9 +31,9 @@ import sys
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import frisch, kursbild, netz, recherche
+from . import belege, frisch, kursbild, netz, recherche
 from .kurse import zahl
-from .pruefen import pruefen as pruefe_entwurf
+from .pruefen import BELEG, pruefen as pruefe_entwurf, tatsachensaetze, ungeprueft
 
 ORDNER = Path(os.environ.get("ARBEIT", "/tmp/redaktion"))
 
@@ -125,23 +127,23 @@ def lage_text(l: dict) -> str:
             m.append(f"- {c['id']} {c.get('name')} ({c.get('symbol')}): {s.get('zustand')}, gegen Welt {_p(erg.get('relativ_welt'))}, "
                      f"Vierfeld {(s.get('vierfeld') or {}).get('feld') or '–'}")
         m.append("")
+    gep = kandidaten_bisher(l)
+    if gep:
+        m.append("## Schon geprüfte Kandidaten (letzte Ausgaben) – nur wieder auf die Liste, wenn seither etwas Neues passiert ist\n")
+        for s, x in gep.items():
+            m.append(f"- {x['name']} ({s}): {x['anzahl']}-mal geprüft, zuletzt {x['ausgabe']} → {x['urteil']}. {x['grund']}")
+        m.append("")
     tr = l.get("treiber") or []
-    markt = {}
-    for d in l.get("daten") or []:   # neueste zuerst
-        if d.get("quelle") == "polymarket":
-            markt.setdefault(d["schluessel"], d)
     m.append(f"## Treiber der Zeitung ({len(tr)} offen, höchstens 20) – jede Ausgabe pflegt sie, fällige werden geschlossen\n")
     if not tr:
         m.append("Noch keine Treiber. Die Recherche legt die ersten an.\n")
     for x in tr:
         faellig = str(x.get("bis")) < str(l.get("heute_zuerich"))
         w = x.get("wahrscheinlichkeit")
-        mk = (x.get("markt") or {}).get("slug")
-        mj = ((markt.get(mk) or {}).get("wert") or {}).get("ja") if mk else None
         m.append(f"### {x['id']} – {x.get('titel')} ({x.get('art')}, bis {x.get('bis')}{', FÄLLIG' if faellig else ''})")
         m.append(f"{str(x.get('beschreibung') or '')[:500]}")
         m.append(f"Urteil Wahrscheinlichkeit: {'–' if w is None else f'{float(w) * 100:.0f} %'}"
-                 + (f" · Prognosemarkt {mk}: {mj * 100:.0f} %" if mj is not None else (f" · Prognosemarkt {mk}" if mk else "")))
+                 + " · " + markt_satz(x))
         if x.get("zwischenschritte"):
             m.append("Zwischenschritte: " + "; ".join(f"{z.get('ereignis')} (bis {z.get('bis')})" for z in x["zwischenschritte"]))
         m.append("Firmen: " + "; ".join(f"{f.get('name') or f.get('symbol')} ({f.get('symbol')}, {f.get('rolle')}): {str(f.get('wirkung') or '')[:160]}"
@@ -185,6 +187,50 @@ def lage_text(l: dict) -> str:
     return "\n".join(m)
 
 
+def kandidaten_bisher(l: dict) -> dict:
+    """{Symbol: letztes Urteil} aus den letzten Ausgaben (neueste zuerst): das Gedächtnis der Recherche für verworfene Titel."""
+    aus = {}
+    for a in l.get("letzte_ausgaben") or []:
+        for k in (a.get("kennzahlen") or {}).get("kandidaten") or []:
+            s = k.get("symbol")
+            if not s:
+                continue
+            if s in aus:
+                aus[s]["anzahl"] += 1
+            else:
+                aus[s] = {"name": k.get("name") or s, "urteil": k.get("urteil"), "ausgabe": a["id"], "anzahl": 1,
+                          "grund": re.sub(r"\s+", " ", BELEG.sub("", str(k.get("grund") or ""))).replace(" .", ".").strip()[:220]}
+    return aus
+
+
+def maerkte_zuordnen(l: dict) -> None:
+    """Je Treiber der jüngste Wert seines Prognosemarkts und ob er noch läuft: markt_stand laufend, abgelaufen, ohne_wert oder keiner."""
+    heute_ = str(l.get("heute_zuerich") or heute())
+    for x in l.get("treiber") or []:
+        mk = x.get("markt") if isinstance(x.get("markt"), dict) else None
+        x["markt"] = mk
+        if not mk:
+            x["markt_stand"] = "keiner"
+            continue
+        z = next((d for d in l.get("daten") or [] if d.get("quelle") in ("polymarket", "kalshi")
+                  and ((d.get("wert") or {}).get("treiber") == x["id"] or (mk.get("slug") and d.get("schluessel") == mk["slug"]))), None)
+        w = (z or {}).get("wert") or {}
+        x["markt_wert"] = {**w, "datum": z["datum"], "beleg": f"D:{z['quelle'].upper()}:{z['schluessel']}:{z['datum']}"} if z else None
+        vorbei = w.get("geschlossen") or (w.get("ende") and str(w["ende"])[:10] < heute_)
+        x["markt_stand"] = "ohne_wert" if not z else "abgelaufen" if vorbei else "laufend"
+
+
+def markt_satz(x: dict) -> str:
+    w, st = x.get("markt_wert") or {}, x.get("markt_stand")
+    if st == "laufend":
+        return f"Prognosemarkt «{w.get('frage')}»: {float(w.get('ja') or 0) * 100:.0f} % am {w.get('datum')}"
+    if st == "abgelaufen":
+        return f"**Prognosemarkt abgelaufen** («{w.get('frage')}», Ende {w.get('ende')}): neuen setzen oder null"
+    if st == "ohne_wert":
+        return "Prognosemarkt verknüpft, aber ohne Wert: url und auspraegung prüfen"
+    return "kein Prognosemarkt verknüpft (gibt es einen zur selben Frage, setzen)"
+
+
 def entwurf_vorlage(art: str, l: dict) -> dict:
     return {
         "art": art, "titel": "", "dachzeile": "", "lead": "",
@@ -201,6 +247,7 @@ def entwurf_vorlage(art: str, l: dict) -> dict:
 def befehl_start(a):
     ORDNER.mkdir(parents=True, exist_ok=True)
     l = netz.get("redaktion", "lage")
+    maerkte_zuordnen(l)
     if a.art in ("ausgabe", "eilmeldung"):   # der Quartalsrückblick stützt sich auf das Zeugnis des Werks
         print(frisch.auffrischen(l))
     schreib("lage.json", l)
@@ -293,6 +340,8 @@ def kandidaten_pruefen(k: dict, fakten: list, tj: dict | None = None, lage: dict
     ids = {str(f.get("lokal")) for f in fakten or []} | {str(f.get("id")) for f in lage.get("fakten") or []}
     bekannte = {x["id"] for x in lage.get("treiber") or []} | {str(x.get("lokal")) for x in (tj or {}).get("neu") or []}
     F += treiber_neu_pruefen(tj or {}, ids)
+    bisher = kandidaten_bisher(lage)
+    nach_id = {str(f.get("lokal")): f for f in fakten or []}
     liste = (k or {}).get("kandidaten")
     if not isinstance(liste, list) or not liste:
         return F + ["kandidaten.json: keine Kandidaten"]
@@ -315,6 +364,10 @@ def kandidaten_pruefen(k: dict, fakten: list, tj: dict | None = None, lage: dict
             F.append(f"{n}: ordnung 1, 2 oder 3 (wie direkt der Treiber wirkt, Statut 3a.1 Schritt 3)")
         if not str(c.get("herkunft") or "").startswith(("etf:", "treiber")):
             F.append(f"{n}: herkunft «etf:<Symbol>» (Universum aus quellen etf) oder «treiber» – nie eine Schlagzeile (Statut 3a.1 Schritt 5)")
+        alt = bisher.get(c.get("symbol"))
+        if alt and alt["urteil"] == "nein" and len(str(c.get("neu_seit") or "").strip()) < 40:
+            F.append(f"{n}: schon {alt['anzahl']}-mal geprüft und zuletzt verworfen ({alt['ausgabe']}: {alt['grund'][:90]}); "
+                     "neu_seit nennen (was sich seither geändert hat, mit Beleg) oder einen anderen Titel nehmen")
     if not any(c.get("rolle") in ("zweite_reihe", "verlierer") for c in liste):
         F.append("kandidaten.json: mindestens ein Kandidat aus der zweiten Reihe (Zulieferer, Engpass) oder ein Verlierer des Treibers")
     for s in tief or []:
@@ -324,6 +377,11 @@ def kandidaten_pruefen(k: dict, fakten: list, tj: dict | None = None, lage: dict
         elif len(c.get("fakten") or []) < 8:
             F.append(f"Tiefe {s}: {len(c.get('fakten') or [])} Fakten, für die Tiefenprüfung mindestens acht (Bewertung, Erwartungen, "
                      "Gegenargumente, Einreichungen)")
+        for b in (c or {}).get("fakten") or []:
+            f = nach_id.get(str(b)) or {}
+            if belege.schwach(f) and not f.get("nachgesucht"):
+                F.append(f"Tiefe {s}: {b} steht nur bei {belege.rechner(f.get('quelle_url'))} (unbekannte Seite). Einmal nachsuchen: bessere Quelle "
+                         "eintragen oder zweitquelle_url und zweitquelle_stufe; findet sich keine, nachgesucht: true")
     return F
 
 
@@ -444,7 +502,7 @@ def befehl_pruefen(a, endgueltig=None):
     if fp and fp.get("fahrplan_pruefung") and not e.get("fahrplan_pruefung"):
         e["fahrplan_pruefung"] = fp["fahrplan_pruefung"]
     r = pruefe_entwurf(e, lies("lage.json", {}), kurse_laden(), lies("fakten.json", []), heute(),
-                       endgueltig=a.endgueltig if endgueltig is None else endgueltig, faktenpruefung=fp)
+                       endgueltig=a.endgueltig if endgueltig is None else endgueltig, faktenpruefung=fp, geprueft=lies("entwurf_geprueft.json"))
     zeilen = [f"# Prüfung {dt.datetime.now().strftime('%Y-%m-%d %H:%M')}", "", f"## Fehler ({len(r['fehler'])}) – blockieren", ""]
     zeilen += [f"- {x}" for x in r["fehler"]] or ["- keine"]
     zeilen += ["", f"## Hinweise ({len(r['hinweise'])}) – für den Faktenprüfer", ""] + ([f"- {x}" for x in r["hinweise"]] or ["- keine"])
@@ -452,6 +510,31 @@ def befehl_pruefen(a, endgueltig=None):
     schreib("prueflog.md", "\n".join(zeilen))
     print("\n".join(zeilen))
     return 1 if r["fehler"] else 0
+
+
+def befehl_faktencheck(a):
+    """Den Entwurf festhalten, wie ihn der Faktenprüfer bekommt. Danach zählt jeder geänderte Tatsachensatz als ungeprüft."""
+    e = lies("entwurf.json")
+    if e is None:
+        print("entwurf.json fehlt")
+        return 1
+    schreib("entwurf_geprueft.json", e)
+    print(f"Festgehalten: {len(tatsachensaetze(e))} Sätze mit Beleg oder Zahl. Jetzt den Faktenprüfer starten.")
+    return 0
+
+
+def befehl_nachpruefung(a):
+    """Sätze, die seit der Faktenprüfung neu oder geändert sind, für den Faktenprüfer auflisten (Exit 1, solange welche offen sind)."""
+    e, g = lies("entwurf.json"), lies("entwurf_geprueft.json")
+    if e is None or g is None:
+        print("Zuerst «faktencheck» ausführen")
+        return 2
+    offen = ungeprueft(e, g, lies("faktenpruefung.json", {}))
+    schreib("nachpruefung.json", [{"stelle": st, "satz": s} for st, s in offen])
+    for st, s in offen:
+        print(f"- {st}: {s[:160]}")
+    print(f"{len(offen)} Sätze nachzuprüfen (nachpruefung.json)" if offen else "Alle geänderten Sätze sind geprüft")
+    return 1 if offen else 0
 
 
 def befehl_tokens(a):
@@ -513,7 +596,8 @@ def befehl_einreichen(a):
     fp = lies("faktenpruefung.json", {})
     if fp.get("fahrplan_pruefung") and not e.get("fahrplan_pruefung"):
         e["fahrplan_pruefung"] = fp["fahrplan_pruefung"]
-    r = pruefe_entwurf(e, lies("lage.json", {}), kurse_laden(), lies("fakten.json", []), heute(), endgueltig=True, faktenpruefung=fp)
+    r = pruefe_entwurf(e, lies("lage.json", {}), kurse_laden(), lies("fakten.json", []), heute(), endgueltig=True, faktenpruefung=fp,
+                       geprueft=lies("entwurf_geprueft.json"))
     t = lies("tokens.json", {"modelle": {}, "tokens": {}})
     e["kennzahlen"] = {**(e.get("kennzahlen") or {}), **r["kennzahlen"]}
     for feld in ("kurz", "kandidaten"):   # Startseite der App: Briefing und Kandidatenliste
@@ -589,6 +673,8 @@ def main(argv=None):
     en.add_argument("text")
     ve = sub.add_parser("vermerk")
     ve.add_argument("text")
+    sub.add_parser("faktencheck")
+    sub.add_parser("nachpruefung")
     sub.add_parser("anlass")
     sv = sub.add_parser("statut-vorschlag")
     sv.add_argument("datei")
@@ -596,7 +682,7 @@ def main(argv=None):
     sv.add_argument("--begruendung", required=True)
     a = p.parse_args(argv)
     f = {"start": befehl_start, "kurse": befehl_kurse, "suche": befehl_suche, "kandidaten": befehl_kandidaten, "einreichungen": befehl_einreichungen, "quellen": befehl_quellen, "treiber": befehl_treiber, "pruefen": befehl_pruefen, "tokens": befehl_tokens, "einreichen": befehl_einreichen,
-         "ende": befehl_ende, "vermerk": befehl_vermerk, "anlass": befehl_anlass, "statut-vorschlag": befehl_statut}[a.befehl]
+         "ende": befehl_ende, "vermerk": befehl_vermerk, "faktencheck": befehl_faktencheck, "nachpruefung": befehl_nachpruefung, "anlass": befehl_anlass, "statut-vorschlag": befehl_statut}[a.befehl]
     try:
         return f(a)
     except netz.Fehler as e:

@@ -16,6 +16,7 @@ Eine Firma kommt nie auf die Liste, weil sie in den Schlagzeilen steht, gerade Z
 ## Quellenarten (Statut 3.2)
 - **A** primär und amtlich (Unternehmen, Behörde, Notenbank, Statistikamt, Börse, Einreichung), **B** Preise mit Geld dahinter (Prognosemarkt mit genug Umsatz, Zinskurve, Kreditaufschläge, ETF-Kurse, CFTC-Positionierung), **C** Journalismus und Fachdienste (Agenturen, etablierte Wirtschaftspresse, Branchendienste), **D** Aufmerksamkeit (Seitenaufrufe, Medienvolumen; nie Beleg für eine Tatsache).
 - **Gesperrt:** Aggregatoren, SEO- und KI-Textseiten (Liste in `werk/recherche.py`, u. a. stockanalysis, finviz, tradingkey, Yahoo-News, MSN, Motley Fool, Benzinga, Seeking Alpha). Meldet eine solche Seite etwas, suchst du die ursprüngliche Quelle (Mitteilung, Agentur, Behörde) und belegst damit, sonst lässt du es weg. Kursziele von Analysten sind kein Beleg für einen Wert.
+- **Unbekannte Seiten:** Ein Blog, ein Broker-Kommentar oder ein junges Portal schreibt meist nur ab. Es ist nicht gesperrt, aber such zuerst das Original (die genannte Agentur, das Unternehmen, den Datendienst). Findest du nur die unbekannte Seite, bleibt der Fakt schwach belegt. Eine zweite Quelle trägst du als `zweitquelle_url` und `zweitquelle_stufe` ein. Für die zwei tief geprüften Titel verlangt die Prüfung das: einmal nachsuchen, sonst `nachgesucht: true`. Mehrere Fakten von derselben Seite sind eine Quelle, nicht mehrere.
 - Ein Prognosemarkt als Fakt: Frage, Wahrscheinlichkeit, Umsatz und Datum, Adresse der Marktseite, Stufe B. Märkte ohne genug Umsatz zählen nicht (sie stehen gar nicht erst in `quellen/`).
 
 ## Auftrag A1: Bestand, Lage, Folgerung, Betroffenheit
@@ -33,7 +34,7 @@ Neue Treiber nimmst du auf, wenn du einen findest, der Kurse bewegen kann und no
 - ein **Ereignis**, das bis spätestens in zwölf Monaten eintreten kann: Entscheid einer Behörde, Notenbank oder eines Gerichts, Gesetz, Zulassung, Zölle, Vertrag, Produktstart, Wahl, Ende oder Ausweitung eines Konflikts;
 - oder ein **Trend**, der sich in Daten zeigt: Nachfrage, Preise, Investitionen, Kapazitäten, Regulierung, Technik.
 
-Ein Treiber, der weiter als zwölf Monate reicht, braucht Zwischenschritte innerhalb dieser Frist, an denen man sieht, ob er trägt. Ein Treiber darf unsicher sein; er muss belegt sein (Stufe C genügt). Gibt es dazu einen Prognosemarkt in `quellen/` oder in den Datenfakten, nenn ihn (`markt`, mit Schlüssel aus dem Datenbeleg oder der Adresse aus `quellen/`); die Zeitung verfolgt ihn dann. Wie wahrscheinlich der Treiber ist, beurteilt der Autor, nicht du.
+Ein Treiber, der weiter als zwölf Monate reicht, braucht Zwischenschritte innerhalb dieser Frist, an denen man sieht, ob er trägt. Ein Treiber darf unsicher sein; er muss belegt sein (Stufe C genügt). Gibt es dazu einen Prognosemarkt in `quellen/`, nenn ihn in `markt` mit `url`, `auspraegung` (genau wie in der Tabelle) und `frage`; die Zeitung verfolgt ihn dann jede Nacht. Er muss dieselbe Frage stellen wie der Treiber, nicht nur dasselbe Thema haben (ein EZB-Markt passt nicht zu einem Fed-Entscheid). Steht bei einem Treiber in `lage.md` «abgelaufen» oder «kein Prognosemarkt verknüpft», schau, ob es einen passenden gibt. Wie wahrscheinlich der Treiber ist, beurteilt der Autor, nicht du.
 
 ### 3. Betroffenheit
 Welche Sektoren treffen die Lage und die Treiber, und wie direkt? **Erste Ordnung** (direkt betroffen), **zweite Ordnung** (Zulieferer, Abnehmer, Engpass), **dritte Ordnung** (wer still mitverdient oder verliert, z. B. Finanzierer, Versicherer, Logistik). Je Sektor ein Beleg für die Verbindung und ein passender ETF aus der Liste der verfügbaren Bestände (`quellen etf` ohne Symbol nennt sie; für Europa die Sektor-ETFs STZ, STN, STW, STQ, STK, STR, STS, STP, STU, STT mit Branchenfilter, z. B. Banks oder Insurance). Dazu die Begriffe (englisch), zu denen die Chefredaktion Prognosemärkte und Nachrichten holen soll.
@@ -43,6 +44,7 @@ Die Chefredaktion gibt dir `quellen.md` mit den ETF-Beständen (das Universum) u
 - **Eingepreist?** Ist ein Sektor erster Ordnung seit dem Ereignis schon deutlich vor der Welt gelaufen, suchst du in der zweiten und dritten Ordnung.
 - **Fünf bis acht Kandidaten**, jeder aus dem Universum (`herkunft: "etf:<Symbol>"`) oder an einem Treiber hängend (`herkunft: "treiber"`), mit Treiber, Ordnung und Rolle. Die Frage ist: Welche Firma hängt am stärksten daran, positiv oder negativ, und warum gerade sie? Quartalszahlen sind Beleg, nie Grund.
 - Je Kandidat ein bis zwei Fakten: einer belegt, wie stark die Firma am Treiber hängt (Umsatzanteil, Kapazität, Auftrag, Zulassung), einer, wenn vorhanden, was der Markt schon erwartet (Konsens zu Umsatz und Gewinn, kein Kursziel).
+- **Nicht im Kreis laufen:** `lage.md` nennt unter «Schon geprüfte Kandidaten», was die Zeitung verworfen hat und warum. Ein solcher Titel kommt nur wieder auf die Liste, wenn seither etwas passiert ist, das den Grund berührt; das steht mit Beleg in `neu_seit`. Sonst such im Universum einen neuen.
 - Mindestens ein Kandidat aus der **zweiten Reihe** (Zulieferer, Engpass, Ausrüster, wer still mitverdient) oder ein **Verlierer** des Treibers.
 - Gern aus verschiedenen Treibern. Für jeden einen passenden Themen-ETF (Yahoo-Symbol). Ausserhalb der USA nennt der ETF-Bestand nur das lokale Kürzel: Nenne Name und Börse, die Chefredaktion findet das Yahoo-Symbol.
 
@@ -92,7 +94,7 @@ Alle Namen, Symbole, Termine und Schlüssel in den Beispielen sind Platzhalter; 
 {"neu": [{"lokal": "T1", "titel": "<Kurzer Name>", "art": "ereignis",
           "beschreibung": "<Was eintreten kann, wer entscheidet, bis wann>", "bis": "2027-06-30",
           "zwischenschritte": [{"ereignis": "<Schritt, an dem man sieht, ob es trägt>", "bis": "2027-02-28"}],
-          "markt": {"slug": "<schlüssel aus dem Datenbeleg>", "frage": "<Frage des Prognosemarkts>"},
+          "markt": {"url": "https://polymarket.com/event/<ereignis>", "auspraegung": "<Ausprägung aus der Tabelle>", "frage": "<Frage des Prognosemarkts>"},
           "firmen": [{"symbol": "SYMBOL", "name": "<Name>", "rolle": "profiteur", "wirkung": "<Wie stark, mit Beleg>"}],
           "fakten": ["F3", "F4"]}],
  "bewegung": [{"id": "T-0001", "was": "<Was sich bewegt hat>", "fakten": ["F5"]}],
@@ -103,7 +105,7 @@ Alle Namen, Symbole, Termine und Schlüssel in den Beispielen sind Platzhalter; 
 **`kandidaten.json`** (Auftrag A2, in Auftrag B ergänzt du nur die `fakten` der zwei Titel):
 ```json
 {"kandidaten": [{"symbol": "SYMBOL", "name": "<Name>", "themen_etf": "THEMEN-ETF", "treiber": "T-0001", "rolle": "zweite_reihe",
-                 "ordnung": 2, "herkunft": "etf:XSD",
+                 "ordnung": 2, "herkunft": "etf:XSD", "neu_seit": null,
                  "wirkung": "<Warum gerade diese Firma daran hängt, positiv oder negativ, mit Grössenordnung>",
                  "fakten": ["F4", "F5"]}],
  "termine": [{"datum": "2026-12-17", "ereignis": "<Termin, belegt>", "fakten": ["F9"]}],

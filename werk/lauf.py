@@ -534,20 +534,21 @@ def teil_daten():
     except Exception as e:
         tr = []
         log(f"Treiber nicht lesbar ({type(e).__name__})")
+    verfolgt = 0
     for t in tr:
-        slug = ((t.get("markt") or {}).get("slug") or "").strip()
-        if not slug:
+        if not t.get("markt"):
             continue
         try:
-            j = s.get(f"{quellen.GAMMA}/markets", params={"slug": slug}, timeout=30).json()
+            r = quellen.treiber_markt(lambda u, p: s.get(u, params=p, timeout=30).json(), t["markt"])
         except Exception:
             continue
-        for m in j if isinstance(j, list) else []:
-            z = quellen.markt_zeile(m, t.get("titel"), t.get("titel"))
-            if z:
-                zeilen.append({"quelle": "polymarket", "schluessel": z["slug"], "datum": h, "url": f"https://polymarket.com/market/{z['slug']}",
-                               "wert": {"frage": z["frage"], "ja": z["ja"], "ende": z["ende"], "volumen_usd": z["volumen_usd"], "treiber": t.get("id")}})
+        if r:
+            q, z = r
+            verfolgt += 1
+            zeilen.append({"quelle": q, "schluessel": z["slug"], "datum": h, "url": z["url"],
+                           "wert": {k: z[k] for k in ("frage", "ja", "ende", "volumen_usd", "volumen_kontrakte", "geschlossen") if k in z} | {"treiber": t.get("id")}})
         time.sleep(0.3)
+    log(f"Prognosemärkte der Treiber: {verfolgt} verfolgt")
     progn = netz.get("werk", "prognosen")
     us_calls = {c["symbol"] for c in progn["calls"] if boersen.endung(c["symbol"]) == "" and (c.get("stand") or {}).get("zustand")
                 in (None, "wartet", "order_offen", "laufend", "faellig")}
