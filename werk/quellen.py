@@ -192,7 +192,7 @@ def kalshi_zeile(m, serie):
     if not 0 <= p <= 1 or not m.get('ticker'):
         return None
     return {'frage': str(m.get('title') or '')[:300], 'slug': str(m['ticker'])[:160], 'ende': str(m.get('close_time') or '')[:10], 'ja': round(p, 4),
-            'volumen_kontrakte': round(zahl(m.get('volume_fp') or m.get('volume'))), 'url': f"https://kalshi.com/markets/{serie.lower()}"}
+            'geschlossen': bool(m.get('entschieden')), 'volumen_kontrakte': round(zahl(m.get('volume_fp') or m.get('volume'))), 'url': f"https://kalshi.com/markets/{serie.lower()}"}
 
 
 def treiber_markt(hole, markt):
@@ -203,11 +203,12 @@ def treiber_markt(hole, markt):
     pm = re.match(r'^https?://(?:www\.)?polymarket\.com/(event|market)/([\w-]+)', url)
     ka = re.match(r'^https?://(?:www\.)?kalshi\.com/markets/([\w-]+)', url)
     if slug or (pm and pm.group(1) == 'market'):
-        j = hole(f'{GAMMA}/markets', {'slug': slug or pm.group(2)})
+        p = {'slug': slug or pm.group(2)}
+        j = hole(f'{GAMMA}/markets', p) or hole(f'{GAMMA}/markets', {**p, 'closed': 'true'})   # Entschiedene liefert Gamma nur auf Nachfrage
         z = markt_zeile(j[0], None) if isinstance(j, list) and j else None
         return ('polymarket', {**z, 'url': f"https://polymarket.com/market/{z['slug']}"}) if z else None
     if pm:
-        j = hole(f'{GAMMA}/events', {'slug': pm.group(2)})
+        j = hole(f'{GAMMA}/events', {'slug': pm.group(2)}) or hole(f'{GAMMA}/events', {'slug': pm.group(2), 'closed': 'true'})
         e = j[0] if isinstance(j, list) and j else {}
         offen = [m for m in e.get('markets') or [] if ja_preis(m) is not None]
         m = _passend(offen, lambda x: str(x.get('groupItemTitle') or x.get('question') or ''),
@@ -217,8 +218,12 @@ def treiber_markt(hole, markt):
     if ka:
         serie = ka.group(1).upper()
         j = hole(f'{KALSHI}/markets', {'series_ticker': serie, 'status': 'open', 'limit': 200})
-        m = _passend((j or {}).get('markets') or [], lambda x: str(x.get('yes_sub_title') or ''),
-                     lambda x: str(x.get('title') or ''), markt)
+        name, frage = lambda x: str(x.get('yes_sub_title') or ''), lambda x: str(x.get('title') or '')
+        m = _passend((j or {}).get('markets') or [], name, frage, markt)
+        if not m:   # vielleicht schon entschieden
+            j = hole(f'{KALSHI}/markets', {'series_ticker': serie, 'status': 'settled', 'limit': 200})
+            m = _passend((j or {}).get('markets') or [], name, frage, markt)
+            m = {**m, 'entschieden': True} if m else None
         z = kalshi_zeile(m, serie) if m else None
         return ('kalshi', z) if z else None
     return None

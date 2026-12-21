@@ -93,7 +93,8 @@ def test_treiber_prognosemarkt():
         return F
     assert any("nennt einen Prognosemarkt" in x for x in f({"id": "T-0001", "fakten": ["F1"]}))
     assert f({"id": "T-0001", "fakten": ["F2"]}) == [] and f({"id": "T-0001", "fakten": ["F1"], "markt": None}) == []
-    assert f({"id": "T-0001", "fakten": ["F1"], "markt": {"url": "https://kalshi.com/markets/kxchipexportlaw"}}) == []
+    assert f({"id": "T-0001", "fakten": ["F1"], "markt": {"url": "https://kalshi.com/markets/kxchipexportlaw", "auspraegung": "Before Jul 1, 2027"}}) == []
+    assert any("mehrere Termine" in x for x in f({"id": "T-0001", "fakten": ["F1"], "markt": {"url": "https://kalshi.com/markets/kxchipexportlaw"}}))
     assert any("markt braucht die url" in x for x in f({"id": "T-0001", "fakten": ["F1"], "markt": {"frage": "?"}}))
     assert any("abgelaufen" in x for x in f({"id": "T-0002", "fakten": ["F2"]}))
 
@@ -118,4 +119,11 @@ def test_markt_eines_treibers_holen():
     assert quellen.treiber_markt(hole, {"url": "https://polymarket.com/event/wahl-2027", "auspraegung": "Carla"}) is None
     q, z = quellen.treiber_markt(hole, {"url": "https://kalshi.com/markets/kxa"})
     assert q == "kalshi" and z["ja"] == 0.23 and z["slug"] == "KXA-27APR-H25"
+    # gleiche Ausprägung, zwei Termine: erst die Frage macht es eindeutig
+    ka["markets"].append({**ka["markets"][0], "ticker": "KXA-27JUN-H25", "title": "Juni?", "last_price_dollars": "0.31"})
+    k = {"url": "https://kalshi.com/markets/kxa", "auspraegung": "Hike 25bps"}
+    assert quellen.treiber_markt(hole, k) is None and quellen.treiber_markt(hole, {**k, "frage": "Juni?"})[1]["ja"] == 0.31
+    # ein entschiedener Markt kommt mit «geschlossen» zurück, statt still zu verschwinden
+    zu = lambda u, p: [{**m("Anna Muster", 1), "closed": True}] if p.get("closed") else []
+    assert quellen.treiber_markt(zu, {"slug": "anna"})[1]["geschlossen"] is True
     assert quellen.treiber_markt(hole, None) is None and quellen.treiber_markt(hole, {"slug": "weg"}) is None

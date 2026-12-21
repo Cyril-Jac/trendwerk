@@ -106,6 +106,9 @@ def treiber_pruefen(e: dict, lage: dict, lokale: dict, alte: dict, heute: str, F
         mk = x.get("markt")
         if mk is not None and not (isinstance(mk, dict) and (mk.get("slug") or prognosemarkt(mk.get("url")))):
             F.append(f"treiber {k}: markt braucht die url bei Polymarket oder Kalshi (dazu auspraegung und frage) oder null")
+        elif mk and rechner(mk.get("url")) == "kalshi.com" and not _t(mk.get("auspraegung")):
+            F.append(f"treiber {k}: Kalshi führt mehrere Termine oder Ausprägungen je Serie; auspraegung nennen (z. B. «Before Jul 1, 2027», "
+                     "passend zum bis des Treibers)")
         if art == "neu":
             if not re.match(r"^T\d{1,3}$", str(x.get("lokal") or "")):
                 F.append("neuer Treiber ohne lokale Kennung T1, T2 …")

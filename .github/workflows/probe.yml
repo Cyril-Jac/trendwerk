@@ -11,9 +11,9 @@ jobs:
           p="python3 werkzeug/quellen_live.py"
           $p https://polymarket.com/event/next-french-presidential-election "Marine Le Pen" || true
           $p https://polymarket.com/event/fed-decision-in-january-20260729233815502 "25 bps increase" || true
-          $p https://kalshi.com/markets/kxchipexportlaw || true
-          $p https://kalshi.com/markets/kxfeddecision "Hike 25bps" || true
-          $p https://kalshi.com/markets/kxhormuznorm || true
+          $p https://kalshi.com/markets/kxchipexportlaw "Before Jul 1, 2027" || true
+          $p https://kalshi.com/markets/kxfeddecision "Hike 25bps" "Will the Federal Reserve Hike rates by 25bps at their April 2027 meeting?" || true
+          $p https://kalshi.com/markets/kxhormuznorm "Before Jul 1, 2027" || true
           python3 - <<'P'
           import sys; sys.path.insert(0,'.')
           from werk import quellen; from werkzeug.quellen_live import hole
