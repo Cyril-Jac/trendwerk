@@ -1,6 +1,6 @@
 """Werk-Lauf in GitHub Actions (Rolle «werk», Laufschlüssel per OIDC in TW_WK). Ohne KI, täglich nach US-Börsenschluss.
 
-    python -m werk.lauf markt   Kurse holen und gegenprüfen, Calls und Anfragen ehrlich ausführen und bewerten, Zeugnisse,
+    python -m werk.lauf markt   Kurse holen und auf Plausibilität prüfen, Calls und Anfragen ehrlich ausführen und bewerten, Zeugnisse,
                                 Anlässe für Eilmeldungen, Marktbild, Kostenmodell, Datenqualität
     python -m werk.lauf depot   Depot-Sicht: Aufteilung, Schattendepots, «du gegen den Autor»
     python -m werk.lauf daten   Datenfakten: FRED, SEC EDGAR (Insider) für offene US-Calls, Polymarket
@@ -17,9 +17,8 @@ import time
 from zoneinfo import ZoneInfo
 
 from . import ausfuehrung, bewertung, boersen, depot, kosten, netz, quellen
-from .zweitquellen import Zweitquellen
-from .kurse import (KERN, KONTEXT, WELT, aus_zeilen, devisen_symbol, ezb, ezb_chf, gegenpruefen, index_am, umsatz_median, yahoo, zahl,
-                    zeilen as kurs_zeilen, zusammenfuehren)
+from .kurse import (KERN, KONTEXT, WELT, aus_zeilen, devisen_symbol, ezb, ezb_chf, ezb_einsetzen, index_am, massive_einsetzen,
+                    massive_tag, plausibel, umsatz_median, us_titel, yahoo, zahl, zeilen as kurs_zeilen)
 
 FX_IMMER = ["EURCHF=X", "USDCHF=X", "GBPCHF=X"]
 
@@ -35,6 +34,7 @@ def log(text):
 # ------------------------------------------------------------------ Kurse
 _SCHLUESSEL: dict | None = None
 DEPOT_JAHRE = 5   # so weit zurück holt das Werk Kurse für Depotpositionen
+MASSIVE_TAGE = 5  # so viele jüngste Handelstage kommen für US-Titel von Massive (5 Aufrufe pro Minute gratis)
 
 
 def quellen_schluessel() -> dict:
@@ -42,12 +42,11 @@ def quellen_schluessel() -> dict:
     hinterlegten, die nur der Werk-Lauf über die Edge Function lesen darf. Einmal je Lauf; ohne Antwort einfach ohne."""
     global _SCHLUESSEL
     if _SCHLUESSEL is None:
-        env = {k: os.environ.get(k) or None for k in ("MASSIVE_APIKEY", "EODHD_APIKEY", "STOOQ_APIKEY", "SEC_KONTAKT")}
-        if not (env["MASSIVE_APIKEY"] and env["EODHD_APIKEY"] and env["SEC_KONTAKT"]):
+        env = {k: os.environ.get(k) or None for k in ("MASSIVE_APIKEY", "SEC_KONTAKT")}
+        if not (env["MASSIVE_APIKEY"] and env["SEC_KONTAKT"]):
             try:
                 s = netz.get("werk", "schluessel")
                 env["MASSIVE_APIKEY"] = env["MASSIVE_APIKEY"] or s.get("massive")
-                env["EODHD_APIKEY"] = env["EODHD_APIKEY"] or s.get("eodhd")
                 env["SEC_KONTAKT"] = env["SEC_KONTAKT"] or s.get("sec")
             except Exception as e:
                 log(f"Schlüssel der Kursquellen nicht lesbar ({type(e).__name__}); weiter ohne")
@@ -56,54 +55,75 @@ def quellen_schluessel() -> dict:
     return _SCHLUESSEL
 
 
+def letzte_werktage(bis: dt.date, n: int) -> list[str]:
+    """Die n letzten Wochentage vor «bis» (US-Feiertage fallen bei Massive einfach leer aus)."""
+    aus, d = [], bis
+    while len(aus) < n:
+        d -= dt.timedelta(days=1)
+        if d.weekday() < 5:
+            aus.append(d.isoformat())
+    return sorted(aus)
+
+
 class Kurse:
-    """Holt Reihen von Yahoo, prüft sie gegen eine unabhängige Zweitquelle (Devisen: EZB-Referenzkurse; übrige: siehe
-    werk.zweitquellen – SIX, Cboe, STOXX, FRED ohne Konto, Massive/EODHD/Stooq mit Gratis-Schlüssel), ergänzt aus dem Archiv
-    und schreibt neue Tage ins Archiv."""
+    """Kursmodell (Statut 0.10): je Markt eine Quelle. US-Titel: Massive für die jüngsten Handelstage, Yahoo für den
+    Verlauf davor und die Dividenden. Devisen → CHF: EZB-Referenzkurse, Yahoo nur für Tage ohne EZB-Kurs. Übrige: Yahoo.
+    Jede Reihe wird in sich geprüft (kurse.plausibel); auffällige Tage stehen mit Grund im Archiv. Fehlt eine Quelle,
+    läuft das Werk mit dem Archiv weiter; korrigiert wird dann von Hand."""
 
     def __init__(self, abdeckung: dict):
         import requests
         self.s = requests.Session()
         self.reihen: dict = {}
-        self.abw: dict = {}
+        self.pruefung: dict = {}
         self.abdeckung = dict(abdeckung or {})
         self.fehlt: set = set()
         self.zu_schreiben: list = []
         self.ezb_kurse: dict | None = None
-        self.zq = Zweitquellen(self.s, umgebung=quellen_schluessel())
-        self.zq_quelle: dict[str, str] = {}
-        self.quellen = {"ezb_devisen": {"geprueft": 0, "status": "nicht_gebraucht"}}
+        self.massive: dict[str, dict] | None = None
+        self.quellen = {"massive": {"tage": 0, "titel": 0, "status": "nicht_gebraucht"},
+                        "ezb": {"reihen": 0, "status": "nicht_gebraucht"}, "yahoo": {"reihen": 0, "status": "nicht_gebraucht"}}
 
     def _ezb(self, s: str) -> dict | None:
         if self.ezb_kurse is None:
-            seit = (dt.date.today() - dt.timedelta(days=21)).isoformat()
+            seit = (dt.date.today() - dt.timedelta(days=round(365.25 * DEPOT_JAHRE) + 10)).isoformat()
             self.ezb_kurse, grund = ezb(["EUR", "USD", "GBP", "JPY", "HKD", "SEK", "NOK", "DKK", "CAD", "AUD"], seit, sitzung=self.s)
+            self.quellen["ezb"]["status"] = "ok" if self.ezb_kurse else grund
             if grund != "ok":
                 log(f"EZB: {grund}")
-                self.quellen["ezb_devisen"]["grund"] = grund
         if not self.ezb_kurse:
-            self.quellen["ezb_devisen"]["status"] = "keine_antwort"
             return None
-        self.quellen["ezb_devisen"]["status"] = "ok"
         r = ezb_chf(self.ezb_kurse, s[:3])
         return r if r["d"] else None
 
-    def quellen_stand(self) -> dict:
-        """Zustand der Zweitquellen für die Datenqualität (ehrlich, auch wenn eine Quelle fehlt)."""
-        q = {k: dict(v) for k, v in self.quellen.items()}
-        q.update({k: dict(v) for k, v in self.zq.stand.items()})
-        return q
+    def _massive(self) -> dict[str, dict]:
+        """Die jüngsten Handelstage aller US-Titel, je Tag ein Aufruf (einmal je Lauf)."""
+        if self.massive is None:
+            self.massive = {}
+            schl = quellen_schluessel().get("MASSIVE_APIKEY")
+            if not schl:
+                self.quellen["massive"]["status"] = "schluessel_fehlt"
+                return self.massive
+            for i, tag in enumerate(letzte_werktage(dt.date.today() + dt.timedelta(days=1), MASSIVE_TAGE)):
+                if i:
+                    time.sleep(13)   # Gratis-Stufe: 5 Aufrufe pro Minute
+                k, grund = massive_tag(tag, schl, sitzung=self.s)
+                if k:
+                    self.massive[tag] = k
+                elif grund not in ("leer",):
+                    self.quellen["massive"]["grund"] = grund
+            self.quellen["massive"]["tage"] = len(self.massive)
+            self.quellen["massive"]["status"] = "ok" if self.massive else self.quellen["massive"].get("grund", "leer")
+        return self.massive
 
-    def auffaellig(self, schwelle: float = 0.5, schwelle_devisen: float = 1.5) -> list[dict]:
-        """Titel, deren Yahoo-Schluss an einem der letzten Tage mehr als «schwelle» % von der Zweitquelle abweicht.
-        Devisen haben eine höhere Schwelle: Der EZB-Referenzkurs gilt um 14:15, der Yahoo-Schluss am Abend."""
-        aus = []
-        for s, a in self.abw.items():
-            grenze = schwelle_devisen if s.endswith("=X") else schwelle
-            for d, v in sorted(a.items()):
-                if abs(v) > grenze:
-                    aus.append({"symbol": s, "datum": d, "abw": round(v, 2), "quelle": self.zq_quelle.get(s, "ezb")})
-        return sorted(aus, key=lambda x: -abs(x["abw"]))[:20]
+    def quellen_stand(self) -> dict:
+        return {k: dict(v) for k, v in self.quellen.items()}
+
+    def auffaellig(self, tage: int = 10) -> list[dict]:
+        """Auffällige Tage der letzten «tage» Kalendertage (Plausibilitätsprüfung), für Betrieb und Lage."""
+        grenze = (dt.date.today() - dt.timedelta(days=tage)).isoformat()
+        aus = [{"symbol": s, "datum": d, "grund": g} for s, p in self.pruefung.items() for d, g in p.items() if d >= grenze]
+        return sorted(aus, key=lambda x: (x["datum"], x["symbol"]), reverse=True)[:20]
 
     def holen(self, symbole, pruefen: set | None = None, tage: int = 800):
         for s in sorted(set(symbole) - set(self.reihen)):
@@ -112,19 +132,18 @@ class Kurse:
             if not r:
                 self.fehlt.add(s)
                 continue
-            abw = {}
+            self.quellen["yahoo"]["reihen"] += 1
+            self.quellen["yahoo"]["status"] = "ok"
             if s.endswith("CHF=X"):
-                abw = gegenpruefen(r, self._ezb(s))
-                self.quellen["ezb_devisen"]["geprueft"] += 1 if abw else 0
-            else:
-                z, q = self.zq.reihe(s, wichtig=bool(pruefen and s in pruefen))
-                abw = gegenpruefen(r, z) if z else {}
-                if abw:
-                    self.zq.gezaehlt(q)
-                    self.zq_quelle[s] = q
-            self.reihen[s], self.abw[s] = r, abw
+                if ezb_einsetzen(r, self._ezb(s)):
+                    self.quellen["ezb"]["reihen"] += 1
+            elif us_titel(s):
+                if massive_einsetzen(r, self._massive()):
+                    self.quellen["massive"]["titel"] += 1
+            p = plausibel(r)
+            self.reihen[s], self.pruefung[s] = r, p
             neu = s not in self.abdeckung
-            zz = kurs_zeilen(r, abw)
+            zz = kurs_zeilen(r, p)
             self.zu_schreiben += zz if neu else zz[-40:]
             self.abdeckung[s] = r["d"][0] if neu else min(self.abdeckung[s], r["d"][0])
 
@@ -404,7 +423,6 @@ def teil_markt():
     zeugnis["text"] = (zeugnis["offiziell"]["text"] if offiziell else
                        "Probebetrieb: " + zeugnis["probe"]["text"] if probe else zeugnis["offiziell"]["text"])
     fx_letzt = {s: K.reihen[s]["c"][-1] for s in K.reihen if s.endswith("CHF=X")}
-    abw_gross = sum(1 for s, a in K.abw.items() if any(abs(v) > 2 for v in a.values()))
     stand = {
         "zeugnis_autor": zeugnis,
         "zeugnis_anfragen": bewertung.zeugnis(anf_eintraege, [], h),
@@ -413,8 +431,9 @@ def teil_markt():
         "markt": markt_bild(K.reihen, h),
         "kostenmodell": {**kosten.MODELL, "kurse_fx": fx_letzt, "stand": h},
         "kurs_abdeckung": K.abdeckung,
-        "datenqualitaet": {"stand": h, "reihen": len(K.reihen), "ohne_yahoo": len(K.fehlt), "gegengeprueft": sum(1 for a in K.abw.values() if a),
-                           "abweichung_ueber_2_prozent": abw_gross, "quellen": K.quellen_stand(), "auffaellig": K.auffaellig()},
+        "datenqualitaet": {"stand": h, "reihen": len(K.reihen), "ohne_yahoo": len(K.fehlt), "quellen": K.quellen_stand(),
+                           "auffaellig": K.auffaellig(), "modell": "Massive (US, jüngste Tage), EZB (Devisen), Yahoo (übrige); "
+                           "Plausibilitätsprüfung statt Gegenprüfung"},
     }
     netz.post("werk", "stand", {"stand": stand, "prognosen": prognosen})
     log(f"Bewertung: {len(eintraege)} Calls, {len(anf_eintraege)} Anfragen, {len(verz_eintraege)} Verzichte, {len(ereignisse)} neue Ereignisse, {len(anl)} Anlässe")

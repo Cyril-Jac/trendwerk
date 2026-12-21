@@ -14,6 +14,8 @@ const ART = { ausgabe: "Ausgabe", eilmeldung: "Eilmeldung", these: "These", quar
 const nameVon = (a) => ART[a.art] + (a.art === "ausgabe" || a.art === "quartal" ? ` Nr. ${a.nummer}` : "");
 const titelzeile = (a) => `${nameVon(a)}, ${datumLang(a.veroeffentlicht_at)}`;
 const uebersicht = (d, a) => d.ausgaben[0]?.id === a.id ? "#/" : `#/ausgabe/${a.id}`;
+const STUFE = { A: "Primärquelle oder amtlich", B: "Marktpreis mit Geld dahinter (bis Statut 0.9: etabliertes Medium)",
+    C: "Journalismus oder Fachdienst (bis Statut 0.9: übrige Quelle)", D: "Aufmerksamkeit, kein Beleg für eine Tatsache" };
 export function Zeitung() {
     const { daten } = useApp();
     const [erste, ...rest] = daten.ausgaben;
@@ -188,6 +190,6 @@ export function Quellen({ belege, aktiv, fakten, zu }) {
                 const f = fakten.get(id);
                 const d = id.startsWith("D:") ? id.split(":") : null;
                 return (_jsxs("li", { id: `q-${id}`, class: id === aktiv ? "aktiv" : "", children: [_jsx("span", { class: "nr", children: i + 1 }), _jsx("div", { children: d ? _jsxs("div", { class: "aussage", children: [d[1] === "KURS" ? `Kurs von ${d[2]} am ${datum(d[3])}` : `Datenreihe ${d[2]} (${d[1]}) am ${datum(d[3])}`, ", aus dem Kursarchiv gerechnet."] })
-                                : f ? _jsxs(_Fragment, { children: [_jsx("div", { class: "aussage", children: f.aussage }), f.original && _jsxs("p", { class: "meta", children: ["Original: \u00AB", f.original, "\u00BB", f.uebersetzung ? ` – ${f.uebersetzung}` : ""] }), _jsxs("div", { class: "meta zeile", children: [_jsxs("span", { class: `stufe ${f.stufe}`, title: f.stufe === "A" ? "Primärquelle" : f.stufe === "B" ? "Etabliertes Medium oder Datenanbieter" : "Übrige Quelle", children: ["Stufe ", f.stufe] }), _jsx("a", { href: f.quelle_url, target: "_blank", rel: "noopener noreferrer", children: f.quelle_titel || new URL(f.quelle_url).hostname }), _jsx("span", { children: datum(f.quelle_datum) })] })] }) : _jsxs("div", { class: "meta", children: ["Beleg ", id, " wird geladen."] }) })] }, id));
+                                : f ? _jsxs(_Fragment, { children: [_jsx("div", { class: "aussage", children: f.aussage }), f.original && _jsxs("p", { class: "meta", children: ["Original: \u00AB", f.original, "\u00BB", f.uebersetzung ? ` – ${f.uebersetzung}` : ""] }), _jsxs("div", { class: "meta zeile", children: [_jsxs("span", { class: `stufe ${f.stufe}`, title: STUFE[f.stufe] || "Quelle", children: ["Stufe ", f.stufe] }), _jsx("a", { href: f.quelle_url, target: "_blank", rel: "noopener noreferrer", children: f.quelle_titel || new URL(f.quelle_url).hostname }), _jsx("span", { children: datum(f.quelle_datum) })] })] }) : _jsxs("div", { class: "meta", children: ["Beleg ", id, " wird geladen."] }) })] }, id));
             }) }) }));
 }

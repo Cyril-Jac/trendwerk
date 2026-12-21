@@ -21,6 +21,10 @@ const nameVon = (a: Ausgabe) => ART[a.art] + (a.art === "ausgabe" || a.art === "
 const titelzeile = (a: Ausgabe) => `${nameVon(a)}, ${datumLang(a.veroeffentlicht_at)}`;
 const uebersicht = (d: Daten, a: Ausgabe) => d.ausgaben[0]?.id === a.id ? "#/" : `#/ausgabe/${a.id}`;
 
+// Quellenarten (Statut 0.10, 3.2); Fakten vor dem 22.12.2026 tragen die Stufe in der alten Bedeutung (B Medium, C übrige)
+const STUFE: Record<string, string> = { A: "Primärquelle oder amtlich", B: "Marktpreis mit Geld dahinter (bis Statut 0.9: etabliertes Medium)",
+  C: "Journalismus oder Fachdienst (bis Statut 0.9: übrige Quelle)", D: "Aufmerksamkeit, kein Beleg für eine Tatsache" };
+
 export function Zeitung() {
   const { daten } = useApp();
   const [erste, ...rest] = daten.ausgaben;
@@ -403,7 +407,7 @@ export function Quellen({ belege, aktiv, fakten, zu }: { belege: string[]; aktiv
                     <div class="aussage">{f.aussage}</div>
                     {f.original && <p class="meta">Original: «{f.original}»{f.uebersetzung ? ` – ${f.uebersetzung}` : ""}</p>}
                     <div class="meta zeile">
-                      <span class={`stufe ${f.stufe}`} title={f.stufe === "A" ? "Primärquelle" : f.stufe === "B" ? "Etabliertes Medium oder Datenanbieter" : "Übrige Quelle"}>Stufe {f.stufe}</span>
+                      <span class={`stufe ${f.stufe}`} title={STUFE[f.stufe] || "Quelle"}>Stufe {f.stufe}</span>
                       <a href={f.quelle_url} target="_blank" rel="noopener noreferrer">{f.quelle_titel || new URL(f.quelle_url).hostname}</a>
                       <span>{datum(f.quelle_datum)}</span>
                     </div>

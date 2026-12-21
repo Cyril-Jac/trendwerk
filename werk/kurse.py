@@ -1,5 +1,10 @@
-"""Kursreihen: Yahoo (Erstquelle), Zweitquellen zum Gegenprüfen (EZB-Referenzkurse für Devisen, Stooq mit Schlüssel
-für Aktien und ETF) und das eigene Archiv (zt_kurse).
+"""Kursreihen (Kursmodell seit Statut 0.10, 21.12.2026): je Markt eine Quelle, keine Gegenprüfung mehr.
+    US-Aktien und -ETF   Massive (konsolidierter US-Schluss, alle Titel eines Tages in einem Aufruf) für die jüngsten Tage,
+                         Yahoo für den Verlauf davor und die Dividenden (Massive gratis: 5 Aufrufe pro Minute)
+    Devisen → CHF        EZB-Referenzkurse (amtlich), Yahoo nur für Tage ohne EZB-Kurs
+    übrige Börsen        Yahoo
+Statt einer Zweitquelle prüft plausibel() jede Reihe in sich (Sprung ohne Split, Lücke, Hoch/Tief verkehrt); auffällige
+Tage dürfen nicht als Beleg dienen. Dazu das eigene Archiv (zt_kurse), das sich bei jedem Abruf füllt.
 
 Eine Reihe ist ein dict mit aufsteigenden Handelstagen:
     {"symbol", "waehrung", "name", "art", "boerse", "d": [JJJJ-MM-TT], "o", "h", "l", "c", "v", "div": [...]}
@@ -86,6 +91,8 @@ def aus_yahoo(res: dict, symbol: str | None = None, jetzt: float | None = None) 
         t = int(ev.get("date") or ts)
         tag = dt.datetime.fromtimestamp(t + off, dt.timezone.utc).date().isoformat()
         divs[tag] = divs.get(tag, 0.0) + (_zahl(ev.get("amount")) or 0.0) / teiler
+    r["splits"] = sorted({dt.datetime.fromtimestamp(int(ev.get("date") or ts) + off, dt.timezone.utc).date().isoformat()
+                          for ts, ev in ((res.get("events") or {}).get("splits") or {}).items()})
     tage = {}
     for i, t in enumerate(res.get("timestamp") or []):
         c = _zahl((q.get("close") or [None])[i] if i < len(q.get("close") or []) else None)
@@ -107,43 +114,6 @@ def aus_yahoo(res: dict, symbol: str | None = None, jetzt: float | None = None) 
         for k in ("o", "h", "l", "c", "v"):
             r[k].append(z[k])
         r["div"].append(divs.get(tag, 0.0))
-    return r
-
-
-def stooq_symbol(symbol: str) -> str | None:
-    """Yahoo-Symbol → Stooq-Symbol (nur Börsen, die Stooq führt)."""
-    s = symbol.upper()
-    if s.startswith("^") or "=" in s:
-        return None
-    if "." not in s:
-        return s.replace("-", ".").lower() + ".us"
-    kopf, e = s.rsplit(".", 1)
-    karte = {"DE": "de", "L": "uk", "T": "jp", "HK": "hk"}
-    if e not in karte:
-        return None
-    if e == "HK":
-        kopf = kopf.lstrip("0") or "0"
-    return f"{kopf.lower()}.{karte[e]}"
-
-
-def aus_stooq(text: str, symbol: str) -> dict:
-    """Stooq-CSV (Date,Open,High,Low,Close,Volume) → Reihe (ohne Dividenden). Fehlermeldungen ergeben eine leere Reihe."""
-    r = leer(symbol)
-    try:
-        for z in csv.DictReader(io.StringIO(text)):
-            c = _zahl(z.get("Close"))
-            d = (z.get("Date") or "")[:10]
-            if c is None or len(d) != 10:
-                continue
-            r["d"].append(d)
-            r["o"].append(_zahl(z.get("Open")))
-            r["h"].append(_zahl(z.get("High")))
-            r["l"].append(_zahl(z.get("Low")))
-            r["c"].append(c)
-            r["v"].append(_zahl(z.get("Volume")))
-            r["div"].append(0.0)
-    except csv.Error:
-        return leer(symbol)
     return r
 
 
@@ -170,28 +140,6 @@ def yahoo(symbol: str, tage: int = 800, versuche: int = 4, sitzung=None) -> dict
         except Exception:
             time.sleep(1.5 * (i + 1))
     return None
-
-
-def stooq(symbol: str, sitzung=None, schluessel: str | None = None) -> tuple[dict | None, str]:
-    """Zweitquelle für Aktien und ETF. Stooq verlangt seit 2026 einen Schlüssel (per Captcha auf stooq.com);
-    ohne Schlüssel wird gar nicht gefragt. Rückgabe: (Reihe oder None, Grund)."""
-    import requests
-    ss = stooq_symbol(symbol)
-    if not ss:
-        return None, "nicht_gefuehrt"
-    if not schluessel:
-        return None, "schluessel_fehlt"
-    try:
-        r = (sitzung or requests).get("https://stooq.com/q/d/l/", params={"s": ss, "i": "d", "apikey": schluessel},
-                                      headers=KOPF, timeout=30)
-        if "apikey" in r.text[:600].lower():
-            return None, "schluessel_abgelehnt"
-        if "exceeded" in r.text[:200].lower():
-            return None, "tageslimit"
-        reihe = aus_stooq(r.text, symbol)
-        return (reihe, "ok") if reihe["d"] else (None, "leer")
-    except Exception:
-        return None, "keine_antwort"
 
 
 EZB_URL = "https://data-api.ecb.europa.eu/service/data/EXR/D.{w}.EUR.SP00.A"
@@ -277,26 +225,127 @@ def ezb(waehrungen, seit: str, sitzung=None) -> tuple[dict[str, dict[str, float]
     return {}, "keine_antwort (" + ", ".join(gruende) + ")"
 
 
-def gegenpruefen(erst: dict, zweit: dict | None, tage: int = 5) -> dict[str, float]:
-    """Abweichung der Schlusskurse (in %) an den letzten gemeinsamen Tagen. Leeres dict: keine Zweitquelle."""
-    if not zweit or not zweit["d"]:
-        return {}
-    karte = dict(zip(zweit["d"], zweit["c"]))
+MASSIVE_TAG = "https://api.massive.com/v2/aggs/grouped/locale/us/market/stocks/{tag}"
+
+
+def us_titel(symbol: str) -> bool:
+    """US-Aktie oder -ETF in Yahoo-Schreibweise (ohne Börsenendung, kein Index, keine Devise, kein Terminkontrakt)."""
+    return "." not in symbol.replace("-", "") and not symbol.startswith("^") and "=" not in symbol
+
+
+def aus_massive_tag(j: dict) -> dict[str, dict]:
+    """Massive grouped daily (adjusted=true, um Splits bereinigt wie Yahoo): {"results": [{"T", "o", "h", "l", "c", "v"}]}
+    → {Yahoo-Symbol: {"o", "h", "l", "c", "v"}}. Massive schreibt Klassen mit Punkt (BRK.B), Yahoo mit Strich (BRK-B)."""
     aus = {}
-    for d, c in list(zip(erst["d"], erst["c"]))[-tage:]:
-        z = karte.get(d)
-        if z:
-            aus[d] = round((c / z - 1) * 100, 3)
+    for x in j.get("results") or []:
+        c = _zahl(x.get("c"))
+        if not x.get("T") or not c or c <= 0:
+            continue
+        aus[str(x["T"]).replace(".", "-")] = {"o": _zahl(x.get("o")), "h": _zahl(x.get("h")), "l": _zahl(x.get("l")), "c": c,
+                                              "v": _zahl(x.get("v"))}
     return aus
 
 
-def zeilen(reihe: dict, abw: dict[str, float] | None = None, quelle: str = "yahoo") -> list[dict]:
-    """Reihe → Zeilen für zt_kurse. geholt_at wird bei jedem Überschreiben nachgeführt (sonst bliebe die erste Abfrage stehen)."""
-    abw = abw or {}
+def massive_tag(tag: str, schluessel: str, sitzung=None) -> tuple[dict[str, dict] | None, str]:
+    """Alle US-Titel eines Handelstags in einem Aufruf. Rückgabe: (Kurse je Symbol oder None, Grund)."""
+    import requests
+    if not schluessel:
+        return None, "schluessel_fehlt"
+    try:
+        r = (sitzung or requests).get(MASSIVE_TAG.format(tag=tag), params={"adjusted": "true", "apiKey": schluessel}, timeout=60)
+        if r.status_code == 429:
+            return None, "limit"
+        if r.status_code in (401, 403):
+            return None, f"abgelehnt {r.status_code}"
+        if r.status_code != 200:
+            return None, f"http {r.status_code}"
+        k = aus_massive_tag(r.json())
+        return (k, "ok") if k else (None, "leer")
+    except Exception as e:
+        return None, f"keine_antwort ({type(e).__name__})"
+
+
+def massive_einsetzen(r: dict, tage: dict[str, dict[str, dict]]) -> list[str]:
+    """Setzt die Massive-Kerzen der Tage «tage» ({Datum: {Symbol: Kerze}}) in die Yahoo-Reihe r ein (Massive gilt).
+    Fehlt ein Tag bei Yahoo, kommt er dazu. Rückgabe: die Tage, die jetzt von Massive stammen."""
+    sym = r["symbol"]
+    quelle = r.setdefault("quelle", [None] * len(r["d"]))
+    while len(quelle) < len(r["d"]):
+        quelle.append(None)
+    ersetzt = []
+    for tag in sorted(tage):
+        k = (tage[tag] or {}).get(sym)
+        if not k:
+            continue
+        i = bisect.bisect_left(r["d"], tag)
+        if i < len(r["d"]) and r["d"][i] == tag:
+            for f in ("o", "h", "l", "c", "v"):
+                if k.get(f) is not None:
+                    r[f][i] = k[f]
+            quelle[i] = "massive"
+        else:
+            r["d"].insert(i, tag)
+            for f in ("o", "h", "l", "c", "v"):
+                r[f].insert(i, k.get(f))
+            r["div"].insert(i, 0.0)
+            quelle.insert(i, "massive")
+        ersetzt.append(tag)
+    return ersetzt
+
+
+def ezb_einsetzen(r: dict, ezb_reihe: dict | None) -> int:
+    """Devisenreihe Waehrung→CHF: wo die EZB einen Referenzkurs hat, gilt er (Eröffnung, Hoch und Tief = Referenzkurs);
+    Tage ohne EZB-Kurs (Feiertage im Euroraum) bleiben von Yahoo. Rückgabe: Zahl der EZB-Tage."""
+    if not ezb_reihe or not ezb_reihe.get("d"):
+        return 0
+    karte = dict(zip(ezb_reihe["d"], ezb_reihe["c"]))
+    quelle = r.setdefault("quelle", [None] * len(r["d"]))
+    n = 0
+    for i, d in enumerate(r["d"]):
+        x = karte.get(d)
+        if x:
+            r["o"][i] = r["h"][i] = r["l"][i] = r["c"][i] = x
+            quelle[i] = "ezb"
+            n += 1
+    return n
+
+
+SPRUNG = 0.20          # Tagesbewegung über 20 % ohne Split ist auffällig (Kerze kann stimmen, wird aber nicht zitiert)
+LUECKE_TAGE = 10       # mehr als 10 Kalendertage ohne Kurs (Feiertage über Weihnachten reichen nicht so weit)
+
+
+def plausibel(r: dict) -> dict[str, str]:
+    """Prüft eine Reihe in sich, ohne Zweitquelle. Rückgabe {Datum: Grund} nur für auffällige Tage:
+    «sprung»  Schluss mehr als 20 % über oder unter dem Vortag, ohne Split an diesem Tag,
+    «kerze»   Hoch unter Tief oder Schluss ausserhalb von Hoch und Tief (mehr als 0.5 %),
+    «luecke»  mehr als zehn Kalendertage seit dem letzten Kurs (der erste Tag danach)."""
+    aus: dict[str, str] = {}
+    splits = set(r.get("splits") or [])
+    d, c = r.get("d") or [], r.get("c") or []
+    for i in range(len(d)):
+        h, l = (r.get("h") or [None] * len(d))[i], (r.get("l") or [None] * len(d))[i]
+        if h is not None and l is not None and (h < l * 0.995 or c[i] > h * 1.005 or c[i] < l * 0.995):
+            aus[d[i]] = "kerze"
+        if i == 0:
+            continue
+        luecke = (dt.date.fromisoformat(d[i]) - dt.date.fromisoformat(d[i - 1])).days
+        if luecke > LUECKE_TAGE:
+            aus[d[i]] = "luecke"
+        if c[i - 1] and abs(c[i] / c[i - 1] - 1) > SPRUNG and d[i] not in splits:
+            aus[d[i]] = "sprung"
+    return aus
+
+
+def zeilen(reihe: dict, pruefung: dict[str, str] | None = None, quelle: str = "yahoo") -> list[dict]:
+    """Reihe → Zeilen für zt_kurse. Quelle je Tag (Massive, EZB oder Yahoo), «pruefung» nur bei auffälligen Tagen.
+    geholt_at wird bei jedem Überschreiben nachgeführt (sonst bliebe die erste Abfrage stehen)."""
+    pruefung = pruefung or {}
+    q = reihe.get("quelle") or []
     jetzt = dt.datetime.now(dt.timezone.utc).isoformat()
     return [{"symbol": reihe["symbol"], "datum": d, "eroeffnung": reihe["o"][i], "hoch": reihe["h"][i], "tief": reihe["l"][i],
              "schluss": reihe["c"][i], "dividende": reihe["div"][i] or 0, "volumen": reihe["v"][i], "waehrung": reihe["waehrung"],
-             "quelle": quelle, "zweitquelle_abw": abw.get(d), "geholt_at": jetzt} for i, d in enumerate(reihe["d"])]
+             "quelle": (q[i] if i < len(q) and q[i] else quelle), "pruefung": pruefung.get(d), "geholt_at": jetzt}
+            for i, d in enumerate(reihe["d"])]
 
 
 def aus_zeilen(symbol: str, z: list[dict]) -> dict:

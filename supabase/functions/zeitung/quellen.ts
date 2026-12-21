@@ -1,0 +1,408 @@
+// Quellen der Recherche (Statut 0.10, Abschnitt 3a) – von der Edge Function geholt, weil die KI-Sitzung der Redaktion keine
+// Adressen selbst abrufen darf (das verlangt eine Freigabe, die im Lauf niemand gibt). Alles gratis und ohne Konto.
+// Fehlt eine Quelle oder antwortet sie nicht, kommt ein Hinweis statt eines Fehlers: Der Lauf geht weiter, die Lücke wird vermerkt.
+//
+//   maerkte        Prognosemärkte zu einem Begriff (Polymarket und Kalshi), dünne Märkte fallen weg
+//   maerkte_top    was gerade Geld anzieht: die Polymarket-Ereignisse mit dem grössten Umsatz der letzten 24 h (ohne Sport, Krypto-Kurse, Kultur)
+//   news           Schlagzeilen weltweit (GDELT, 65 Sprachen maschinell übersetzt), ohne gesperrte Seiten
+//   edgar          Volltextsuche in Einreichungen bei der SEC, mit den Fundstellen im Text (Garantien, Kunden, Lieferanten)
+//   etf            Bestand eines SPDR-ETFs (Sektor, Branche, Region) als Kandidaten-Universum, optional nach Sektor gefiltert
+//   aufmerksamkeit Wikipedia-Seitenaufrufe: letzte 7 Tage gegen die 30 Tage davor
+//   cot            Positionierung der Spekulanten an US-Terminbörsen (CFTC Commitments of Traders)
+//   notenbanken    Mitteilungen von Fed, EZB, SNB, BoJ und BoE
+//   termine        Quartalszahlen grosser Firmen und Konjunkturdaten der nächsten Tage (Nasdaq-Kalender)
+
+type Row = Record<string, unknown>;
+const UA = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36" };
+const pause = (ms: number) => new Promise((x) => setTimeout(x, ms));
+const zahl = (x: unknown) => { const n = Number(x); return Number.isFinite(n) ? n : 0; };
+
+export async function abrufen(u: string, kopf: Record<string, string> = UA, versuche = 2, warten = 1500): Promise<Response | null> {
+  for (let i = 0; i < versuche; i++) {
+    try {
+      const r = await fetch(u, { headers: kopf, signal: AbortSignal.timeout(25_000) });
+      if (r.status === 429 || r.status >= 500) { await pause(warten * (i + 1)); continue; }
+      return r;
+    } catch (_) {
+      await pause(warten * (i + 1));
+    }
+  }
+  return null;
+}
+
+// Seiten, die als Faktenquelle gesperrt sind (Aggregatoren, SEO- und KI-Textseiten); Statut 0.10, 3.2
+export const GESPERRT = ["stockanalysis.com", "finviz.com", "tradingkey.com", "ifyouspent.com", "tldrdailynews.com", "cryptobriefing.com",
+  "financialmarkets.com", "tikr.com", "panabee.com", "newsbeep.com", "stocktitan.net", "beinsure.com", "api.finexus.net", "vistapglobal.com",
+  "thursdaytimes.com", "thecompanychronicle.com", "valueaddvc.com", "atlas-stocks.com", "fxnx.com", "mitrade.com", "litefinance.org",
+  "kapitalmarktexperten.de", "aktiencheck.de", "trading-treff.de", "boerse-global.de", "securities.io", "theaiinsider.tech",
+  "financecalendar.com", "forexfundamentals.com", "fourweekmba.com", "grafa.com", "briefs.co", "govspending.org", "upstox.com",
+  "kotakneo.com", "hdfcsky.com", "admiralmarkets.com", "blockonomi.com", "financefeeds.com", "eurasiabusinessnews.com", "marketbeat.com",
+  "gurufocus.com", "247wallst.com", "investorplace.com", "seekingalpha.com", "zacks.com", "benzinga.com", "fool.com", "kiplinger.com",
+  "simplywall.st", "msn.com", "yahoo.com", "investing.com", "stocktwits.com", "webull.com", "tradingview.com"];
+export const gesperrt = (url: string) => {
+  try {
+    const h = new URL(url).hostname.replace(/^www\./, "");
+    return GESPERRT.some((d) => h === d || h.endsWith("." + d));
+  } catch (_) {
+    return false;
+  }
+};
+
+// ------------------------------------------------------------------ Prognosemärkte
+const PM = "https://gamma-api.polymarket.com";
+const KA = "https://api.elections.kalshi.com/trade-api/v2";
+// Dünne Märkte zählen nicht (Statut 0.10, 3a.3): wenig Geld drin heisst wenig Aussage
+export const MIN_VOLUMEN_USD = 100_000, MIN_LIQ_USD = 5_000, MIN_KALSHI_KONTRAKTE = 20_000;
+const PM_WEG = new Set(["sports", "games", "esports", "crypto prices", "movies", "culture", "tweet markets", "box office", "music", "awards",
+  "nfl", "nba", "soccer", "mentions", "weather", "pop culture", "celebrities", "hide from new"]);
+
+function json<T>(x: unknown, standard: T): T {
+  if (typeof x !== "string") return (x as T) ?? standard;
+  try { return JSON.parse(x) as T; } catch (_) { return standard; }
+}
+export function pmJa(m: Row): number | null {
+  const preise = json<unknown[]>(m.outcomePrices, []), namen = json<unknown[]>(m.outcomes, ["Yes", "No"]).map((n) => String(n).toLowerCase());
+  const p = Number(preise[namen.includes("yes") ? namen.indexOf("yes") : 0]);
+  return Number.isFinite(p) && p >= 0 && p <= 1 ? Math.round(p * 1000) / 1000 : null;
+}
+export function pmMarkt(m: Row, e: Row | null) {
+  return {
+    quelle: "Polymarket", ereignis: String(e?.title || m.question || "").slice(0, 200), frage: String(m.question || "").slice(0, 300),
+    auspraegung: m.groupItemTitle ? String(m.groupItemTitle).slice(0, 80) : null, ja: pmJa(m),
+    volumen_usd: Math.round(zahl(m.volumeNum ?? m.volume)), umsatz_24h_usd: Math.round(zahl(m.volume24hr)),
+    liquiditaet_usd: Math.round(zahl(m.liquidityNum ?? m.liquidity)), ende: String(m.endDate || e?.endDate || "").slice(0, 10),
+    url: `https://polymarket.com/event/${e?.slug || m.slug}`,
+  };
+}
+const dick = (x: { volumen_usd: number; liquiditaet_usd: number }) => x.volumen_usd >= MIN_VOLUMEN_USD && x.liquiditaet_usd >= MIN_LIQ_USD;
+
+async function polymarketSuche(q: string) {
+  const r = await abrufen(`${PM}/public-search?q=${encodeURIComponent(q)}&limit_per_type=12&events_status=active`);
+  if (!r || !r.ok) return { maerkte: [], hinweis: `Polymarket antwortet nicht (${r?.status ?? "keine Antwort"})` };
+  const j = await r.json();
+  const aus = [];
+  for (const e of (j?.events || []) as Row[]) {
+    if (e.closed) continue;
+    for (const m of (e.markets || []) as Row[]) {
+      if (m.closed || m.active === false) continue;
+      const z = pmMarkt(m, e);
+      if (z.ja !== null && dick(z)) aus.push(z);
+    }
+  }
+  return { maerkte: aus.sort((a, b) => b.volumen_usd - a.volumen_usd).slice(0, 15) };
+}
+
+let kalshiSerien: { bis: number; liste: Row[] } | null = null;
+const KALSHI_KAT = ["Economics", "Financials", "Companies", "Politics", "World", "Science and Technology", "Climate and Weather"];
+async function kalshiSuche(q: string) {
+  if (!kalshiSerien || kalshiSerien.bis < Date.now()) {
+    const liste: Row[] = [];
+    for (const k of KALSHI_KAT) {
+      const r = await abrufen(`${KA}/series?category=${encodeURIComponent(k)}`, { ...UA, Accept: "application/json" });
+      if (r && r.ok) liste.push(...(((await r.json())?.series || []) as Row[]));
+    }
+    if (!liste.length) return { maerkte: [], hinweis: "Kalshi antwortet nicht" };
+    kalshiSerien = { bis: Date.now() + 3600_000, liste };
+  }
+  const woerter = q.toLowerCase().split(/\s+/).filter((w) => w.length > 2);
+  const serien = kalshiSerien.liste.filter((s) => {
+    const t = `${s.title} ${s.ticker}`.toLowerCase();
+    return woerter.length && woerter.every((w) => t.includes(w));
+  }).slice(0, 6);
+  const aus = [];
+  for (const s of serien) {
+    const r = await abrufen(`${KA}/markets?series_ticker=${encodeURIComponent(String(s.ticker))}&status=open&limit=100`, { ...UA, Accept: "application/json" });
+    if (!r || !r.ok) continue;
+    for (const m of (((await r.json())?.markets || []) as Row[])) {
+      const vol = zahl(m.volume_fp ?? m.volume);
+      if (vol < MIN_KALSHI_KONTRAKTE) continue;
+      aus.push({ quelle: "Kalshi", ereignis: String(s.title || ""), frage: String(m.title || "").slice(0, 300),
+        auspraegung: m.yes_sub_title ? String(m.yes_sub_title).slice(0, 80) : null,
+        ja: Math.round(zahl(m.last_price_dollars ?? (zahl(m.last_price) / 100)) * 1000) / 1000,
+        volumen_kontrakte: Math.round(vol), umsatz_24h_kontrakte: Math.round(zahl(m.volume_24h_fp ?? m.volume_24h)),
+        offene_kontrakte: Math.round(zahl(m.open_interest_fp ?? m.open_interest)), ende: String(m.close_time || "").slice(0, 10),
+        url: `https://kalshi.com/markets/${String(s.ticker).toLowerCase()}` });
+    }
+  }
+  return { maerkte: aus.sort((a, b) => b.volumen_kontrakte - a.volumen_kontrakte).slice(0, 12) };
+}
+
+async function maerkte(q: string) {
+  if (q.length < 3 || q.length > 80) return { hinweis: "Suchbegriff 3 bis 80 Zeichen, englisch (z. B. «fed january», «tariff», «recession»)" };
+  const [p, k] = await Promise.all([polymarketSuche(q), kalshiSuche(q)]);
+  return { begriff: q, polymarket: p.maerkte, kalshi: k.maerkte, hinweise: [p.hinweis, k.hinweis].filter(Boolean),
+    regel: `Nur Märkte mit mindestens ${MIN_VOLUMEN_USD.toLocaleString("de-CH")} USD Umsatz und ${MIN_LIQ_USD.toLocaleString("de-CH")} USD Liquidität (Polymarket) bzw. ${MIN_KALSHI_KONTRAKTE.toLocaleString("de-CH")} gehandelten Kontrakten (Kalshi).` };
+}
+
+async function maerkteTop() {
+  const r = await abrufen(`${PM}/events?closed=false&active=true&order=volume24hr&ascending=false&limit=100`);
+  if (!r || !r.ok) return { ereignisse: [], hinweis: `Polymarket antwortet nicht (${r?.status ?? "keine Antwort"})` };
+  const aus = [];
+  for (const e of ((await r.json()) || []) as Row[]) {
+    const tags = ((e.tags || []) as Row[]).map((t) => String(t.label || "").toLowerCase());
+    if (tags.some((t) => PM_WEG.has(t))) continue;
+    const m = ((e.markets || []) as Row[]).filter((x) => !x.closed).map((x) => pmMarkt(x, e)).filter((x) => x.ja !== null && dick(x))
+      .sort((a, b) => b.umsatz_24h_usd - a.umsatz_24h_usd).slice(0, 4);
+    if (!m.length) continue;
+    aus.push({ ereignis: String(e.title || ""), themen: tags.slice(0, 5), umsatz_24h_usd: Math.round(zahl(e.volume24hr)),
+      url: `https://polymarket.com/event/${e.slug}`, maerkte: m });
+    if (aus.length >= 25) break;
+  }
+  return { ereignisse: aus, regel: "Polymarket-Ereignisse mit dem grössten Umsatz der letzten 24 Stunden, ohne Sport, Krypto-Kurse und Kultur." };
+}
+
+// ------------------------------------------------------------------ Nachrichten (GDELT)
+export async function news(q: string, tage = 7) {
+  if (q.length < 3 || q.length > 200) return { hinweis: "Suchbegriff 3 bis 200 Zeichen; mehrere Wörter in Anführungszeichen setzen" };
+  const t = Math.min(Math.max(tage, 1), 90);
+  const u = `https://api.gdeltproject.org/api/v2/doc/doc?query=${encodeURIComponent(q)}&mode=artlist&format=json&maxrecords=100&timespan=${t}d&sort=hybridrel`;
+  for (let i = 0; i < 3; i++) {
+    const r = await abrufen(u, UA, 1);
+    const text = r && r.ok ? await r.text() : "";
+    if (text.startsWith("{")) {
+      const gesehen = new Set<string>();
+      const artikel = (((JSON.parse(text)?.articles) || []) as Row[]).filter((a) => !gesperrt(String(a.url))).filter((a) => {
+        const k = String(a.title || "").toLowerCase().slice(0, 80);
+        if (gesehen.has(k)) return false;
+        gesehen.add(k);
+        return true;
+      }).slice(0, 40).map((a) => ({ titel: a.title, url: a.url, quelle: a.domain, datum: String(a.seendate || "").replace(/^(\d{4})(\d{2})(\d{2}).*/, "$1-$2-$3"),
+        sprache: a.language, land: a.sourcecountry }));
+      return { begriff: q, tage: t, artikel, regel: "GDELT, nach Relevanz und Aktualität; gesperrte Seiten fallen weg. Schlagzeilen sind Hinweise: als Fakt zitiert wird der Artikel selbst." };
+    }
+    if (text.includes("Your search") || text.includes("too short") || text.includes("Invalid")) return { begriff: q, artikel: [], hinweis: text.slice(0, 200) };
+    await pause(5500);   // GDELT: höchstens eine Abfrage alle fünf Sekunden
+  }
+  return { begriff: q, artikel: [], hinweis: "GDELT antwortet nicht" };
+}
+
+// ------------------------------------------------------------------ SEC-Volltextsuche (Prüfung, nicht Ideensuche)
+export function fundstellen(text: string, begriffe: string[], max = 3, breite = 320): string[] {
+  const aus: string[] = [];
+  const klein = text.toLowerCase();
+  for (const b of begriffe) {
+    let i = 0;
+    while (aus.length < max && (i = klein.indexOf(b.toLowerCase(), i)) >= 0) {
+      const a = Math.max(0, i - breite), e = Math.min(text.length, i + b.length + breite);
+      const stelle = (a > 0 ? "…" : "") + text.slice(a, e).replace(/\s+/g, " ").trim() + (e < text.length ? "…" : "");
+      if (!aus.some((x) => x.includes(text.slice(i, i + b.length + 40)))) aus.push(stelle);
+      i += b.length + breite;
+    }
+  }
+  return aus;
+}
+export function begriffeAus(q: string): string[] {
+  const phrasen = [...q.matchAll(/"([^"]{3,80})"/g)].map((m) => m[1]);
+  const rest = q.replace(/"[^"]*"/g, " ").split(/\s+/).filter((w) => w.length > 3 && !/^(and|or|not)$/i.test(w));
+  return phrasen.length ? phrasen : rest;
+}
+async function edgar(q: string, formen: string, tage: number, kopf: Record<string, string> | null, htmlText: (h: string) => string) {
+  if (!kopf) return { hinweis: "SEC-Zugang nicht eingerichtet (Kontaktadresse in der App unter Betrieb)." };
+  if (q.length < 3 || q.length > 120) return { hinweis: "Suchbegriff 3 bis 120 Zeichen, englisch; Wortgruppen in Anführungszeichen" };
+  const bis = new Date().toISOString().slice(0, 10), von = new Date(Date.now() - Math.min(Math.max(tage, 7), 730) * 86400_000).toISOString().slice(0, 10);
+  const f = /^[A-Z0-9,\-\/ ]{1,80}$/i.test(formen) ? formen : "8-K,10-Q,10-K,6-K,20-F";
+  const r = await abrufen(`https://efts.sec.gov/LATEST/search-index?q=${encodeURIComponent(q)}&forms=${encodeURIComponent(f)}&dateRange=custom&startdt=${von}&enddt=${bis}`,
+    { ...kopf, Accept: "application/json" }, 3, 2000);
+  if (!r || !r.ok) return { hinweis: `SEC-Volltextsuche antwortet nicht (${r?.status ?? "keine Antwort"})` };
+  const j = await r.json().catch(() => null);
+  if (!j?.hits) return { hinweis: "SEC-Volltextsuche: keine lesbare Antwort (vorübergehend), später nochmals" };
+  const begriffe = begriffeAus(q);
+  const treffer = [];
+  for (const h of ((j.hits.hits || []) as Row[]).slice(0, 10)) {
+    const src = (h._source || {}) as Row;
+    const [adsh, datei] = String(h._id || "").split(":");
+    const cik = String(((src.ciks || []) as string[])[0] || "");
+    if (!adsh || !datei || !cik) continue;
+    const url = `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${adsh.replace(/-/g, "")}/${datei}`;
+    treffer.push({ firma: String(((src.display_names || []) as string[])[0] || "").slice(0, 120), form: src.form || src.file_type,
+      datum: src.file_date, url, stellen: [] as string[] });
+  }
+  for (const t of treffer.slice(0, 5)) {
+    await pause(150);
+    const d = await abrufen(t.url, kopf, 1);
+    if (d && d.ok) t.stellen = fundstellen(htmlText(await d.text()), begriffe);
+  }
+  return { begriff: q, formen: f, von, bis, treffer_gesamt: zahl(j.hits.total?.value ?? j.hits.total), treffer,
+    regel: "Stufe A. Zum Prüfen von Garantien, Verpflichtungen, Kunden und Lieferanten, nicht zur Ideensuche (Einreichungen sind meist eingepreist)." };
+}
+
+// ------------------------------------------------------------------ ETF-Bestand (Kandidaten-Universum)
+export const SPDR: Record<string, string> = {
+  XLK: "Technologie (USA)", XLF: "Finanzen (USA)", XLE: "Energie (USA)", XLV: "Gesundheit (USA)", XLI: "Industrie (USA)",
+  XLY: "Zyklischer Konsum (USA)", XLP: "Basiskonsum (USA)", XLU: "Versorger (USA)", XLB: "Grundstoffe (USA)", XLRE: "Immobilien (USA)",
+  XLC: "Kommunikation (USA)", XSD: "Halbleiter (USA)", XSW: "Software und Dienste (USA)", XBI: "Biotechnologie (USA)", XPH: "Pharma (USA)",
+  XHE: "Medizintechnik (USA)", XHS: "Gesundheitsdienste (USA)", KRE: "Regionalbanken (USA)", KBE: "Banken (USA)", KIE: "Versicherungen (USA)",
+  KCE: "Kapitalmärkte (USA)", XME: "Metalle und Bergbau (USA)", XOP: "Öl- und Gasförderung (USA)", XES: "Ölfeld-Dienste (USA)",
+  XAR: "Luftfahrt und Verteidigung (USA)", XHB: "Hausbau (USA)", XRT: "Detailhandel (USA)", XTN: "Transport (USA)", XTL: "Telekom (USA)",
+  GNR: "Rohstoffe weltweit", SPEU: "Europa", SPDW: "Industrieländer ohne USA", SPEM: "Schwellenländer",
+};
+async function entpacken(buf: Uint8Array, name: string): Promise<string | null> {
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  let ende = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65_557); i--) if (dv.getUint32(i, true) === 0x06054b50) { ende = i; break; }
+  if (ende < 0) return null;
+  let p = dv.getUint32(ende + 16, true);
+  const n = dv.getUint16(ende + 10, true);
+  for (let k = 0; k < n; k++) {
+    const art = dv.getUint16(p + 10, true), groesse = dv.getUint32(p + 20, true);
+    const ln = dv.getUint16(p + 28, true), lx = dv.getUint16(p + 30, true), lk = dv.getUint16(p + 32, true), lokal = dv.getUint32(p + 42, true);
+    const datei = new TextDecoder().decode(buf.subarray(p + 46, p + 46 + ln));
+    if (datei === name) {
+      const start = lokal + 30 + dv.getUint16(lokal + 26, true) + dv.getUint16(lokal + 28, true);
+      const roh = buf.subarray(start, start + groesse);
+      if (art === 0) return new TextDecoder().decode(roh);
+      const strom = new Blob([roh.slice()]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+      return await new Response(strom).text();
+    }
+    p += 46 + ln + lx + lk;
+  }
+  return null;
+}
+const xmlText = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+export async function xlsxZeilen(buf: Uint8Array): Promise<string[][]> {
+  const geteilt = await entpacken(buf, "xl/sharedStrings.xml");
+  const texte = geteilt ? [...geteilt.matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => xmlText([...m[1].matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map((t) => t[1]).join(""))) : [];
+  const blatt = await entpacken(buf, "xl/worksheets/sheet1.xml");
+  if (!blatt) return [];
+  const spalte = (ref: string) => { let n = 0; for (const c of ref.replace(/\d+/g, "")) n = n * 26 + (c.charCodeAt(0) - 64); return n - 1; };
+  return [...blatt.matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)].map((zeile) => {
+    const aus: string[] = [];
+    for (const z of zeile[1].matchAll(/<c r="([A-Z]+\d+)"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+      const typ = /t="(\w+)"/.exec(z[2])?.[1];
+      const v = /<v>([\s\S]*?)<\/v>/.exec(z[3] || "")?.[1] ?? /<t[^>]*>([\s\S]*?)<\/t>/.exec(z[3] || "")?.[1] ?? "";
+      aus[spalte(z[1])] = typ === "s" ? (texte[Number(v)] ?? "") : xmlText(v);
+    }
+    return aus;
+  });
+}
+async function etf(symbol: string, sektor: string) {
+  const s = symbol.toUpperCase();
+  if (!SPDR[s]) return { hinweis: `Unbekannter ETF. Verfügbar: ${Object.entries(SPDR).map(([k, v]) => `${k} (${v})`).join(", ")}` };
+  const r = await abrufen(`https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-${s.toLowerCase()}.xlsx`);
+  if (!r || !r.ok) return { symbol: s, hinweis: `Bestand von ${s} nicht erreichbar (${r?.status ?? "keine Antwort"})` };
+  const z = await xlsxZeilen(new Uint8Array(await r.arrayBuffer()));
+  const kopf = z.findIndex((x) => x[0] === "Name" && x[1] === "Ticker");
+  if (kopf < 0) return { symbol: s, hinweis: "Bestandsdatei unlesbar" };
+  const stand = String((z.find((x) => String(x[0] || "").startsWith("Holdings")) || [])[1] || "").replace("As of ", "");
+  const posten = z.slice(kopf + 1).filter((x) => x[0] && x[1] && Number(x[4]) > 0)
+    .map((x) => ({ name: x[0], ticker: x[1], gewicht_prozent: Math.round(Number(x[4]) * 100) / 100, sektor: x[5] && x[5] !== "-" ? x[5] : null, waehrung: x[7] || null }))
+    .filter((x) => !sektor || String(x.sektor || "").toLowerCase().includes(sektor.toLowerCase()));
+  const sektoren: Record<string, number> = {};
+  for (const x of posten) if (x.sektor) sektoren[x.sektor] = Math.round(((sektoren[x.sektor] || 0) + x.gewicht_prozent) * 100) / 100;
+  return { symbol: s, name: SPDR[s], stand, anzahl: posten.length, sektoren, posten: posten.slice(0, 60),
+    regel: "Ticker ausserhalb der USA sind lokale Kürzel ohne Börsenendung: das Yahoo-Symbol mit «suche» finden." };
+}
+
+// ------------------------------------------------------------------ Aufmerksamkeit (Wikipedia-Seitenaufrufe)
+async function aufmerksamkeit(artikel: string[], sprache: string, kontakt: string) {
+  const tag = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, "");
+  const bis = new Date(Date.now() - 86400_000), von = new Date(Date.now() - 41 * 86400_000);
+  const aus = [];
+  for (const a of artikel.slice(0, 8)) {
+    const titel = a.trim().replace(/ /g, "_");
+    const r = await abrufen(`https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/${sprache}.wikipedia/all-access/user/${encodeURIComponent(titel)}/daily/${tag(von)}/${tag(bis)}`,
+      { "User-Agent": `Trendwerk-Zeitung/1.0 (${kontakt || "privat"})`, "Api-User-Agent": `Trendwerk-Zeitung/1.0 (${kontakt || "privat"})` }, 2, 1000);
+    if (!r || !r.ok) { aus.push({ artikel: titel, hinweis: r?.status === 404 ? "Artikel nicht gefunden (genauen Titel der Wikipedia-Seite nehmen)" : "keine Antwort" }); continue; }
+    const w = (((await r.json())?.items || []) as Row[]).map((x) => zahl(x.views));
+    const letzte = w.slice(-7), davor = w.slice(-37, -7);
+    const m = (l: number[]) => (l.length ? l.reduce((s, x) => s + x, 0) / l.length : 0);
+    aus.push({ artikel: titel, mittel_7_tage: Math.round(m(letzte)), mittel_30_tage_davor: Math.round(m(davor)),
+      faktor: m(davor) ? Math.round((m(letzte) / m(davor)) * 100) / 100 : null, url: `https://${sprache}.wikipedia.org/wiki/${encodeURIComponent(titel)}` });
+    await pause(120);
+  }
+  return { sprache, artikel: aus, regel: "Stufe D (Aufmerksamkeit, nie Fakt): Faktor über 1.5 heisst, das Thema zieht gerade deutlich mehr Leser an als im Monat davor." };
+}
+
+// ------------------------------------------------------------------ Positionierung (CFTC)
+async function cot(q: string) {
+  if (!/^[A-Za-z0-9 .&\-]{3,40}$/.test(q)) return { hinweis: "Suchbegriff 3 bis 40 Zeichen (englisch, z. B. «crude oil», «gold», «s&p 500», «japanese yen»)" };
+  const wo = encodeURIComponent(`upper(market_and_exchange_names) like '%${q.toUpperCase().replace(/'/g, "")}%'`);
+  const r = await abrufen(`https://publicreporting.cftc.gov/resource/6dca-aqww.json?$where=${wo}&$order=report_date_as_yyyy_mm_dd%20DESC&$limit=60`);
+  if (!r || !r.ok) return { hinweis: `CFTC antwortet nicht (${r?.status ?? "keine Antwort"})` };
+  const zeilen = (await r.json()) as Row[];
+  const je: Record<string, Row[]> = {};
+  for (const z of zeilen) (je[String(z.market_and_exchange_names)] ||= []).push(z);
+  const maerkte = Object.entries(je).slice(0, 6).map(([name, l]) => {
+    const netto = (z: Row) => zahl(z.noncomm_positions_long_all) - zahl(z.noncomm_positions_short_all);
+    const [a, b] = l;
+    const vor4 = l[4];
+    return { markt: name, stichtag: String(a.report_date_as_yyyy_mm_dd).slice(0, 10), netto_spekulanten: netto(a),
+      anteil_offene_positionen: zahl(a.open_interest_all) ? Math.round((netto(a) / zahl(a.open_interest_all)) * 1000) / 10 : null,
+      aenderung_woche: b ? netto(a) - netto(b) : null, aenderung_4_wochen: vor4 ? netto(a) - netto(vor4) : null };
+  });
+  return { begriff: q, maerkte, url: "https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm",
+    regel: "Stufe B. Netto-Positionen der Spekulanten (nicht kommerziell), Stand Dienstag, veröffentlicht am Freitag." };
+}
+
+// ------------------------------------------------------------------ Notenbanken
+const NOTENBANKEN: [string, string][] = [
+  ["Fed", "https://www.federalreserve.gov/feeds/press_all.xml"], ["EZB", "https://www.ecb.europa.eu/rss/press.html"],
+  ["SNB", "https://www.snb.ch/public/rss/en/pressrel"], ["BoJ", "https://www.boj.or.jp/en/rss/whatsnew.xml"],
+  ["BoE", "https://www.bankofengland.co.uk/rss/news"],
+];
+export function rssEintraege(xml: string): { titel: string; url: string; datum: string }[] {
+  const feld = (s: string, f: string) => xmlText((new RegExp(`<${f}[^>]*>([\\s\\S]*?)<\\/${f}>`).exec(s)?.[1] || "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")).trim();
+  return [...xml.matchAll(/<item[\s>][\s\S]*?<\/item>/g)].map((m) => {
+    const roh = feld(m[0], "pubDate") || feld(m[0], "dc:date");
+    const t = Date.parse(roh);
+    return { titel: feld(m[0], "title"), url: feld(m[0], "link"), datum: Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : roh.slice(0, 10) };
+  });
+}
+async function notenbanken(tage: number) {
+  const grenze = new Date(Date.now() - Math.min(Math.max(tage, 1), 60) * 86400_000).toISOString().slice(0, 10);
+  const aus: Record<string, unknown> = {}, hinweise: string[] = [];
+  await Promise.all(NOTENBANKEN.map(async ([bank, u]) => {
+    const r = await abrufen(u);
+    if (!r || !r.ok) { hinweise.push(`${bank}: keine Antwort`); return; }
+    aus[bank] = rssEintraege(await r.text()).filter((e) => e.datum >= grenze && !/enforcement/i.test(e.titel + e.url)).slice(0, 12);
+  }));
+  return { seit: grenze, mitteilungen: aus, hinweise, regel: "Stufe A. Zitiert wird die Mitteilung selbst (Adresse aus der Liste)." };
+}
+
+// ------------------------------------------------------------------ Termine (Nasdaq-Kalender)
+async function termine(tage: number) {
+  const aus: Row[] = [], konjunktur: Row[] = [], hinweise: string[] = [];
+  const kopf = { ...UA, Accept: "application/json, text/plain, */*", Origin: "https://www.nasdaq.com", Referer: "https://www.nasdaq.com/" };
+  const LAENDER = new Set(["United States", "Euro Zone", "Switzerland", "Japan", "China", "United Kingdom", "Germany"]);
+  for (let i = 0; i < Math.min(Math.max(tage, 1), 14); i++) {
+    const d = new Date(Date.now() + i * 86400_000);
+    if (d.getUTCDay() === 0 || d.getUTCDay() === 6) continue;
+    const tag = d.toISOString().slice(0, 10);
+    const [e, k] = await Promise.all([abrufen(`https://api.nasdaq.com/api/calendar/earnings?date=${tag}`, kopf, 1),
+      abrufen(`https://api.nasdaq.com/api/calendar/economicevents?date=${tag}`, kopf, 1)]);
+    if (!e || !e.ok) { hinweise.push(`Nasdaq-Kalender ${tag}: keine Antwort`); continue; }
+    for (const z of ((((await e.json().catch(() => null))?.data?.rows) || []) as Row[])) {
+      const mc = zahl(String(z.marketCap || "").replace(/[$,]/g, ""));
+      if (mc >= 10e9) aus.push({ datum: tag, symbol: z.symbol, name: z.name, zeit: z.time, boersenwert_mrd_usd: Math.round(mc / 1e8) / 10 });
+    }
+    if (k && k.ok) {
+      for (const z of ((((await k.json().catch(() => null))?.data?.rows) || []) as Row[])) {
+        if (LAENDER.has(String(z.country))) konjunktur.push({ datum: tag, zeit: z.gmt, land: z.country, ereignis: z.eventName, prognose: z.consensus || null, vorher: z.previous || null });
+      }
+    }
+    await pause(300);
+  }
+  return { quartalszahlen: aus.sort((a, b) => zahl(b.boersenwert_mrd_usd) - zahl(a.boersenwert_mrd_usd)).slice(0, 60), konjunktur: konjunktur.slice(0, 80),
+    hinweise, url: "https://www.nasdaq.com/market-activity/earnings",
+    regel: "Stufe B. Quartalszahlen nur von Firmen mit über 10 Mrd. USD Börsenwert. Termine sind Fahrplan, nie Grund für einen Kandidaten." };
+}
+
+// ------------------------------------------------------------------ Verteilung
+export async function quellen(url: URL, secKopf: () => Promise<Record<string, string> | null>, htmlText: (h: string) => string) {
+  const p = (k: string) => String(url.searchParams.get(k) || "").trim();
+  const art = p("art");
+  const tage = Number(p("tage") || 0);
+  if (art === "maerkte") return await maerkte(p("q"));
+  if (art === "maerkte_top") return await maerkteTop();
+  if (art === "news") return await news(p("q"), tage || 7);
+  if (art === "edgar") return await edgar(p("q"), p("formen"), tage || 365, await secKopf(), htmlText);
+  if (art === "etf") return await etf(p("symbol"), p("sektor"));
+  if (art === "aufmerksamkeit") {
+    const kontakt = String((await secKopf())?.["User-Agent"] || "").replace("Trendwerk-Zeitung ", "");
+    return await aufmerksamkeit(p("artikel").split("|").filter(Boolean), /^[a-z]{2}$/.test(p("sprache")) ? p("sprache") : "en", kontakt);
+  }
+  if (art === "cot") return await cot(p("q"));
+  if (art === "notenbanken") return await notenbanken(tage || 14);
+  if (art === "termine") return await termine(tage || 10);
+  return { hinweis: "art: maerkte, maerkte_top, news, edgar, etf, aufmerksamkeit, cot, notenbanken oder termine" };
+}

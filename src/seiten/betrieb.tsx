@@ -14,18 +14,19 @@ const STATUS: Record<string, string> = { ok: "erledigt", teilweise: "teilweise",
 
 const QUELLE: Record<string, string> = {
   ok: "läuft", nicht_gebraucht: "heute nicht gebraucht", schluessel_fehlt: "ohne Schlüssel",
-  schluessel_abgelehnt: "Schlüssel abgelehnt", tageslimit: "Tageslimit erreicht", keine_antwort: "keine Antwort", leer: "ohne Daten",
+  schluessel_abgelehnt: "Schlüssel abgelehnt", tageslimit: "Tageslimit erreicht", limit: "Abruflimit erreicht", keine_antwort: "keine Antwort", leer: "ohne Daten",
 };
-// Reihenfolge und Beschriftung der Zweitquellen (werk/zweitquellen.py); fehlende Einträge stammen aus älteren Läufen
-const QUELLEN: [string, string][] = [["ezb_devisen", "EZB (Devisen)"], ["six", "SIX (Schweiz)"], ["cboe", "Cboe (S&P 500, VIX, US-Zins)"],
-  ["stoxx", "STOXX (Euro Stoxx 50)"], ["fred", "FRED (Nasdaq-100)"], ["massive", "Massive (US-Aktien)"], ["eodhd", "EODHD (Europa, Kanada)"],
-  ["stooq", "Stooq"], ["stooq_aktien", "Stooq"]];
+// Kursmodell (Statut 0.10, werk/kurse.py): je Markt eine Quelle, jede Reihe in sich geprüft
+const QUELLEN: [string, string][] = [["massive", "Massive (US-Aktien, jüngste Tage)"], ["ezb", "EZB (Devisen)"], ["yahoo", "Yahoo (übrige, Verlauf)"]];
+type QuelleStand = { tage?: number; titel?: number; reihen?: number; status?: string };
+const GRUND: Record<string, string> = { sprung: "Sprung über 20 %", kerze: "Hoch/Tief passt nicht", luecke: "Lücke" };
 
-function quelleText(q?: { geprueft?: number; status?: string }): string {
+function quelleText(q?: QuelleStand): string {
   if (!q) return "kein Stand";
-  const s = QUELLE[q.status || ""] || q.status || "kein Stand";
-  const n = q.geprueft ?? 0;
-  return q.status === "ok" ? `${n} ${n === 1 ? "Reihe" : "Reihen"} geprüft` : s;
+  if (q.status !== "ok") return QUELLE[q.status || ""] || q.status || "kein Stand";
+  if (q.titel !== undefined) return `${q.titel} Titel aus ${q.tage ?? 0} Handelstagen`;
+  const n = q.reihen ?? 0;
+  return `${n} ${n === 1 ? "Reihe" : "Reihen"}`;
 }
 
 export function Betrieb() {
@@ -33,8 +34,8 @@ export function Betrieb() {
   const [statut, setStatut] = useState<Statut | null>(null);
   const inKraft = daten.statut.find((s) => s.status === "in_kraft");
   const vorschlaege = daten.statut.filter((s) => s.status === "vorgeschlagen");
-  const dq = daten.stand.datenqualitaet as { stand?: string; reihen?: number; ohne_yahoo?: number; gegengeprueft?: number; abweichung_ueber_2_prozent?: number;
-    quellen?: Record<string, { geprueft?: number; status?: string }>; auffaellig?: { symbol: string; datum: string; abw: number; quelle: string }[] } | undefined;
+  const dq = daten.stand.datenqualitaet as { stand?: string; reihen?: number; ohne_yahoo?: number;
+    quellen?: Record<string, QuelleStand>; auffaellig?: { symbol: string; datum: string; grund?: string }[] } | undefined;
   const einsatz = (daten.einstellungen.einsatz_chf as Record<string, number>) || {};
   const [e, setE] = useState({ klein: String(einsatz.klein ?? ""), normal: String(einsatz.normal ?? ""), gross: String(einsatz.gross ?? "") });
   const [meldung, setMeldung] = useState("");
@@ -86,13 +87,13 @@ export function Betrieb() {
       </section>
 
       <div class="klapp-liste abstand-gross">
-        <Klapp titel="Datenqualität" vorschau={dq ? `${dq.gegengeprueft} von ${dq.reihen} Kursreihen mit Zweitquelle geprüft, ${dq.abweichung_ueber_2_prozent ? `${dq.abweichung_ueber_2_prozent} mit Abweichung über 2 %` : "keine Abweichung über 2 %"}` : "Noch kein Werk-Lauf"}>
+        <Klapp titel="Datenqualität" vorschau={dq ? `${dq.reihen} Kursreihen auf Plausibilität geprüft, ${dq.auffaellig?.length ? `${dq.auffaellig.length} auffällige Tage` : "nichts auffällig"}` : "Noch kein Werk-Lauf"}>
           {dq && <p class="meta">Stand {datum(dq.stand)}; {dq.ohne_yahoo} Reihen ohne Antwort von Yahoo.</p>}
           {dq?.quellen ? <ul class="zeilen abstand-o">{QUELLEN.filter(([k]) => dq.quellen![k]).map(([k, n]) =>
             <li key={k}><span>{n}</span><span>{quelleText(dq.quellen![k])}</span></li>)}</ul> : null}
           {dq?.auffaellig?.length ? <>
-            <h3 class="abstand-o">Abweichungen über 0.5 %</h3>
-            <ul class="zeilen">{dq.auffaellig.map((a) => <li key={a.symbol + a.datum}><span>{a.symbol}, {datum(a.datum)}, {a.quelle}</span><span>{a.abw > 0 ? "+" : ""}{a.abw.toFixed(2)} %</span></li>)}</ul>
+            <h3 class="abstand-o">Auffällige Tage (nicht als Beleg)</h3>
+            <ul class="zeilen">{dq.auffaellig.map((a) => <li key={a.symbol + a.datum}><span>{a.symbol}, {datum(a.datum)}</span><span>{GRUND[a.grund || ""] || a.grund || "–"}</span></li>)}</ul>
           </> : null}
         </Klapp>
         {q && <Klapp titel="Qualität der Redaktion" vorschau={`${anteil(q.halluzinationsrate)} der Aussagen beanstandet, ${q.haltungen_fehlend ? `${q.haltungen_fehlend} Haltungen fehlen` : "keine Haltung fehlt"}`}>
@@ -122,8 +123,7 @@ export function Betrieb() {
       </section>
 
       <QuellenSchluessel wirkung={{
-        massive: dq?.quellen?.massive?.status === "ok" ? `heute ${dq.quellen.massive.geprueft} Kursreihen gegengeprüft` : dq?.quellen?.massive ? quelleText(dq.quellen.massive) : null,
-        eodhd: dq?.quellen?.eodhd?.status === "ok" ? `heute ${dq.quellen.eodhd.geprueft} Kursreihen gegengeprüft (Gratis-Limit)` : dq?.quellen?.eodhd ? quelleText(dq.quellen.eodhd) : null,
+        massive: dq?.quellen?.massive ? quelleText(dq.quellen.massive) : null,
         sec: Object.keys(daten.insider || {}).length ? `Insider-Geschäfte für ${Object.keys(daten.insider!).length} US-Titel` : "Insider-Daten ab dem nächsten Abendlauf",
       }} />
 
@@ -157,14 +157,13 @@ function StatutBlatt({ s, zu }: { s: Statut; zu: () => void }) {
   );
 }
 
-// Schlüssel für die Zweitquellen der Kurse. Eingefügt wird hier, gelesen nur vom nächtlichen Werk-Lauf;
+// Schlüssel für die Datenquellen. Eingefügt wird hier, gelesen nur vom nächtlichen Werk-Lauf und der Schnittstelle;
 // die App zeigt danach nur noch, seit wann ein Schlüssel da ist.
-const SCHLUESSEL: { n: QuelleSchluessel; k: "massive" | "eodhd" | "sec"; name: string; wo: string; url: string }[] = [
+const SCHLUESSEL: { n: QuelleSchluessel; k: "massive" | "sec"; name: string; wo: string; url: string }[] = [
   { n: "massive_apikey", k: "massive", name: "Massive (US-Aktien)", wo: "Dashboard → Keys → «Copy to Clipboard»", url: "https://massive.com/dashboard/keys" },
-  { n: "eodhd_apikey", k: "eodhd", name: "EODHD (Europa, Kanada, SMI)", wo: "Dashboard → «API token» markieren und kopieren", url: "https://eodhd.com/cp/dashboard" },
   { n: "sec_kontakt", k: "sec", name: "Kontakt für die SEC", wo: "Regeln der SEC: Abrufe brauchen eine Absenderadresse, eine Wegwerfadresse genügt", url: "https://www.sec.gov/os/accessing-edgar-data" },
 ];
-function QuellenSchluessel({ wirkung }: { wirkung: Partial<Record<"massive" | "eodhd" | "sec", string | null>> }) {
+function QuellenSchluessel({ wirkung }: { wirkung: Partial<Record<"massive" | "sec", string | null>> }) {
   const [stand, setStand] = useState<{ massive?: string | null; eodhd?: string | null; sec?: string | null } | null>(null);
   const [wert, setWert] = useState<Record<string, string>>({});
   const [meldung, setMeldung] = useState("");
@@ -183,7 +182,7 @@ function QuellenSchluessel({ wirkung }: { wirkung: Partial<Record<"massive" | "e
   return (
     <section aria-labelledby="qs" class="abstand-gross">
       <h2 id="qs" class="abschnitt-titel">Schlüssel für Datenquellen</h2>
-      <p class="meta">Massive und EODHD prüfen die Kurse still gegen eine zweite Quelle. Mit der SEC-Adresse holt der Abendlauf Insider-Geschäfte deiner US-Titel; sie stehen im Positionsblatt. Gelesen werden die Schlüssel nur vom Abendlauf, angezeigt nie.</p>
+      <p class="meta">Massive liefert die jüngsten Schlusskurse aller US-Titel. Mit der SEC-Adresse holt der Abendlauf Insider-Geschäfte deiner US-Titel; sie stehen im Positionsblatt. Gelesen werden die Schlüssel nur vom Abendlauf, angezeigt nie.</p>
       {SCHLUESSEL.map((s) => (
         <form key={s.n} class="felder abstand-o" onSubmit={(e) => speichern(e, s.n)}>
           <label class="feld">{s.name}: {stand === null ? "…" : stand[s.k] ? `hinterlegt seit ${datum(stand[s.k]!)}${wirkung[s.k] ? `, ${wirkung[s.k]}` : ""}` : "fehlt"}

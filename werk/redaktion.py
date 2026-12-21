@@ -5,6 +5,8 @@
     TW_RK=<Schlüssel> python3 -m werk.redaktion suche Firmenname        gültiges Yahoo-Symbol finden (Archiv, sonst Yahoo)
                       python3 -m werk.redaktion kandidaten [--tief A B]  treiber.json und kandidaten.json prüfen (Grobauswahl, Tiefe)
     TW_RK=<Schlüssel> python3 -m werk.redaktion einreichungen [--text] SYM1 …   SEC: Kennzahlen, Einreichungen, mit --text die Texte
+    TW_RK=<Schlüssel> python3 -m werk.redaktion quellen ART [BEGRIFF …]  Quellen der Recherche (werk/recherche.py): lagebild, top, maerkte,
+                                                                         news, edgar, etf, aufmerksamkeit, cot, notenbanken, termine
                       python3 -m werk.redaktion treiber [T-0001]         offene Treiber (Lage) oder einer mit ganzem Verlauf (Schlüssel)
                       python3 -m werk.redaktion pruefen [--endgueltig]   Entwurf prüfen (ohne Schlüssel)
                       python3 -m werk.redaktion tokens autor claude-opus-5-5 123456
@@ -26,7 +28,7 @@ import sys
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import kursbild, netz
+from . import kursbild, netz, recherche
 from .kurse import zahl
 from .pruefen import pruefen as pruefe_entwurf
 
@@ -239,6 +241,10 @@ def befehl_kurse(a):
     return 0
 
 
+def befehl_quellen(a):
+    return recherche.befehl(netz, ORDNER, a)
+
+
 def befehl_suche(a):
     kursbild.suchen("redaktion", " ".join(a.begriff))
     return 0
@@ -302,6 +308,10 @@ def kandidaten_pruefen(k: dict, fakten: list, tj: dict | None = None, lage: dict
             F.append(f"{n}: fakten müssen auf fakten.json oder die Faktenbank zeigen")
         if not c.get("symbol") or not c.get("themen_etf"):
             F.append(f"{n}: symbol und themen_etf nötig")
+        if c.get("ordnung") not in (1, 2, 3):
+            F.append(f"{n}: ordnung 1, 2 oder 3 (wie direkt der Treiber wirkt, Statut 3a.1 Schritt 3)")
+        if not str(c.get("herkunft") or "").startswith(("etf:", "treiber")):
+            F.append(f"{n}: herkunft «etf:<Symbol>» (Universum aus quellen etf) oder «treiber» – nie eine Schlagzeile (Statut 3a.1 Schritt 5)")
     if not any(c.get("rolle") in ("zweite_reihe", "verlierer") for c in liste):
         F.append("kandidaten.json: mindestens ein Kandidat aus der zweiten Reihe (Zulieferer, Engpass) oder ein Verlierer des Treibers")
     for s in tief or []:
@@ -512,6 +522,14 @@ def main(argv=None):
     ei = sub.add_parser("einreichungen")
     ei.add_argument("--text", action="store_true", help="auch den Text der wichtigen 8-K und 6-K (Tiefenprüfung, offene Calls)")
     ei.add_argument("symbole", nargs="+")
+    qu = sub.add_parser("quellen")
+    qu.add_argument("art", choices=["lagebild", "top", "maerkte", "news", "edgar", "etf", "aufmerksamkeit", "cot", "notenbanken", "termine"])
+    qu.add_argument("begriff", nargs="*")
+    qu.add_argument("--tage", type=int, default=0)
+    qu.add_argument("--formen", default="")
+    qu.add_argument("--sektor", default="")
+    qu.add_argument("--sprache", default="en")
+    qu.add_argument("--aenderungen", action="store_true", help="Lagebild Mittwoch/Freitag: nur Änderungen seit der letzten Ausgabe")
     tr = sub.add_parser("treiber")
     tr.add_argument("id", nargs="?")
     pr = sub.add_parser("pruefen")
@@ -530,7 +548,7 @@ def main(argv=None):
     sv.add_argument("--version", required=True)
     sv.add_argument("--begruendung", required=True)
     a = p.parse_args(argv)
-    f = {"start": befehl_start, "kurse": befehl_kurse, "suche": befehl_suche, "kandidaten": befehl_kandidaten, "einreichungen": befehl_einreichungen, "treiber": befehl_treiber, "pruefen": befehl_pruefen, "tokens": befehl_tokens, "einreichen": befehl_einreichen,
+    f = {"start": befehl_start, "kurse": befehl_kurse, "suche": befehl_suche, "kandidaten": befehl_kandidaten, "einreichungen": befehl_einreichungen, "quellen": befehl_quellen, "treiber": befehl_treiber, "pruefen": befehl_pruefen, "tokens": befehl_tokens, "einreichen": befehl_einreichen,
          "ende": befehl_ende, "anlass": befehl_anlass, "statut-vorschlag": befehl_statut}[a.befehl]
     try:
         return f(a)

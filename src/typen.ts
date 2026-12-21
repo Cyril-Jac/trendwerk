@@ -16,7 +16,7 @@ export interface Ausgabe {
 
 export interface Fakt {
   id: string; ausgabe_id: string; aussage: string; typ: string; wert?: unknown; quelle_url: string; quelle_titel?: string | null;
-  quelle_datum?: string | null; stufe: "A" | "B" | "C"; original?: string | null; uebersetzung?: string | null; symbole: string[];
+  quelle_datum?: string | null; stufe: "A" | "B" | "C" | "D"; original?: string | null; uebersetzung?: string | null; symbole: string[];
 }
 
 export interface Ausfuehrung { typ: "markt" | "limit" | "kurs_bedingung" | "ereignis_bedingung"; limit?: number; richtung?: "ueber" | "unter"; kurs?: number; ereignis?: string; gueltig_bis?: string }

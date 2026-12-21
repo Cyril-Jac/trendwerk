@@ -24,40 +24,79 @@ Den Wert setzt du nur auf der Befehlszeile vor die Befehle, die ihn brauchen (`T
 ```bash
 TW_RK=<Wert> python3 -m werk.redaktion start --art ausgabe --neu
 ```
-Lies danach `/tmp/redaktion/statut.md` vollständig und `/tmp/redaktion/lage.md`.
+Lies danach `/tmp/redaktion/statut.md` vollständig und `/tmp/redaktion/lage.md`. Prüfe, dass `statut.md` die Fassung 0.10 oder neuer ist; die Schritte unten setzen sie voraus.
 
-## 2. Recherche in drei Stufen (Rolle Rechercheur, eigene Instanz, Modell sonnet)
-Die Tiefe gehört dorthin, wo entschieden wird: breit und knapp suchen, dann zwei Titel gründlich prüfen.
+## 2. Recherche: von der Lage zur Firma (Statut 3a)
+Die Reihenfolge ist fest: Bestand, Lagebild, Folgerung, Betroffenheit, eingepreist?, Kandidaten, Entscheid. Kandidaten kommen aus dem Bestand von Sektor- und Branchen-ETFs und aus den Treibern, nie aus Schlagzeilen oder daraus, welche Firma am häufigsten genannt wird. Die Quellen holst du mit `quellen` (die Rollen rufen keine Adressen selbst ab); welche Information woher kommt:
 
-**Auftrag A (Treiber und Grobauswahl).** Starte einen Unteragenten mit `model: "sonnet"`. Auftrag: den Text von `/tmp/tw/redaktion/rollen/rechercheur.md` befolgen, Auftrag A, Arbeitsordner `/tmp/redaktion`, dazu deine Hinweise: welche offenen Calls, Fahrplan-Punkte und fälligen Treiber besonders zu prüfen sind (aus `lage.md`) und die Lücken, die du siehst. Gib keine Firmen vor; Kandidaten leitet der Rechercheur aus Treibern ab, nicht aus dem Terminkalender. Prüfe danach:
+| Information | Quelle | Befehl | Art |
+|---|---|---|---|
+| Zinsen, Kurve, Inflation, Arbeitsmarkt, Kreditaufschläge | FRED (Datenfakten in `lage.md`) | – | A/B |
+| Entscheide und Texte der Notenbanken | Fed, EZB, SNB, BoJ, BoE direkt | `quellen notenbanken` | A |
+| Nächster Zinsschritt, Zölle, Geopolitik, Wahlen | Polymarket und Kalshi | `quellen maerkte "<englischer Begriff>"` | B |
+| Was gerade Geld und Aufmerksamkeit anzieht | Prognosemärkte nach Umsatz 24 h; Wikipedia-Seitenaufrufe | `quellen top`, `quellen aufmerksamkeit <Artikel>` | D |
+| Nachrichtenlage weltweit (65 Sprachen) | GDELT | `quellen news '<Suche>'` | C (Artikel selbst zitieren) |
+| Kurse, Sektor- und Länder-ETFs, Rohstoffe, Devisen | Archiv: Massive (US), EZB (Devisen), Yahoo (übrige) | `kurse` | A/B |
+| Welche Firmen zu einem Sektor gehören (Universum) | Bestand der SPDR-Sektor- und Branchen-ETFs (USA, Europa, Welt) | `quellen etf <Symbol> [--sektor …]` | A |
+| Zahlen und Bewertung von US-Firmen | SEC XBRL und Einreichungen | `einreichungen` | A |
+| Garantien, Kunden, Lieferanten, Rechtsfälle | SEC-Volltextsuche (Prüfung, nicht Ideensuche) | `quellen edgar '"<Wortgruppe>"'` | A |
+| Insider | Form 4 (Datenfakten in `lage.md`) | – | A |
+| Positionierung der Spekulanten | CFTC Commitments of Traders | `quellen cot "<Markt>"` | B |
+| Quartalszahlen und Konjunkturdaten der nächsten Tage | Nasdaq-Kalender | `quellen termine` | C |
+| Branchendaten (Preise, Kapazitäten) | Fachdienste | Websuche des Rechercheurs | C |
+
+Gesperrt als Faktenquelle: Aggregatoren, SEO- und KI-Textseiten (Liste in `werk/recherche.py`, die Prüfung lehnt sie ab) und Kursziele als Begründung.
+
+**2.0 Lagebild.** Montag das ganze, Mittwoch und Freitag nur die Änderungen:
+```bash
+TW_RK=<Wert> python3 -m werk.redaktion quellen lagebild            # Montag
+TW_RK=<Wert> python3 -m werk.redaktion quellen lagebild --aenderungen   # Mittwoch, Freitag
+```
+Ergebnis: `/tmp/redaktion/lagebild.md`. Hol zusätzlich die Prognosemärkte zu den offenen Treibern und den Themen, die das Lagebild zeigt (`quellen maerkte`, englische Begriffe), und die Positionierung, wo Rohstoffe, Zinsen oder Devisen tragen (`quellen cot`).
+
+**2.1 Auftrag A1 (Bestand, Lage, Folgerung, Betroffenheit).** Starte einen Unteragenten mit `model: "sonnet"`. Auftrag: den Text von `/tmp/tw/redaktion/rollen/rechercheur.md` befolgen, Auftrag A1, Arbeitsordner `/tmp/redaktion`, dazu deine Hinweise: welche offenen Calls, Fahrplan-Punkte und fälligen Treiber besonders zu prüfen sind (aus `lage.md`) und die Lücken, die du siehst. Gib keine Firmen vor. Ergebnis: `fakten.json`, `treiber.json` und `sektoren.json` (betroffene Sektoren erster, zweiter und dritter Ordnung mit ETF, Begriffe für Märkte und Nachrichten).
+
+**2.2 Eingepreist? und Universum.** Für jeden Sektor in `sektoren.json`: Kurse des Sektor-ETFs zusammen mit der Welt holen (die Bewegung gegen die Welt steht dann in `kurse.md`), den Bestand als Universum, und was der Rechercheur an Begriffen nennt:
+```bash
+TW_RK=<Wert> python3 -m werk.redaktion kurse IUSQ.DE XSD XLK …
+TW_RK=<Wert> python3 -m werk.redaktion quellen etf XSD
+TW_RK=<Wert> python3 -m werk.redaktion quellen etf SPEU --sektor Financials
+TW_RK=<Wert> python3 -m werk.redaktion quellen maerkte "<Begriff>"
+TW_RK=<Wert> python3 -m werk.redaktion quellen news '"<Wortgruppe>" sourcelang:english'
+```
+Hat sich ein Sektor erster Ordnung schon deutlich vor der Welt bewegt, ist die erste Ordnung eingepreist: Der Rechercheur sucht dann in der zweiten und dritten Ordnung.
+
+**2.3 Auftrag A2 (Grobauswahl).** An denselben Rechercheur (SendMessage): Auftrag A2 mit `quellen.md` und `kurse.md`. Fünf bis acht Kandidaten aus dem Universum oder aus einem Treiber, jeder mit Treiber, Ordnung und Rolle. Prüfe danach:
 ```bash
 python3 -m werk.redaktion kandidaten
 ```
-Meldet der Befehl Mängel (Treiber, Rolle, Wirkung, Belege, zweite Reihe), geht die Liste an denselben Rechercheur zurück (SendMessage), bis sie vollständig ist. Ein Kandidat ohne Treiber fliegt raus.
+Meldet der Befehl Mängel (Treiber, Rolle, Wirkung, Belege, zweite Reihe), geht die Liste an denselben Rechercheur zurück, bis sie vollständig ist. Ein Kandidat ohne Treiber fliegt raus.
 
-**Kurse und Kennzahlen** für alle Kandidaten, ihre Themen-ETFs und alle offenen Calls mit ihren Themen-ETFs (höchstens 30 Symbole), danach die Kennzahlen aus den Berichten bei der US-Börsenaufsicht für die Kandidaten ohne Börsenendung (ohne Text, höchstens 12):
+**Kurse, Kennzahlen, Aufmerksamkeit** für alle Kandidaten, ihre Themen-ETFs und alle offenen Calls mit ihren Themen-ETFs (höchstens 30 Symbole), danach die Kennzahlen bei der US-Börsenaufsicht für die Kandidaten ohne Börsenendung (höchstens 12) und die Seitenaufrufe der Kandidaten (Wikipedia-Titel, höchstens 8):
 ```bash
 TW_RK=<Wert> python3 -m werk.redaktion kurse SYMBOL1 SYMBOL2 …
 TW_RK=<Wert> python3 -m werk.redaktion einreichungen SYMBOL1 SYMBOL2 …
+TW_RK=<Wert> python3 -m werk.redaktion quellen aufmerksamkeit Firma_A Firma_B …
 ```
-Meldet `kurse` für ein Symbol «keine Kurse», ist es meist veraltet (Umbenennung, neue Titelgattung). Such das gültige Symbol über den Namen und hol dessen Kurse; erst wenn auch die Suche nichts Handelbares findet, gilt der Titel als nicht handelbar:
+Meldet `kurse` für ein Symbol «keine Kurse», ist es meist veraltet (Umbenennung, neue Titelgattung). Such das gültige Symbol über den Namen; ausserhalb der USA nennt der ETF-Bestand nur das lokale Kürzel, das Yahoo-Symbol findest du ebenso:
 ```bash
 TW_RK=<Wert> python3 -m werk.redaktion suche Firmenname
 ```
-Meldet `einreichungen`, dass die SEC nicht erreichbar oder nicht eingerichtet ist, geht der Lauf ohne weiter; das ist eine Lücke, kein Grund zu warten.
+Meldet `einreichungen` oder eine Quelle, dass sie nicht erreichbar ist, geht der Lauf ohne weiter; das ist eine Lücke, kein Grund zu warten.
 
-**Auswahl.** Du wählst aus der Grobauswahl die **zwei** Titel für die Tiefenprüfung: die, bei denen der Treiber am stärksten auf die Firma wirkt und der Kurs (`kurse.md`, Kennzahlen) am wenigsten davon zu zeigen scheint. Das ist eine Auswahl, kein Urteil über Kauf; das Urteil fällt der Autor. Hol für diese zwei und die offenen Calls ohne Börsenendung den Text der wichtigen Einreichungen (höchstens sechs Symbole):
+**Auswahl.** Du wählst aus der Grobauswahl die **zwei** Titel für die Tiefenprüfung: die, bei denen der Treiber am stärksten auf die Firma wirkt und der Kurs (`kurse.md`, Kennzahlen) am wenigsten davon zu zeigen scheint. Das ist eine Auswahl, kein Urteil über Kauf; das Urteil fällt der Autor. Hol für diese zwei und die offenen Calls ohne Börsenendung den Text der wichtigen Einreichungen (höchstens sechs Symbole) und such in den Einreichungen nach dem, was eine These brechen kann (Garantien, grösster Kunde, Abnahmeverpflichtungen):
 ```bash
 TW_RK=<Wert> python3 -m werk.redaktion einreichungen --text SYMBOL1 SYMBOL2 …
+TW_RK=<Wert> python3 -m werk.redaktion quellen edgar '"<Firma>" "guarantee"' --formen 8-K,10-Q,10-K --tage 365
 ```
 
-**Auftrag B (Tiefenprüfung).** An denselben Rechercheur (SendMessage), sonst eine neue Instanz mit Verweis auf die vorhandenen Dateien: Auftrag B für die zwei Titel, mit `kurse.md` und `einreichungen.md`. Prüfe danach:
+**2.4 Auftrag B (Tiefenprüfung).** An denselben Rechercheur (SendMessage), sonst eine neue Instanz mit Verweis auf die vorhandenen Dateien: Auftrag B für die zwei Titel, mit `kurse.md`, `einreichungen.md` und `quellen.md`. Prüfe danach:
 ```bash
 python3 -m werk.redaktion kandidaten --tief SYMBOL1 SYMBOL2
 ```
 bis keine Mängel mehr gemeldet werden. Hol Kurse nach, wenn neue Symbole dazugekommen sind.
 
-Notiere die Tokenzahl aus den Ergebnissen des Unteragenten (Summe beider Aufträge):
+Notiere die Tokenzahl aus den Ergebnissen des Unteragenten (Summe aller Aufträge):
 ```bash
 python3 -m werk.redaktion tokens rechercheur claude-sonnet-5-5 <Tokens>
 ```
@@ -85,7 +124,9 @@ bis keine Fehler mehr da sind. Tokens notieren.
 Lies den fertigen Entwurf einmal ganz. Prüfe nur diese Dinge:
 - **Widersprüche:** Sagt er etwas anderes als frühere Ausgaben (`lage.md`), ohne es zu erklären? Dann zurück an den Autor.
 - **Statut:** Pflicht zur Haltung, bester Kandidat mit klarem Ja oder Nein, keine Tatsache ohne Beleg.
-- **Kandidaten:** Steht bei jedem geprüften Kandidaten der Treiber (künftiges Ereignis oder Trend) vorne, und nicht ein Termin für Quartalszahlen? Sonst zurück an den Autor.
+- **Kandidaten:** Steht bei jedem geprüften Kandidaten der Treiber (künftiges Ereignis oder Trend) vorne, und nicht ein Termin für Quartalszahlen? Kommt er aus dem Universum oder einem Treiber, nicht aus einer Schlagzeile? Sonst zurück an den Autor.
+- **Stimme und Zahlen:** Ich-Form ohne «wir»; Zahlen nur, wo sie das Urteil tragen (die Prüfung meldet zu dichte Abschnitte als Hinweis). Sonst zurück an den Autor.
+- **Prognosemärkte:** Steht bei Treibern und Szenarien mit Prognosemarkt die eigene Wahrscheinlichkeit des Autors neben dem Marktwert, mit Begründung, wo er abweicht?
 - **Treiber:** Sind die fälligen Treiber geschlossen oder begründet verlängert, die neuen aus `treiber.json`, an denen ein Kandidat hängt, übernommen, und hat jeder ein eigenes Urteil zur Wahrscheinlichkeit? Die Prüfung `pruefen` meldet das Formale; du prüfst, ob es stimmt.
 Du änderst keinen Inhalt selbst.
 
