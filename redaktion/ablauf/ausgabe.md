@@ -73,7 +73,7 @@ Hat sich ein Sektor erster Ordnung schon deutlich vor der Welt bewegt, ist die e
 ```bash
 python3 -m werk.redaktion kandidaten
 ```
-Meldet der Befehl Mängel (Treiber, Rolle, Wirkung, Belege, zweite Reihe), geht die Liste an denselben Rechercheur zurück, bis sie vollständig ist. Ein Kandidat ohne Treiber fliegt raus.
+Meldet der Befehl Mängel (Treiber, Rolle, Wirkung, Belege, zweite Reihe), geht die Liste an denselben Rechercheur zurück, bis sie vollständig ist. Ein Kandidat ohne Treiber fliegt raus. Ein Titel, den die Zeitung zuletzt verworfen hat (`lage.md`, «Schon geprüfte Kandidaten»), kommt nur mit `neu_seit` wieder auf die Liste; für die Tiefenprüfung ziehst du bei gleicher Stärke den neuen Titel vor.
 
 **Kurse, Kennzahlen, Aufmerksamkeit** für alle Kandidaten, ihre Themen-ETFs und alle offenen Calls mit ihren Themen-ETFs (höchstens 30 Symbole), danach die Kennzahlen bei der US-Börsenaufsicht für die Kandidaten ohne Börsenendung (höchstens 12) und die Seitenaufrufe der Kandidaten (Wikipedia-Titel, höchstens 8):
 ```bash
@@ -117,11 +117,16 @@ Bei Fehlern geht der Entwurf an den Autor zurück, bis keine mehr da sind.
 Unteragent mit `subagent_type: "tw-gegenleser"` (Modell opus), Arbeitsordner `/tmp/redaktion`. Ergebnis `einwaende.json`. Dann zurück an den Autor: jeden Einwand in `gegenlesung` beantworten, wo nötig ändern, `pruefen` erneut. Tokens notieren (`tokens gegenleser …`, `tokens autor …`).
 
 ## 5. Fakten prüfen (Rolle Faktenprüfer, eigene Instanz, Modell sonnet)
-Unteragent mit `subagent_type: "tw-faktenpruefer"` (Modell sonnet), Arbeitsordner `/tmp/redaktion`. Ergebnis `faktenpruefung.json`. Beanstandete Aussagen gehen an den Autor: streichen oder neu belegen. Dann
+Unteragent mit `subagent_type: "tw-faktenpruefer"` (Modell sonnet), Arbeitsordner `/tmp/redaktion`. Halte vorher den Entwurf fest, wie er ihn bekommt:
 ```bash
+python3 -m werk.redaktion faktencheck
+```
+Ergebnis `faktenpruefung.json`. Beanstandete Aussagen gehen an den Autor: streichen oder neu belegen. Dann prüfst du, was sich dabei geändert hat:
+```bash
+python3 -m werk.redaktion nachpruefung
 python3 -m werk.redaktion pruefen --endgueltig
 ```
-bis keine Fehler mehr da sind. Tokens notieren.
+Nennt `nachpruefung` Sätze, gehen sie an denselben Faktenprüfer (SendMessage: «Nachprüfung, Sätze in `nachpruefung.json`»); er beurteilt nur diese. Wiederhole die beiden Befehle, bis keine Fehler mehr da sind. Jede Korrektur nach der Faktenprüfung ist ein neuer Satz: Der Autor ändert darum nur, was beanstandet ist. Tokens notieren.
 
 ## 6. Chefredaktion
 Lies den fertigen Entwurf einmal ganz. Prüfe nur diese Dinge:
@@ -130,7 +135,7 @@ Lies den fertigen Entwurf einmal ganz. Prüfe nur diese Dinge:
 - **Kandidaten:** Steht bei jedem geprüften Kandidaten der Treiber (künftiges Ereignis oder Trend) vorne, und nicht ein Termin für Quartalszahlen? Kommt er aus dem Universum oder einem Treiber, nicht aus einer Schlagzeile? Sonst zurück an den Autor.
 - **Stimme und Zahlen:** Ich-Form ohne «wir»; Zahlen nur, wo sie das Urteil tragen (die Prüfung meldet zu dichte Abschnitte als Hinweis). Sonst zurück an den Autor.
 - **Prognosemärkte:** Steht bei Treibern und Szenarien mit Prognosemarkt die eigene Wahrscheinlichkeit des Autors neben dem Marktwert, mit Begründung, wo er abweicht?
-- **Treiber:** Sind die fälligen Treiber geschlossen oder begründet verlängert, die neuen aus `treiber.json`, an denen ein Kandidat hängt, übernommen, und hat jeder ein eigenes Urteil zur Wahrscheinlichkeit? Die Prüfung `pruefen` meldet das Formale; du prüfst, ob es stimmt.
+- **Treiber:** Sind die fälligen Treiber geschlossen oder begründet verlängert, die neuen aus `treiber.json`, an denen ein Kandidat hängt, übernommen, und hat jeder ein eigenes Urteil zur Wahrscheinlichkeit, und ist der passende Prognosemarkt verknüpft (dieselbe Frage, nicht nur dasselbe Thema)? Die Prüfung `pruefen` meldet das Formale; du prüfst, ob es stimmt.
 Du änderst keinen Inhalt selbst.
 
 ## 7. Veröffentlichen

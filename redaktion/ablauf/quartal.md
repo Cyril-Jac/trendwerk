@@ -16,7 +16,7 @@ TW_RK=<Wert> python3 -m werk.redaktion start --art quartal --neu
 Unteragent mit `subagent_type: "tw-ombudsmann"` (Modell opus), Arbeitsordner `/tmp/redaktion`. Er liest `lage.json` (Zeugnis unter `zeugnis`, alle Calls) und schreibt `entwurf.json` (Art `quartal`) und, falls nötig, `statut_vorschlag.md`.
 
 ## 3. Prüfen
-Faktenprüfer (Unteragent, `subagent_type: "tw-faktenpruefer"`): Stimmen alle Zahlen mit `lage.json` überein? Ergebnis `faktenpruefung.json`. Dann `python3 -m werk.redaktion pruefen --endgueltig` bis fehlerfrei.
+Faktenprüfer (Unteragent, `subagent_type: "tw-faktenpruefer"`): Stimmen alle Zahlen mit `lage.json` überein? Vorher `python3 -m werk.redaktion faktencheck`, Ergebnis `faktenpruefung.json`, nach Korrekturen `python3 -m werk.redaktion nachpruefung` und die genannten Sätze nochmals an ihn. Dann `python3 -m werk.redaktion pruefen --endgueltig` bis fehlerfrei.
 
 ## 4. Veröffentlichen
 ```bash

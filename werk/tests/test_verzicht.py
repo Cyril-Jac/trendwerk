@@ -31,6 +31,11 @@ def test_verzicht_text_ohne_messung():
 
 
 def test_verzicht_text_aus_sicht_der_aktie():
-    z = {"n_calls": 2, "ausgefuehrt": 2, "seit": "2026-12-09", "alle": {"mittel_relativ_welt": -0.039, "trefferquote": 0.5}}
+    z = {"n_calls": 2, "ausgefuehrt": 2, "seit": "2026-12-09", "alle": {"mittel_relativ_welt": -0.039, "trefferquote": 0.5},
+         "schwelle": {"geschlossen": 10}, "geschlossen": {"n": 0, "mittel_relativ_welt": None}}
     t = verzicht_text(z)
-    assert "+3,9 %" in t and "1 von 2" in t and "zu vorsichtig" in t
+    assert "+3,9 %" in t and "1 von 2" in t
+    # Aus zwei Verzichten nach wenigen Tagen folgt nichts über die Vorsicht der Redaktion
+    assert "zu vorsichtig" not in t and "ab 10 abgelaufenen Verzichten" in t
+    z["geschlossen"] = {"n": 12, "mittel_relativ_welt": -0.04}
+    assert "zu vorsichtig" in verzicht_text(z)

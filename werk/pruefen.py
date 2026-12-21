@@ -8,6 +8,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 
+from .belege import prognosemarkt, rechner, schwach
 from .recherche import gesperrt
 
 ARTEN = {"ausgabe", "eilmeldung", "these", "quartal"}
@@ -17,7 +18,7 @@ BELEG = re.compile(r"\[(F\d{1,4}|F-[A-Z]-\d{4}-\d{2}-\d{2}(?:-\d+)?-\d+|D:[A-Z]+
 TREIBER_MARKE = re.compile(r"\[T-?\d{1,4}\]")
 ROLLEN = {"profiteur", "verlierer", "zweite_reihe"}
 MAX_OFFENE_TREIBER = 20
-ZAHL = re.compile(r"(?<![\w.,])[-+−]?\d{1,3}(?:['’\s]\d{3})*(?:[.,]\d+)?(?:\s?%|\s?Prozent| Mrd\.?| Mio\.?)?")
+ZAHL = re.compile(r"(?<![\w.,])[-+−]?(?:\d{1,3}(?:['’\s]\d{3})+(?!\d)|\d+)(?:[.,]\d+)?(?:\s?%|\s?Prozent| Mrd\.?| Mio\.?)?")
 DATUM = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 MIN_BEGRUENDUNG = 60
 
@@ -96,6 +97,18 @@ def treiber_pruefen(e: dict, lage: dict, lokale: dict, alte: dict, heute: str, F
                 F.append(f"treiber {k}: Beleg {b} nicht in der Faktenbank der Lage")
             elif re.match(r"^F\d", str(b)) and b not in lokale:
                 F.append(f"treiber {k}: Beleg {b} fehlt in fakten.json")
+        # Nennt der Treiber einen Prognosemarkt als Beleg, entscheidet der Autor, ob die Zeitung ihn verfolgt: markt oder ausdrücklich null
+        if art != "schluss" and "markt" not in x and not (offen.get(x.get("id")) or {}).get("markt"):
+            pm = [b for b in x.get("fakten") or [] if prognosemarkt((lokale.get(b) or alte.get(b) or {}).get("quelle_url"))]
+            if pm:
+                F.append(f"treiber {k}: {', '.join(pm)} nennt einen Prognosemarkt; markt setzen (url, auspraegung, frage) oder null, "
+                         "wenn er nicht dieselbe Frage stellt")
+        mk = x.get("markt")
+        if mk is not None and not (isinstance(mk, dict) and (mk.get("slug") or prognosemarkt(mk.get("url")))):
+            F.append(f"treiber {k}: markt braucht die url bei Polymarket oder Kalshi (dazu auspraegung und frage) oder null")
+        elif mk and rechner(mk.get("url")) == "kalshi.com" and not _t(mk.get("auspraegung")):
+            F.append(f"treiber {k}: Kalshi führt mehrere Termine oder Ausprägungen je Serie; auspraegung nennen (z. B. «Before Jul 1, 2027», "
+                     "passend zum bis des Treibers)")
         if art == "neu":
             if not re.match(r"^T\d{1,3}$", str(x.get("lokal") or "")):
                 F.append("neuer Treiber ohne lokale Kennung T1, T2 …")
@@ -114,6 +127,9 @@ def treiber_pruefen(e: dict, lage: dict, lokale: dict, alte: dict, heute: str, F
         else:
             if x.get("id") not in offen:
                 F.append(f"Treiber {x.get('id')}: unbekannt oder nicht offen")
+            elif art == "aenderung" and "markt" not in x and offen[x["id"]].get("markt_stand") == "abgelaufen":
+                F.append(f"Treiber {x['id']}: der verknüpfte Prognosemarkt ist abgelaufen; markt neu setzen (url, auspraegung, frage) "
+                         "oder null, wenn keiner passt")
             if x.get("id") in gesehen:
                 F.append(f"Treiber {x.get('id')} doppelt")
             gesehen.add(x.get("id"))
@@ -134,8 +150,74 @@ def treiber_pruefen(e: dict, lage: dict, lokale: dict, alte: dict, heute: str, F
             H.append("treiber fehlt: Welche Treiber haben sich bewegt, welche sind neu, welche fällig?")
 
 
+# Punkte, die keinen Satz beenden: «37,5 Mrd. USD», «am 3. Januar», «z. B. Micron»
+KEIN_ENDE = re.compile(r"(?:\b(?:Mrd|Mio|Bio|Tsd|Nr|Dr|Prof|St|ca|bzw|vs|Inc|Corp|Co|Ltd|resp|Abs|Art)|\b[a-zA-Z]|\bS\.p\.A|\bN\.V)\.$")
+ORDNUNG = re.compile(r"\b\d{1,2}\.$")
+NACH_ORDNUNG = re.compile(r"(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|Quartal|Halbjahr|Jahrhundert)\b")
+TRENNER = re.compile(r"(?<=[.!?])((?:\s*\[[^\]\s]+\])*)\s+(?=[-*]*\s*[A-ZÄÖÜ«\"(])|\n\s*\n|\n(?=- )")
+
+
 def saetze(text: str) -> list[str]:
-    return [s.strip() for s in re.split(r"(?<=[.!?])\s+(?=[A-ZÄÖÜ«\"(])", text) if s.strip()]
+    aus, start = [], 0
+    for m in TRENNER.finditer(text or ""):
+        kopf, rest = text[start:m.start()], text[m.end():]
+        if "\n" not in m.group(0) and (KEIN_ENDE.search(kopf) or (ORDNUNG.search(kopf) and NACH_ORDNUNG.match(rest))):
+            continue
+        aus.append(text[start:m.start()] + (m.group(1) or ""))
+        start = m.end()
+    aus.append((text or "")[start:])
+    return [s.strip() for s in aus if s.strip()]
+
+
+def _glatt(s: str) -> str:
+    """Satz ohne Belegmarken, Hervorhebung und doppelte Leerzeichen, zum Vergleichen."""
+    return re.sub(r"\s+", " ", re.sub(r"\*+", "", BELEG.sub("", s or ""))).replace(" .", ".").replace(" ,", ",").strip().lower()
+
+
+def tatsachensaetze(e: dict) -> list[tuple[str, str]]:
+    """Sätze mit Belegmarke oder Zahl, je Wortlaut einmal, mit ihrer Stelle."""
+    aus, da = [], set()
+    for stelle, t in texte(e):
+        for s in saetze(t):
+            g = _glatt(s)
+            if len(g) >= 25 and g not in da and (BELEG.search(s) or re.search(r"\d", g)):
+                da.add(g)
+                aus.append((stelle, s))
+    return aus
+
+
+def ungeprueft(e: dict, geprueft: dict, faktenpruefung: dict | None) -> list[tuple[str, str]]:
+    """Tatsachensätze, die seit der Faktenprüfung neu oder anders sind und die der Faktenprüfer noch nicht beurteilt hat."""
+    alt = {_glatt(s) for _, s in tatsachensaetze(geprueft)}
+    urteile = [g for g in (_glatt(a.get("satz")) for a in (faktenpruefung or {}).get("aussagen") or []) if len(g) >= 25]
+    return [(st, s) for st, s in tatsachensaetze(e)
+            if (g := _glatt(s)) not in alt and not any(g in u or u in g for u in urteile)]
+
+
+def zahl_gegen_beleg(e: dict, fakten: dict, kurse: dict, lage: dict) -> list[str]:
+    """Hinweise für den Faktenprüfer: Zahlen in einem Satz mit Belegmarke, die in keinem der genannten Belege stehen."""
+    eigene = [float(x["wahrscheinlichkeit"]) * 100 for x in list(lage.get("treiber") or []) + list(e.get("treiber") or [])
+              if isinstance(x.get("wahrscheinlichkeit"), (int, float))]
+    for c in list(lage.get("offene_calls") or []) + list(e.get("calls") or []):
+        eigene += [float(v) for v in list((c.get("ausfuehrung") or {}).values()) + list((c.get("ausstieg") or {}).values()) if isinstance(v, (int, float))]
+    aus = []
+    for stelle, t in texte(e):
+        for s in saetze(t):
+            marken = [m.group(1) for m in BELEG.finditer(s)]
+            zit = [fakten[b] for b in marken if b in fakten]
+            if not zit or any(b.startswith("D:") for b in marken) or re.search(r"[Rr]echnung|rechne|[Nn]ach meine", s):
+                continue
+            da = list(eigene)
+            for f in zit:
+                da += zahlen_in(" ".join(str(f.get(k) or "") for k in ("aussage", "original", "uebersetzung")))
+                w = f.get("wert")
+                da += [float(v) for v in (w.values() if isinstance(w, dict) else [w]) if isinstance(v, (int, float))]
+            for z in zahlen_in(BELEG.sub("", s)):
+                if abs(z) <= 12 or 1900 <= abs(z) <= 2100 or re.search(rf"\b{z:g}\.\s*(?:{NACH_ORDNUNG.pattern[3:-3]}|und|bis|\d)", s) or any(_nah(z, x) for x in da):
+                    continue
+                aus.append(f"{stelle}: Zahl {z:g} steht in keinem der genannten Belege {', '.join(marken)}: «{BELEG.sub('', s)[:120]}»")
+                break
+    return aus
 
 
 def zahlen_in(text: str) -> list[float]:
@@ -152,8 +234,8 @@ def zahlen_in(text: str) -> list[float]:
 
 
 def pruefen(e: dict, lage: dict, kurse: dict, fakten: list[dict], heute: str, endgueltig: bool = False,
-            faktenpruefung: dict | None = None) -> dict:
-    """e: Entwurf. lage: Antwort von /redaktion/lage. kurse: {symbol: Kursbild}. fakten: Fakten des Rechercheurs.
+            faktenpruefung: dict | None = None, geprueft: dict | None = None) -> dict:
+    """geprueft: Entwurf, wie ihn der Faktenprüfer bekam (für die Nachprüfung geänderter Sätze). e: Entwurf. lage: Antwort von /redaktion/lage. kurse: {symbol: Kursbild}. fakten: Fakten des Rechercheurs.
     Rückgabe: {fehler: [...], hinweise: [...], kennzahlen: {...}}"""
     F, H = [], []
     art = e.get("art")
@@ -317,6 +399,16 @@ def pruefen(e: dict, lage: dict, kurse: dict, fakten: list[dict], heute: str, en
                     H.append(f"{stelle}: Zahl {z:g} ohne Beleg im Satz «{s[:110]}»")
                     break
 
+    H += zahl_gegen_beleg(e, {**alte, **{k: f for k, f in lokale.items() if k}}, kurse, lage)[:20]
+
+    # ---------- Tragende Aussagen auf unbekannten Seiten (Hinweis; das Urteil bleibt frei)
+    tragend = {m.group(1) for m in BELEG.finditer((bk or {}).get("begruendung") or "")} | {b for c in calls_neu.values() for b in c.get("fakten") or []}
+    for b in sorted(tragend):
+        f = lokale.get(b) or alte.get(b) or {}
+        if schwach(f):
+            H.append(f"{b} trägt das Urteil zum besten Kandidaten oder einen Call, steht aber nur bei {rechner(f.get('quelle_url'))}: "
+                     "im Text als schwach belegt kennzeichnen oder auf einen besseren Beleg stützen")
+
     # ---------- Faktenprüfung
     kz = {"haltungen_noetig": noetig, "haltungen_fehlend": fehlend, "kandidat_klar": kandidat_klar,
           "fakten": len(fakten), "belege_im_text": len(verwendet)}
@@ -332,6 +424,12 @@ def pruefen(e: dict, lage: dict, kurse: dict, fakten: list[dict], heute: str, en
                 s = (a.get("satz") or "").strip()
                 if len(s) >= 25 and s in volltext:
                     F.append(f"Vom Faktenprüfer beanstandet und noch im Text: «{s[:120]}»")
+            if geprueft:
+                offen_s = ungeprueft(e, geprueft, faktenpruefung)
+                kz["saetze_nachgeprueft"] = len({_glatt(s) for _, s in tatsachensaetze(e)} - {_glatt(s) for _, s in tatsachensaetze(geprueft)}) - len(offen_s)
+                if offen_s:
+                    F.append(f"{len(offen_s)} Sätze sind seit der Faktenprüfung neu oder geändert und ungeprüft: «nachpruefung» ausführen "
+                             "und an den Faktenprüfer geben")
     elif endgueltig:
         F.append("faktenpruefung.json fehlt – ohne Faktenprüfung keine Veröffentlichung")
     return {"fehler": F, "hinweise": H, "kennzahlen": kz}
@@ -429,6 +527,8 @@ def _call_pruefen(k, c, kurse, lokale, alte, heute, F, H):
     for b in belege:
         if b not in lokale and b not in alte:
             F.append(f"{k}: Fakt {b} unbekannt")
+    if belege and c.get("faktenlage") != "spekulation" and all(schwach(lokale.get(b) or alte.get(b) or {}) for b in belege):
+        F.append(f"{k}: alle Belege stehen nur auf unbekannten Seiten – eine bessere Quelle nennen oder faktenlage «spekulation»")
     if belege and all((lokale.get(b) or alte.get(b) or {}).get("stufe") == "D" for b in belege):
         F.append(f"{k}: nur Quellen der Stufe D (Aufmerksamkeit) – sie tragen keinen Call")
 

@@ -21,6 +21,7 @@ def sec_kopf(kontakt: str | None = None) -> dict | None:
     return {"User-Agent": ua} if "@" in ua else None
 CODES = {"P": "Kauf", "S": "Verkauf", "A": "Zuteilung", "M": "Ausübung", "F": "Steuerabzug", "G": "Schenkung"}
 GAMMA = "https://gamma-api.polymarket.com"
+KALSHI = "https://api.elections.kalshi.com/trade-api/v2"
 
 # Makroreihen für die Lage der Redaktion (fredgraph.csv, ohne Schlüssel)
 FRED_REIHEN = {
@@ -170,3 +171,59 @@ def suche_lesen(d, thema, suche, min_liq=0, pro_suche=3):
                 kand.append(z)
     kand.sort(key=lambda k: -k['volumen_usd'])
     return kand[:pro_suche]
+
+
+def _passend(maerkte, name, frage, markt):
+    """Der Markt zur genannten Ausprägung (z. B. «Marine Le Pen») und, wenn das nicht reicht, zur genannten Frage (Kalshi führt
+    dieselbe Ausprägung für mehrere Termine). Bleibt es mehrdeutig: None. Lieber kein Wert als der Wert einer anderen Frage."""
+    a, f = (str(markt.get(k) or '').strip().lower() for k in ('auspraegung', 'frage'))
+    if a:
+        maerkte = [m for m in maerkte if name(m).strip().lower() == a] or [m for m in maerkte if a in name(m).lower()]
+    if len(maerkte) > 1 and f:
+        maerkte = [m for m in maerkte if frage(m).strip().lower() == f]
+    return maerkte[0] if len(maerkte) == 1 else None
+
+
+def kalshi_zeile(m, serie):
+    try:
+        p = float(m['last_price_dollars']) if m.get('last_price_dollars') is not None else float(m['last_price']) / 100
+    except Exception:
+        return None
+    if not 0 <= p <= 1 or not m.get('ticker'):
+        return None
+    return {'frage': str(m.get('title') or '')[:300], 'slug': str(m['ticker'])[:160], 'ende': str(m.get('close_time') or '')[:10], 'ja': round(p, 4),
+            'geschlossen': bool(m.get('entschieden')), 'volumen_kontrakte': round(zahl(m.get('volume_fp') or m.get('volume'))), 'url': f"https://kalshi.com/markets/{serie.lower()}"}
+
+
+def treiber_markt(hole, markt):
+    """Prognosemarkt eines Treibers → (quelle, Zeile) oder None. markt: {url, auspraegung, frage} (Polymarket-Ereignis oder
+    Kalshi-Serie, so wie «quellen maerkte» sie nennt) oder das alte {slug}. hole(url, params) liefert das JSON."""
+    markt = markt if isinstance(markt, dict) else {}
+    slug, url = str(markt.get('slug') or '').strip(), str(markt.get('url') or '').strip()
+    pm = re.match(r'^https?://(?:www\.)?polymarket\.com/(event|market)/([\w-]+)', url)
+    ka = re.match(r'^https?://(?:www\.)?kalshi\.com/markets/([\w-]+)', url)
+    if slug or (pm and pm.group(1) == 'market'):
+        p = {'slug': slug or pm.group(2)}
+        j = hole(f'{GAMMA}/markets', p) or hole(f'{GAMMA}/markets', {**p, 'closed': 'true'})   # Entschiedene liefert Gamma nur auf Nachfrage
+        z = markt_zeile(j[0], None) if isinstance(j, list) and j else None
+        return ('polymarket', {**z, 'url': f"https://polymarket.com/market/{z['slug']}"}) if z else None
+    if pm:
+        j = hole(f'{GAMMA}/events', {'slug': pm.group(2)}) or hole(f'{GAMMA}/events', {'slug': pm.group(2), 'closed': 'true'})
+        e = j[0] if isinstance(j, list) and j else {}
+        offen = [m for m in e.get('markets') or [] if ja_preis(m) is not None]
+        m = _passend(offen, lambda x: str(x.get('groupItemTitle') or x.get('question') or ''),
+                     lambda x: str(x.get('question') or ''), markt)
+        z = markt_zeile({**m, 'endDate': m.get('endDate') or e.get('endDate')}, None, e.get('title')) if m else None
+        return ('polymarket', {**z, 'url': f'https://polymarket.com/event/{pm.group(2)}'}) if z else None
+    if ka:
+        serie = ka.group(1).upper()
+        j = hole(f'{KALSHI}/markets', {'series_ticker': serie, 'status': 'open', 'limit': 200})
+        name, frage = lambda x: str(x.get('yes_sub_title') or ''), lambda x: str(x.get('title') or '')
+        m = _passend((j or {}).get('markets') or [], name, frage, markt)
+        if not m:   # vielleicht schon entschieden
+            j = hole(f'{KALSHI}/markets', {'series_ticker': serie, 'status': 'settled', 'limit': 200})
+            m = _passend((j or {}).get('markets') or [], name, frage, markt)
+            m = {**m, 'entschieden': True} if m else None
+        z = kalshi_zeile(m, serie) if m else None
+        return ('kalshi', z) if z else None
+    return None

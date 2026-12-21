@@ -318,7 +318,11 @@ def verzicht_text(z: dict) -> str:
     richtig = round((a["trefferquote"] or 0) * n)
     t = (f"{n} {'Verzicht' if n == 1 else 'Verzichte'} seit {z['seit']}. Die verzichteten Titel liegen im Mittel "
          f"{_pct(-a['mittel_relativ_welt'])} gegenüber der Welt; richtig war der Verzicht in {richtig} von {n} Fällen.")
-    if a["mittel_relativ_welt"] < 0:
+    # Ein Schluss über die Vorsicht der Redaktion braucht genug abgelaufene Verzichte; vorher wäre es Rauschen, das ihr Urteil verzerrt
+    g = z["geschlossen"]
+    if g["n"] < z["schwelle"]["geschlossen"]:
+        t += f" Zwischenstand: Ein Schluss daraus ist erst ab {z['schwelle']['geschlossen']} abgelaufenen Verzichten möglich ({g['n']} bisher)."
+    elif (g["mittel_relativ_welt"] or 0) < 0:
         t += " Bisher war die Redaktion zu vorsichtig."
     return t
 
