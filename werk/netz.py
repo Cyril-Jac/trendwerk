@@ -54,8 +54,8 @@ def get(rolle, pfad, **params):
     return anfrage(rolle, "GET", pfad, params=params or None)
 
 
-def post(rolle, pfad, daten):
-    return anfrage(rolle, "POST", pfad, daten=daten)
+def post(rolle, pfad, daten, versuche: int = 3):
+    return anfrage(rolle, "POST", pfad, daten=daten, versuche=versuche)
 
 
 def melde(text: str):
