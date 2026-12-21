@@ -82,6 +82,8 @@ def test_tiefe_verlangt_einmal_nachsuchen():
     for f in fakten:
         f["nachgesucht"] = True
     assert m() == []
+    fakten[0]["nur_titel"] = True
+    assert any("Überschrift" in x for x in redaktion.kandidaten_pruefen(k, fakten, {}, LAGE, ["DELL"]))
 
 
 def test_treiber_prognosemarkt():

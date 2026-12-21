@@ -23,8 +23,9 @@ export function call(d: Daten, id: string): CallVoll | undefined { return d.call
 export function depot(d: Daten): DepotAnalyse | null { return (d.stand.depot_analyse as DepotAnalyse) || null; }
 export function kostenmodell(d: Daten): Kostenmodell { return { ...STANDARD_MODELL, ...((d.stand.kostenmodell as Kostenmodell) || {}) }; }
 export function zeugnis(d: Daten): ZeugnisAutor | null { return (d.stand.zeugnis_autor as ZeugnisAutor) || null; }
+export const alleAusgaben = (d: Daten): Ausgabe[] => d.ausgaben.concat(d.ersetzte || []);
 /** Auch ersetzte Ausgaben: Alte Verweise bleiben lesbar. */
-export function ausgabeVon(d: Daten, id: string): Ausgabe | undefined { return [...d.ausgaben, ...(d.ersetzte || [])].find((x) => x.id === id); }
+export function ausgabeVon(d: Daten, id: string): Ausgabe | undefined { return alleAusgaben(d).find((x) => x.id === id); }
 /** «Ausgabe Nr. 4», «Eilmeldung vom 8. Dez.» statt der internen Kennung. */
 export function ausgabeName(d: Daten, id: string): string {
   const a = ausgabeVon(d, id);

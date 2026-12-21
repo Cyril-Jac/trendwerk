@@ -53,8 +53,15 @@ export function callsZusammen(calls, ausgaben, ereignisse, stand) {
         ereignisse: ereignisse.filter((e) => e.call_id === c.id) }));
 }
 export function trennen(alle, korrekturen) {
-    const durch = new Map(korrekturen.filter((k) => k.ersetzt_durch && alle.some((a) => a.id === k.ersetzt_durch)).map((k) => [k.ausgabe_id, k.ersetzt_durch]));
-    return { ausgaben: alle.filter((a) => !durch.has(a.id)), ersetzte: alle.filter((a) => durch.has(a.id)).map((a) => ({ ...a, ersetzt_durch: durch.get(a.id) })) };
+    const ausgaben = [], ersetzte = [];
+    for (const a of alle) {
+        const k = korrekturen.find((x) => x.ausgabe_id === a.id && alle.some((y) => y.id === x.ersetzt_durch));
+        if (k)
+            ersetzte.push({ ...a, ersetzt_durch: k.ersetzt_durch });
+        else
+            ausgaben.push(a);
+    }
+    return { ausgaben, ersetzte };
 }
 export async function laden() {
     if (TEST) {

@@ -172,7 +172,7 @@ export function AusgabeSeite({ id, ganz }: { id: string; ganz?: boolean }) {
   const start = useRef<{ x: number; y: number } | null>(null);
   if (!a) return <Leer titel="Diese Ausgabe gibt es nicht.">Vielleicht ist der Link alt. <a href="#/">Zur neuesten Ausgabe</a></Leer>;
   const i = daten.ausgaben.indexOf(a);
-  const neuer = i < 0 ? undefined : daten.ausgaben[i - 1], aelter = i < 0 ? undefined : daten.ausgaben[i + 1];
+  const neuer = daten.ausgaben[i - 1], aelter = a.ersetzt_durch ? undefined : daten.ausgaben[i + 1];
   const wischen = (e: TouchEvent) => {
     const s = start.current, t = e.changedTouches[0];
     start.current = null;
@@ -184,7 +184,7 @@ export function AusgabeSeite({ id, ganz }: { id: string; ganz?: boolean }) {
   return (
     <div class="spalte" onTouchStart={(e) => { const t = e.touches[0]; start.current = t ? { x: t.clientX, y: t.clientY } : null; }} onTouchEnd={ganz ? undefined : wischen}>
       <p><a href={ganz ? uebersicht(daten, a) : "#/"} class="meta">{ganz ? "← Übersicht dieser Ausgabe" : "← Zur neuesten Ausgabe"}</a></p>
-      {a.ersetzt_durch && <p class="lese klein">Diese Ausgabe gilt nicht mehr. Ersetzt durch <a href={`#/ausgabe/${a.ersetzt_durch}`}>{ausgabeName(daten, a.ersetzt_durch)}</a>.</p>}
+      {a.ersetzt_durch && <p class="lese klein">Ersetzt durch <a href={`#/ausgabe/${a.ersetzt_durch}`}>{ausgabeName(daten, a.ersetzt_durch)}</a>.</p>}
       {ganz ? <AusgabeAnsicht a={a} /> : <>
         <AusgabeKopf a={a} />
         <Inhalt a={a} />

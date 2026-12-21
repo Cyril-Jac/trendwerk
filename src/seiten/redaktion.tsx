@@ -3,7 +3,7 @@
 // danach die Verzichte (bester Kandidat ohne Kauf, gemessen wie eine Warnung); am Ende alle Ausgaben. Ersetzt die Reiter
 // Calls und Duell.
 import { useEffect, useState } from "preact/hooks";
-import { ausgabeName, duell, offen, useApp } from "../kontext.js";
+import { alleAusgaben, ausgabeName, duell, offen, useApp } from "../kontext.js";
 import { datum, datumLang, jetzt, kurzName, ZUSTAND } from "../format.js";
 import { Art, CallZeile, Veraenderung } from "../ui.js";
 import { callsGesehen, neueAntworten } from "../lage.js";
@@ -50,7 +50,7 @@ export function SeitCall({ c, etikett }: { c: CallVoll; etikett?: string }) {
 function Verzichte() {
   const { daten } = useApp();
   const st = daten.verzicht_stand || {};
-  const liste = [...daten.ausgaben, ...(daten.ersetzte || [])].filter((a) => a.diesmal_nichts && a.bester_kandidat && !a.bester_kandidat.kaufen && st[`V-${a.id}`]);
+  const liste = alleAusgaben(daten).filter((a) => a.diesmal_nichts && a.bester_kandidat && !a.bester_kandidat.kaufen && st[`V-${a.id}`]);
   if (!liste.length) return null;
   const z = daten.stand.zeugnis_verzichte as { text?: string } | undefined;
   return (

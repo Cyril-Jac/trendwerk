@@ -379,6 +379,8 @@ def kandidaten_pruefen(k: dict, fakten: list, tj: dict | None = None, lage: dict
                      "Gegenargumente, Einreichungen)")
         for b in (c or {}).get("fakten") or []:
             f = nach_id.get(str(b)) or {}
+            if f.get("nur_titel"):
+                F.append(f"Tiefe {s}: {b} stützt sich nur auf eine Überschrift. Den Treffer abrufen und den Wortlaut in original eintragen, oder streichen")
             if belege.schwach(f) and not f.get("nachgesucht"):
                 F.append(f"Tiefe {s}: {b} steht nur bei {belege.rechner(f.get('quelle_url'))} (unbekannte Seite). Einmal nachsuchen: bessere Quelle "
                          "eintragen oder zweitquelle_url und zweitquelle_stufe; findet sich keine, nachgesucht: true")
