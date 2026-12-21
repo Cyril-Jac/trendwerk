@@ -36,7 +36,7 @@ Die Reihenfolge ist fest: Bestand, Lagebild, Folgerung, Betroffenheit, eingeprei
 | Nächster Zinsschritt, Zölle, Geopolitik, Wahlen | Polymarket und Kalshi | `quellen maerkte "<englischer Begriff>"` | B |
 | Was gerade Geld und Aufmerksamkeit anzieht | Prognosemärkte nach Umsatz 24 h; Wikipedia-Seitenaufrufe | `quellen top`, `quellen aufmerksamkeit <Artikel>` | D |
 | Was die grossen Redaktionen bringen | FT, CNBC, MarketWatch, NYT, BBC, Guardian, Economist, Nikkei Asia, NZZ, Handelsblatt (direkt aus ihren Feeds) | `quellen schlagzeilen` | C (Artikel selbst zitieren) |
-| Nachrichten zu einem Begriff | dieselben Redaktionen, dazu GDELT (englisch) als Ergänzung | `quellen news '<Suche>'` | C (Artikel selbst zitieren) |
+| Nachrichten zu einem Begriff | dieselben Redaktionen (zwei bis drei Tage zurück), dazu GDELT (englisch, oft nicht erreichbar); Älteres über die Websuche | `quellen news '<Suche>'` | C (Artikel selbst zitieren) |
 | Kurse, Sektor- und Länder-ETFs, Rohstoffe, Devisen | Archiv: Massive (US), EZB (Devisen), Yahoo (übrige) | `kurse` | A/B |
 | Welche Firmen zu einem Sektor gehören (Universum) | Bestand der SPDR-ETFs: USA nach Sektor und Branche (z. B. XSD, KRE), Europa nach Sektor mit Branche und Land (STZ, STN, STK …), dazu Welt und Schwellenländer | `quellen etf <Symbol> [--sektor <Branche>]` | A |
 | Zahlen und Bewertung von US-Firmen | SEC XBRL und Einreichungen | `einreichungen` | A |

@@ -211,21 +211,26 @@ export async function schlagzeilen(tage = 2) {
   return { seit: grenze, zeitungen: aus, hinweise,
     regel: "Stufe C. Schlagzeilen der grossen Redaktionen direkt aus ihren Feeds; als Fakt zitiert wird der Artikel selbst." };
 }
+// GDELT sperrt die Adressen von Supabase oft (live 21.12.2026: 2 von 7 Abfragen beantwortet): ein Versuch mit kurzer Frist, nach
+// einem Ausfall 15 Minuten Pause, damit ein Lauf nicht bei jeder Suche eine halbe Minute wartet
+let gdeltPauseBis = 0;
 async function gdelt(q: string, t: number): Promise<{ artikel: Artikel[]; hinweis?: string }> {
+  if (Date.now() < gdeltPauseBis) return { artikel: [], hinweis: "GDELT übersprungen (kurz vorher nicht erreichbar); ergänzende Quelle" };
   const such = /sourcelang:/i.test(q) ? q : `${/\sOR\s/.test(q) && !q.trim().startsWith("(") ? `(${q})` : q} sourcelang:english`;
   const u = `https://api.gdeltproject.org/api/v2/doc/doc?query=${encodeURIComponent(such)}&mode=artlist&format=json&maxrecords=100&timespan=${t}d&sort=hybridrel`;
-  for (let i = 0; i < 2; i++) {
-    const r = await abrufen(u, UA, 1);
-    const text = r && r.ok ? await r.text() : "";
-    if (text.startsWith("{")) {
-      return { artikel: (((JSON.parse(text)?.articles) || []) as Row[]).filter((a) => !gesperrt(String(a.url))).map((a) => ({
-        titel: String(a.title || ""), url: String(a.url), quelle: String(a.domain || ""), datum: String(a.seendate || "").replace(/^(\d{4})(\d{2})(\d{2}).*/, "$1-$2-$3"),
-        sprache: String(a.language || ""), land: a.sourcecountry ? String(a.sourcecountry) : null, text: null, herkunft: "gdelt" })) };
-    }
-    if (text.includes("Your search") || text.includes("too short") || text.includes("Invalid")) return { artikel: [], hinweis: "GDELT: " + text.slice(0, 160) };
-    await pause(5500);   // GDELT: höchstens eine Abfrage alle fünf Sekunden
+  let text = "";
+  try {
+    const r = await fetch(u, { headers: UA, signal: AbortSignal.timeout(15_000) });
+    text = r.ok ? await r.text() : "";
+  } catch (_) { /* unten als Ausfall behandelt */ }
+  if (text.startsWith("{")) {
+    return { artikel: (((JSON.parse(text)?.articles) || []) as Row[]).filter((a) => !gesperrt(String(a.url))).map((a) => ({
+      titel: String(a.title || ""), url: String(a.url), quelle: String(a.domain || ""), datum: String(a.seendate || "").replace(/^(\d{4})(\d{2})(\d{2}).*/, "$1-$2-$3"),
+      sprache: String(a.language || ""), land: a.sourcecountry ? String(a.sourcecountry) : null, text: null, herkunft: "gdelt" })) };
   }
-  return { artikel: [], hinweis: "GDELT antwortet nicht (ergänzende Quelle; die Zeitungen oben sind vollständig)" };
+  if (text.includes("Your search") || text.includes("too short") || text.includes("Invalid")) return { artikel: [], hinweis: "GDELT: " + text.slice(0, 160) };
+  gdeltPauseBis = Date.now() + 15 * 60_000;
+  return { artikel: [], hinweis: "GDELT antwortet nicht (ergänzende Quelle)" };
 }
 export async function news(q: string, tage = 7) {
   if (q.length < 3 || q.length > 200) return { hinweis: "Suchbegriff 3 bis 200 Zeichen; Wortgruppen in Anführungszeichen, Alternativen mit OR" };
@@ -244,7 +249,7 @@ export async function news(q: string, tage = 7) {
   const breite = g.artikel.filter(einmal).slice(0, Math.max(10, 40 - aus.length));
   return { begriff: q, tage: t, artikel: [...aus, ...breite], zeitungen: aus.length, gdelt: breite.length,
     hinweise: [...z.hinweise, g.hinweis].filter(Boolean),
-    regel: "Zuerst grosse Redaktionen (FT, CNBC, MarketWatch, NYT, BBC, Guardian, Economist, Nikkei, NZZ, Handelsblatt), dann GDELT (englisch). Schlagzeilen sind Hinweise: als Fakt zitiert wird der Artikel selbst." };
+    regel: "Zuerst grosse Redaktionen (FT, CNBC, MarketWatch, NYT, BBC, Guardian, Economist, Nikkei, NZZ, Handelsblatt; ihre Feeds reichen zwei bis drei Tage zurück), dann GDELT (englisch, oft nicht erreichbar). Für Älteres oder Nischenthemen die Websuche. Schlagzeilen sind Hinweise: als Fakt zitiert wird der Artikel selbst." };
 }
 
 // ------------------------------------------------------------------ SEC-Volltextsuche (Prüfung, nicht Ideensuche)
