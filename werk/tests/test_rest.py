@@ -1,8 +1,9 @@
 """Kurse, Quellen, Entwurfsprüfung und Lauf-Helfer mit erfundenen Daten."""
 import datetime as dt
 
-from werk import kursbild, quellen
-from werk.kurse import aus_ezb, aus_ezb_xml, aus_stooq, aus_yahoo, ezb_chf, gegenpruefen, leer, stooq, stooq_symbol, umsatz_median, zusammenfuehren
+from werk import kursbild, quellen, recherche
+from werk.kurse import (aus_ezb, aus_ezb_xml, aus_massive_tag, aus_yahoo, ezb_chf, ezb_einsetzen, leer, massive_einsetzen, massive_tag, plausibel,
+                        umsatz_median, us_titel, zeilen, zusammenfuehren)
 from werk.lauf import anlaesse_fuer, festhalten
 from werk.pruefen import pruefen, zahlen_in
 from werk.tests import attrappen as A
@@ -22,13 +23,39 @@ def test_yahoo_lokales_datum_pence_und_dividende():
     assert r2["d"] == ["2026-12-07"]
 
 
-def test_stooq_und_gegenpruefung():
-    z = aus_stooq("Date,Open,High,Low,Close,Volume\n2026-12-07,1,2,0.5,10.1,100\n", "ABC")
-    e = leer("ABC")
-    e["d"], e["c"] = ["2026-12-07"], [10.0]
-    assert gegenpruefen(e, z) == {"2026-12-07": round((10.0 / 10.1 - 1) * 100, 3)}
-    assert aus_stooq("Exceeded the daily hits limit", "ABC")["d"] == []
-    assert stooq_symbol("BRK-B") == "brk.b.us" and stooq_symbol("SAP.DE") == "sap.de" and stooq_symbol("ROG.SW") is None
+def _reihe(sym, tage, schluss, hoch=None, tief=None):
+    r = leer(sym)
+    for i, (d, c) in enumerate(zip(tage, schluss)):
+        for k, v in (("d", d), ("o", c), ("h", (hoch or schluss)[i]), ("l", (tief or schluss)[i]), ("c", c), ("v", 1), ("div", 0.0)):
+            r[k].append(v)
+    return r
+
+
+def test_plausibilitaet_ohne_zweitquelle():
+    """Sprung über 20 % ohne Split, Kerze ausserhalb von Hoch und Tief, Lücke über zehn Tage – ein Split erklärt den Sprung."""
+    r = _reihe("ABC", ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-17"], [100, 101, 130, 129, 128],
+               hoch=[101, 102, 131, 125, 129], tief=[99, 100, 128, 124, 127])
+    assert plausibel(r) == {"2026-12-03": "sprung", "2026-12-04": "kerze", "2026-12-17": "luecke"}
+    r["splits"] = ["2026-12-03"]
+    assert "2026-12-03" not in plausibel(r)
+    assert plausibel(_reihe("X", ["2026-12-01", "2026-12-02"], [10, 10.5])) == {}
+
+
+def test_massive_und_ezb_ersetzen_tage_mit_quelle_je_tag():
+    k = aus_massive_tag({"results": [{"T": "BRK.B", "o": 1, "h": 3, "l": 1, "c": 2, "v": 9}, {"T": "NVDA", "c": 0}, {"c": 5}]})
+    assert k == {"BRK-B": {"o": 1.0, "h": 3.0, "l": 1.0, "c": 2.0, "v": 9.0}}
+    r = _reihe("BRK-B", ["2026-12-17", "2026-12-18"], [1.9, 2.1])
+    assert massive_einsetzen(r, {"2026-12-18": k, "2026-12-19": {"BRK-B": {"o": 2, "h": 2.2, "l": 2, "c": 2.2, "v": 1}}}) == ["2026-12-18", "2026-12-19"]
+    assert r["d"] == ["2026-12-17", "2026-12-18", "2026-12-19"] and r["c"] == [1.9, 2.0, 2.2] and r["quelle"] == [None, "massive", "massive"]
+    z = zeilen(r, {"2026-12-19": "sprung"})
+    assert [x["quelle"] for x in z] == ["yahoo", "massive", "massive"] and z[2]["pruefung"] == "sprung" and z[0]["pruefung"] is None
+    fx = _reihe("USDCHF=X", ["2026-12-04", "2026-12-08"], [0.81, 0.82])
+    usd = ezb_chf(aus_ezb("KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE\n"
+                          "EXR.D.CHF.EUR.SP00.A,D,CHF,EUR,SP00,A,2026-12-04,0.9200,\nEXR.D.USD.EUR.SP00.A,D,USD,EUR,SP00,A,2026-12-04,1.1500,\n"), "USD")
+    assert ezb_einsetzen(fx, usd) == 1 and abs(fx["c"][0] - 0.8) < 1e-12 and fx["h"][0] == fx["c"][0] and fx["c"][1] == 0.82
+    assert fx["quelle"] == ["ezb", None] and ezb_einsetzen(fx, None) == 0
+    assert massive_tag("2026-12-18", "") == (None, "schluessel_fehlt")
+    assert us_titel("BRK-B") and not us_titel("RO.SW") and not us_titel("^GSPC") and not us_titel("EURCHF=X")
 
 
 def test_zusammenfuehren_behaelt_archivtage():
@@ -104,7 +131,7 @@ def test_anlass_stopp_nah():
     assert a and a[0]["art"] == "stopp_nah" and a[0]["eilig"]
 
 
-def test_ezb_kreuzkurse_und_stooq_ohne_schluessel():
+def test_ezb_kreuzkurse():
     text = ("KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE\n"
             "EXR.D.CHF.EUR.SP00.A,D,CHF,EUR,SP00,A,2026-12-04,0.9200,\n"
             "EXR.D.USD.EUR.SP00.A,D,USD,EUR,SP00,A,2026-12-04,1.1500,\n"
@@ -115,11 +142,7 @@ def test_ezb_kreuzkurse_und_stooq_ohne_schluessel():
     assert usd["d"] == ["2026-12-04"] and abs(usd["c"][0] - 0.8) < 1e-12 and usd["symbol"] == "USDCHF=X"
     eur = ezb_chf(k, "EUR")
     assert eur["d"] == ["2026-12-04", "2026-12-07"] and eur["c"] == [0.92, 0.93]
-    e = leer("USDCHF=X"); e["d"], e["c"] = ["2026-12-04"], [0.804]
-    assert gegenpruefen(e, usd) == {"2026-12-04": 0.5}
     assert aus_ezb("<html>Fehler</html>") == {}
-    assert stooq("MSFT", schluessel=None) == (None, "schluessel_fehlt")
-    assert stooq("ROG.SW", schluessel="x") == (None, "nicht_gefuehrt")
 
 
 def test_ezb_xml():
@@ -181,39 +204,42 @@ def test_kurse_ausgeschrieben_und_papier_eindeutig():
     assert "Kurzbezeichnung «ROCHE PS»" in t and kursbild.iso_mit_tag("2026-12-10") == "2026-12-10 (Do)"
 
 
-def test_zweitquellen_zerleger():
-    from werk import zweitquellen as Z
-    six = ("ShortName;ISIN;ValorSymbol;ValorNumber;ClosingPrice;DailyHighPrice;DailyLowPrice;LastDate\n"
-           "ROCHE GS;CH0012032048;ROP;1203204;394.5;401;393;20261210\nKAPUTT;X;;1;;;;\n")
-    assert Z.aus_six(six) == {"ROP": ("2026-12-10", 394.5)}
-    liste = {"itemList": [{"rowId": "20261209", "columnId": "SwissBlueChipShares", "file": {"url": "/x/swiss_blue_chip_shares_2026-12-09.csv"}},
-                          {"rowId": "20261210", "columnId": "SwissBlueChipShares", "file": {"url": "/x/swiss_blue_chip_shares_2026-12-10.csv"}},
-                          {"rowId": "20261211", "columnId": "SwissBlueChipShares", "file": {"url": "/x/a_2026-12-11.csv", "isPreliminary": True}},
-                          {"rowId": "20261210", "columnId": "BondsNonCHF", "file": {"url": "/x/bonds.csv"}},
-                          {"rowId": "ReferenceData", "columnId": "SwissBlueChipShares", "file": {"url": "/x/ref.csv"}}]}
-    assert Z.six_dateien(liste, tage=1) == ["swiss_blue_chip_shares_2026-12-10.csv"]
-    assert Z.aus_cboe("DATE,OPEN,HIGH,LOW,CLOSE\n12/10/2026,21.7,26.53,19.89,26.23\n") == {"2026-12-10": 26.23}
-    assert Z.aus_cboe("DATE,TNX\n12/10/2026,49.29\n", 0.1) == {"2026-12-10": 4.929}
-    assert Z.aus_stoxx("Date;Symbol;Indexvalue;\n10.12.2026;SX5E;6120.96;\n") == {"2026-12-10": 6120.96}
-    assert Z.aus_fred("observation_date,NASDAQ100\n2026-12-09,26852.44\n2026-12-10,.\n") == {"2026-12-09": 26852.44}
-    assert Z.aus_massive({"results": [{"T": "NVDA", "c": 125.57}, {"T": "X"}]}) == {"NVDA": 125.57}
-    assert Z.aus_eodhd([{"date": "2026-12-10", "close": 814.0, "adjusted_close": 810.1}]) == {"2026-12-10": 814.0}
-    assert Z.aus_massive_reihe({"results": [{"t": 1796878800000, "c": 25980.12}]}) == {"2026-12-10": 25980.12}
-    assert Z.eodhd_symbol("RHM.DE") == "RHM.XETRA" and Z.eodhd_symbol("^SSMI") == "SSMI.INDX" and Z.eodhd_symbol("NVDA") is None
-    assert Z.us_titel("BRK-B") and not Z.us_titel("RO.SW") and not Z.us_titel("^GSPC") and not Z.us_titel("EURCHF=X")
+def test_ich_form_zahlendichte_und_auffaelliger_kurs():
+    """Statut 0.10: kein «wir» (Fehler, Zitate ausgenommen), zu viele Zahlen je Absatz (Hinweis), auffälliger Kurs ist kein Beleg."""
+    e = {"art": "these", "titel": "Titel", "abschnitte": [{"titel": "A", "text": "Unser Call läuft. Ein Analyst sagt «wir erhöhen»."}]}
+    f = pruefen(e, {}, {}, [], "2026-12-21")["fehler"]
+    assert any("Ich-Form" in x and "Unser" in x for x in f) and not any("«wir»" in x and "erhöhen" in x for x in f)
+    e2 = {"art": "these", "titel": "Titel", "abschnitte": [{"titel": "B", "text": "Umsatz 12, Marge 34, Schulden 56, Kurs 78 und 90."}]}
+    r = pruefen(e2, {}, {}, [], "2026-12-21")
+    assert not [x for x in r["fehler"] if "Ich-Form" in x] and any("Zahlen in 1 Absätzen" in h for h in r["hinweise"])
+    kb = {"ABC": {"symbol": "ABC", "datum": "2026-12-18", "_tage": ["2026-12-17", "2026-12-18"], "auffaellig": {"2026-12-18": "sprung"}}}
+    e3 = {"art": "these", "titel": "Titel", "abschnitte": [{"titel": "C", "text": "Der Kurs stieg [D:KURS:ABC:2026-12-18]."}]}
+    assert any("auffälliger Kurs (sprung)" in x for x in pruefen(e3, {}, kb, [], "2026-12-21")["fehler"])
+    f4 = {"lokal": "F1", "aussage": "x", "typ": "aussage", "quelle_url": "https://www.stockanalysis.com/stocks/mu/", "quelle_datum": "2026-12-20", "stufe": "D"}
+    r4 = pruefen({"art": "these", "titel": "T", "abschnitte": [{"titel": "A", "text": "Text [F1]."}]}, {}, {}, [f4], "2026-12-21")
+    assert any("Quelle gesperrt" in x for x in r4["fehler"]) and not any("Stufe A, B, C oder D" in x for x in r4["fehler"])
+    assert recherche.gesperrt("https://finance.yahoo.com/news/x") and not recherche.gesperrt("https://www.reuters.com/x")
 
 
-def test_zweitquellen_ohne_netz_und_ohne_schluessel():
-    """Ohne Schlüssel werden Massive, EODHD und Stooq nie gefragt; eine ausgefallene Quelle hält nichts an."""
-    from werk.zweitquellen import Zweitquellen
+def test_recherche_texte_und_ablage(tmp_path):
+    md = recherche.text_maerkte({"begriff": "fed january", "polymarket": [{"frage": "Fed hike?", "auspraegung": "25 bps", "ja": 0.85,
+        "volumen_usd": 4_884_455, "liquiditaet_usd": 1_061_484, "ende": "2027-01-28", "url": "https://polymarket.com/event/x"}],
+        "kalshi": [{"frage": "Fed rate", "auspraegung": "Above 5.50%", "ja": 0.83, "volumen_kontrakte": 25000, "offene_kontrakte": 9000,
+                    "ende": "2027-04-30", "url": "https://kalshi.com/markets/kxfed"}], "hinweise": ["Kalshi langsam"]})
+    assert "| Polymarket | Fed hike? | 25 bps | 85 % | 4.9 Mio. USD | 1.1 Mio. USD |" in md and "25'000 Kontrakte" in md and "Kalshi langsam" in md
+    assert "kein Konsens" in recherche.text_maerkte({"begriff": "x", "polymarket": [], "kalshi": []}).replace("keinen Konsens", "kein Konsens")
+    p, text = recherche.ablegen(tmp_path, "etf", "XSD", {"symbol": "XSD", "name": "Halbleiter (USA)", "stand": "17-Dec-2026", "anzahl": 1,
+                                                       "sektoren": {}, "posten": [{"name": "LATTICE", "ticker": "LSCC", "gewicht_prozent": 3.4}]})
+    assert p.name == "etf_xsd.md" and "| LATTICE | LSCC | 3.4 % |" in text and "quellen/etf_xsd.md" in (tmp_path / "quellen.md").read_text()
+    assert recherche.dateiname("news", '"memory chip" sourcelang:english') == "news_memory-chip-sourcelang-english"
 
-    class Kaputt:
+    class Netz:
+        class Fehler(Exception):
+            pass
+
         def get(self, *a, **k):
-            raise OSError("kein Netz")
-    zq = Zweitquellen(Kaputt(), umgebung={}, heute=dt.date(2026, 12, 11))
-    assert zq.reihe("NVDA", wichtig=True) == (None, None) and zq.reihe("RHM.DE", wichtig=True) == (None, None)
-    assert zq.reihe("RO.SW") == (None, "six") and zq.stand["six"]["status"] == "keine_antwort"
-    assert zq.stand["massive"]["status"] == "schluessel_fehlt" and zq.stand["eodhd"]["status"] == "schluessel_fehlt"
+            raise Netz.Fehler("weg")
+    assert "nicht erreichbar" in recherche.holen(Netz(), tmp_path, "cot", "gold", q="gold")
 
 
 def test_kurzfassung_und_kandidaten_im_entwurf():

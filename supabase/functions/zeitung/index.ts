@@ -13,6 +13,9 @@
 // GET  /zeitung/redaktion/einreichungen?symbole=A,B[&text=1]  SEC: Kennzahlen und Einreichungen (180 Tage), Text der wichtigen
 //                                                 8-K/6-K nur mit text=1 (höchstens 6 Symbole)
 // GET  /zeitung/redaktion/treiber?id=T-0001     ein Treiber mit ganzem Verlauf und seinen Fakten
+// GET  /zeitung/redaktion/quellen?art=…          Quellen der Recherche (Statut 0.10, Abschnitt 3a): maerkte (q), maerkte_top,
+//                                                 news (q, tage), edgar (q, formen, tage), etf (symbol), aufmerksamkeit (artikel),
+//                                                 cot (q), notenbanken (tage), termine (tage)
 // POST /zeitung/redaktion/veroeffentlichen     Entwurf → Ausgabe mit Calls, Fakten, Haltungen (Zeitstempel vom Server)
 // POST /zeitung/redaktion/statut-vorschlag     neue Statut-Fassung vorschlagen (in Kraft erst mit Cyrils Ja in der App)
 // POST /zeitung/{redaktion|auskunft|werk}/lauf Laufprotokoll
@@ -27,6 +30,7 @@
 // verify_jwt = false (eigene Prüfung). Schlüssel im Header x-zeitung-key oder Authorization: Bearer.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
+import { gesperrt, quellen as quellenHolen } from "./quellen.ts";
 
 const SB = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -179,6 +183,7 @@ async function yahoo(symbol: string, tage = 800) {
       for (const ev of Object.values(res.events?.dividends || {}) as { date: number; amount: number }[]) {
         div[tag(ev.date)] = (div[tag(ev.date)] || 0) + Number(ev.amount || 0) / teiler;
       }
+      const splits = new Set((Object.values(res.events?.splits || {}) as { date: number }[]).map((ev) => tag(ev.date)));
       const qq = res.indicators?.quote?.[0] || {};
       const zeilen: Record<string, unknown>[] = [];
       const gesehen = new Set<string>();
@@ -193,6 +198,7 @@ async function yahoo(symbol: string, tage = 800) {
         zeilen.push({ symbol, datum: d, eroeffnung: n(qq.open?.[i]), hoch: n(qq.high?.[i]), tief: n(qq.low?.[i]), schluss: c / teiler,
           dividende: div[d] || 0, volumen: qq.volume?.[i] ?? null, waehrung, quelle: "yahoo", geholt_at: geholt });
       });
+      plausibel(zeilen, splits);
       return { waehrung, name: meta.longName || meta.shortName || symbol, kurzname: meta.shortName || null,
         boerse: meta.fullExchangeName || meta.exchangeName, art: meta.instrumentType, zeilen };
     } catch (_) {
@@ -200,6 +206,21 @@ async function yahoo(symbol: string, tage = 800) {
     }
   }
   return null;
+}
+// Plausibilität (wie werk/kurse.py plausibel): auffällige Tage bekommen «pruefung» und dürfen nicht als Beleg dienen.
+// sprung: Schluss über 20 % vom Vortag ohne Split · kerze: Hoch/Tief passt nicht zum Schluss · luecke: über zehn Tage ohne Kurs
+function plausibel(zeilen: Record<string, unknown>[], splits: Set<string>) {
+  for (let i = 0; i < zeilen.length; i++) {
+    const z = zeilen[i], c = Number(z.schluss), h = z.hoch == null ? null : Number(z.hoch), l = z.tief == null ? null : Number(z.tief);
+    let grund: string | null = null;
+    if (h != null && l != null && (h < l * 0.995 || c > h * 1.005 || c < l * 0.995)) grund = "kerze";
+    if (i > 0) {
+      const v = zeilen[i - 1];
+      if ((Date.parse(String(z.datum)) - Date.parse(String(v.datum))) / 86400_000 > 10) grund = "luecke";
+      if (Number(v.schluss) && Math.abs(c / Number(v.schluss) - 1) > 0.2 && !splits.has(String(z.datum))) grund = "sprung";
+    }
+    z.pruefung = grund;
+  }
 }
 const SUCHE_ARTEN = new Set(["EQUITY", "ETF", "INDEX", "MUTUALFUND", "FUTURE", "CURRENCY"]);
 async function suche(qtext: string) {
@@ -221,7 +242,7 @@ async function kurseHolen(liste: string[], tage = 400) {
   const inst = await q<Record<string, unknown>>(SB.from("zt_instrumente").select("*").in("symbol", liste));
   const instK = new Map(inst.map((z) => [String(z.symbol), z]));
   for (const s of liste) {
-    let zeilen = await q<Record<string, unknown>>(SB.from("zt_kurse").select("datum,eroeffnung,hoch,tief,schluss,dividende,volumen,waehrung,zweitquelle_abw")
+    let zeilen = await q<Record<string, unknown>>(SB.from("zt_kurse").select("datum,eroeffnung,hoch,tief,schluss,dividende,volumen,waehrung,pruefung,quelle")
       .eq("symbol", s).gte("datum", seit).order("datum", { ascending: true }).limit(2000));
     const letzter = zeilen.length ? String(zeilen[zeilen.length - 1].datum) : "";
     // Neu fragen, sobald der letzte Tag im Archiv mehr als 30 Stunden zurückliegt: Wer nach Börsenschluss fragt
@@ -258,7 +279,7 @@ async function kurseHolen(liste: string[], tage = 400) {
       art: meta.art ?? null, handelbar: meta.handelbar ?? null, umsatz_chf: meta.umsatz_chf ?? null, frisch_geholt: frisch,
       ...(unbekannt ? { unbekannt: true, hinweis, ...(ersatz ? { ersatz } : {}) } : {}),
       zeilen: zeilen.map((z) => ({ d: z.datum, o: z.eroeffnung, h: z.hoch, l: z.tief, c: z.schluss, div: z.dividende, v: z.volumen,
-        abw: z.zweitquelle_abw ?? null })) };
+        p: z.pruefung ?? null, q: z.quelle ?? null })) };
   }
   return aus;
 }
@@ -519,7 +540,8 @@ async function veroeffentlichen(e: Record<string, unknown>) {
     pruef(!lokaleFakten.has(String(f.lokal)), `Fakt ${f.lokal} doppelt`);
     lokaleFakten.add(String(f.lokal));
     pruef(txt(f.aussage, 4000) && txt(f.quelle_url, 2000) && /^https?:\/\//.test(String(f.quelle_url)), `Fakt ${f.lokal}: Aussage und Quelle (URL) nötig`);
-    pruef(["A", "B", "C"].includes(String(f.stufe)), `Fakt ${f.lokal}: Stufe A, B oder C`);
+    pruef(["A", "B", "C", "D"].includes(String(f.stufe)), `Fakt ${f.lokal}: Stufe A, B, C oder D`);
+    pruef(!gesperrt(String(f.quelle_url || "")), `Fakt ${f.lokal}: Quelle gesperrt (Statut 0.10, 3.2): ${f.quelle_url}`);
     pruef(["zahl", "datum", "ereignis", "zitat", "aussage"].includes(String(f.typ)), `Fakt ${f.lokal}: Typ unbekannt`);
   }
   const neu = ((e.calls as Record<string, unknown>[]) || []);
@@ -817,6 +839,7 @@ Deno.serve(async (req) => {
       if (pfad === "suche" && G) return json(await suche(String(url.searchParams.get("q") || "").trim()));
       if (pfad === "einreichungen" && G) return json(await einreichungen(symbole(url, 6), url.searchParams.get("text") === "1"));
       if (pfad === "treiber" && G) return json(await treiberVoll(String(url.searchParams.get("id") || "")));
+      if (pfad === "quellen" && G) return json(await quellenHolen(url, secKopf, htmlText));
       if (pfad === "veroeffentlichen" && P) return json(await veroeffentlichen(body));
       if (pfad === "statut-vorschlag" && P) {
         pruef(/^\d+\.\d+$/.test(String(body.version)) && txt(body.text, 100000) && txt(body.begruendung, 8000), "version, text, begruendung");
@@ -867,8 +890,7 @@ Deno.serve(async (req) => {
       }
       // Schlüssel der Kursquellen (Cyril hinterlegt sie in der App unter Betrieb); nur die Werk-Rolle kommt hierher
       if (pfad === "schluessel" && G) {
-        return json({ massive: (await geheim("massive_apikey")) || null, eodhd: (await geheim("eodhd_apikey")) || null,
-          sec: (await geheim("sec_kontakt")) || null });
+        return json({ massive: (await geheim("massive_apikey")) || null, sec: (await geheim("sec_kontakt")) || null });
       }
       if (pfad === "kurse" && G) {
         const s = symbole(url, 60);

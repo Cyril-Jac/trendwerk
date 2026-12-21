@@ -8,6 +8,8 @@ from __future__ import annotations
 import datetime as dt
 import re
 
+from .recherche import gesperrt
+
 ARTEN = {"ausgabe", "eilmeldung", "these", "quartal"}
 HALTUNGEN = {"bleibt", "aendert", "raus", "bedingung_erfuellt", "bedingung_faellt"}
 AUSF = {"markt", "limit", "kurs_bedingung", "ereignis_bedingung"}
@@ -189,8 +191,11 @@ def pruefen(e: dict, lage: dict, kurse: dict, fakten: list[dict], heute: str, en
             F.append(f"Fakt ohne Kennung F1, F2 …: {str(f.get('aussage'))[:60]}")
         if not _t(f.get("quelle_url")) or not str(f.get("quelle_url")).startswith("http"):
             F.append(f"Fakt {f.get('lokal')}: Quelle (URL) fehlt")
-        if f.get("stufe") not in ("A", "B", "C"):
-            F.append(f"Fakt {f.get('lokal')}: Stufe A, B oder C fehlt")
+        if f.get("stufe") not in ("A", "B", "C", "D"):
+            F.append(f"Fakt {f.get('lokal')}: Stufe A, B, C oder D fehlt")
+        if gesperrt(str(f.get("quelle_url") or "")):
+            F.append(f"Fakt {f.get('lokal')}: Quelle gesperrt (Aggregator, SEO- oder KI-Textseite, Statut 0.10, 3.2) – "
+                     "die ursprüngliche Quelle suchen oder weglassen")
         if f.get("typ") not in ("zahl", "datum", "ereignis", "zitat", "aussage"):
             F.append(f"Fakt {f.get('lokal')}: Typ fehlt (zahl, datum, ereignis, zitat, aussage)")
         if f.get("typ") == "zitat" and not (_t(f.get("original")) and _t(f.get("uebersetzung"))):
@@ -202,6 +207,7 @@ def pruefen(e: dict, lage: dict, kurse: dict, fakten: list[dict], heute: str, en
     offene = {c["id"]: c for c in lage.get("offene_calls") or []}
     alle_calls = set(offene) | {c["id"] for c in lage.get("geschlossene_calls") or []}
     daten = _datenbelege(kurse, lage)
+    auffaellig = {f"D:KURS:{sym}:{d}": g for sym, b in kurse.items() for d, g in (b.get("auffaellig") or {}).items()}
     verwendet = set()
     for stelle, t in texte(e):
         for m in BELEG.finditer(t):
@@ -211,6 +217,9 @@ def pruefen(e: dict, lage: dict, kurse: dict, fakten: list[dict], heute: str, en
                 F.append(f"{stelle}: Beleg [{b}] ist nicht in der Faktenbank der Lage")
             elif re.match(r"^F\d", b) and b not in lokale:
                 F.append(f"{stelle}: Beleg [{b}] fehlt in fakten.json")
+            elif b.startswith("D:KURS:") and b in auffaellig:
+                F.append(f"{stelle}: Datenbeleg [{b}] ist ein auffälliger Kurs ({auffaellig[b]}); nicht als Beleg zitieren, "
+                         "einen anderen Tag nehmen oder die Aussage weglassen")
             elif b.startswith("D:") and b not in daten:
                 F.append(f"{stelle}: Datenbeleg [{b}] passt zu keinem Kurs im Archiv (erst «kurse» holen)")
             elif re.match(r"^N\d", b) and b not in calls_neu:
@@ -219,6 +228,9 @@ def pruefen(e: dict, lage: dict, kurse: dict, fakten: list[dict], heute: str, en
                 F.append(f"{stelle}: Verweis [{b}] auf einen unbekannten Call")
         if TREIBER_MARKE.search(t):
             F.append(f"{stelle}: Treiber im Text mit Namen nennen; Kennungen wie [T-0001] zeigt die App nicht an")
+
+    # ---------- Stimme und Zahlendichte (Statut 0.10, 1.4)
+    stimme_pruefen(e, F, H)
 
     # ---------- Treiber
     treiber_pruefen(e, lage, lokale, alte, heute, F, H)
@@ -417,8 +429,35 @@ def _call_pruefen(k, c, kurse, lokale, alte, heute, F, H):
     for b in belege:
         if b not in lokale and b not in alte:
             F.append(f"{k}: Fakt {b} unbekannt")
-    if belege and all((lokale.get(b) or alte.get(b) or {}).get("stufe") == "C" for b in belege) and c.get("faktenlage") == "belegt":
-        F.append(f"{k}: nur Quellen der Stufe C – «belegt» ist zu stark")
+    if belege and all((lokale.get(b) or alte.get(b) or {}).get("stufe") == "D" for b in belege):
+        F.append(f"{k}: nur Quellen der Stufe D (Aufmerksamkeit) – sie tragen keinen Call")
+
+
+WIR = re.compile(r"\b(wir|uns|unser|unsere|unserem|unseren|unserer|unseres)\b", re.IGNORECASE)
+ZAHL_IM_TEXT = re.compile(r"(?<![\w\-])\d[\d'’.,]*")
+ZAHLEN_JE_ABSATZ = 2.5   # im Mittel über einen Abschnitt; einzelne Absätze dürfen dichter sein
+
+
+def _ohne_zitate(text: str) -> str:
+    """Zitate in «…» und "…" zählen nicht: Dort spricht ein Dritter."""
+    return re.sub(r"«[^»]*»|\"[^\"]*\"", " ", text)
+
+
+def stimme_pruefen(e: dict, F: list, H: list) -> None:
+    """Der Autor schreibt in der Ich-Form über seine eigenen Entscheide: kein «wir», kein «unser» (Fehler). Zahlen nur,
+    wo sie das Urteil tragen: im Mittel höchstens etwa zweieinhalb je Absatz (Hinweis, kein Fehler)."""
+    for stelle, t in texte(e):
+        m = WIR.search(_ohne_zitate(BELEG.sub("", t or "")))
+        if m:
+            F.append(f"{stelle}: «{m.group(0)}» – der Autor schreibt in der Ich-Form (Statut 1.4), nicht als «wir»")
+    for i, a in enumerate(e.get("abschnitte") or []):
+        absaetze = [x for x in re.split(r"\n\s*\n", BELEG.sub("", a.get("text") or "")) if x.strip()]
+        if not absaetze:
+            continue
+        zahlen = sum(len([z for z in ZAHL_IM_TEXT.findall(_ohne_zitate(x)) if not re.fullmatch(r"(19|20)\d\d", z)]) for x in absaetze)
+        if zahlen / len(absaetze) > ZAHLEN_JE_ABSATZ:
+            H.append(f"abschnitt {i + 1} «{(a.get('titel') or '')[:40]}»: {zahlen} Zahlen in {len(absaetze)} Absätzen – "
+                     "nur Zahlen, die das Urteil tragen; Details bleiben in den Belegen (Statut 1.4)")
 
 
 def _datenbelege(kurse: dict, lage: dict) -> set[str]:

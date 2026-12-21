@@ -18,7 +18,8 @@ def treiber(**anders):
 
 def kandidat(**anders):
     k = {"symbol": "XYZ", "name": "Beispiel AG", "themen_etf": "ETF1", "treiber": "T1", "rolle": "profiteur",
-         "wirkung": "Das Mittel macht nach eigener Angabe rund ein Drittel des geplanten Umsatzes aus.", "fakten": ["F1", "F2"]}
+         "wirkung": "Das Mittel macht nach eigener Angabe rund ein Drittel des geplanten Umsatzes aus.", "fakten": ["F1", "F2"],
+         "ordnung": 1, "herkunft": "etf:XBI"}
     k.update(anders)
     return k
 
@@ -27,6 +28,14 @@ def grob():
     return {"kandidaten": [kandidat(), kandidat(symbol="ABC", name="Zulieferer AG", rolle="zweite_reihe", treiber="T-0001"),
                            kandidat(symbol="DEF", name="Dritte AG", fakten=["F-A-2026-12-01-1"]),
                            kandidat(symbol="GHI", name="Vierte AG"), kandidat(symbol="JKL", name="Fünfte AG")]}
+
+
+def test_kandidat_braucht_ordnung_und_herkunft():
+    k = {"kandidaten": [kandidat(ordnung=4, herkunft="Schlagzeile") if i == 0 else c for i, c in enumerate(grob()["kandidaten"])]}
+    m = R.kandidaten_pruefen(k, FAKTEN, {"neu": [treiber()]}, LAGE)
+    assert any("ordnung 1, 2 oder 3" in x for x in m) and any("herkunft" in x for x in m)
+    k2 = {"kandidaten": [kandidat(herkunft="treiber") if i == 0 else c for i, c in enumerate(grob()["kandidaten"])]}
+    assert R.kandidaten_pruefen(k2, FAKTEN, {"neu": [treiber()]}, LAGE) == []
 
 
 def test_grobauswahl_an_treibern():
