@@ -1,10 +1,11 @@
 """Quellen der Recherche (Statut 0.10, Abschnitt 3a) für die Chefredaktion: holt über die Edge Function und legt die Ergebnisse
 als Markdown in den Arbeitsordner, damit Rechercheur und Autor sie lesen können, ohne selbst Adressen abzurufen.
 
-    TW_RK=<Schlüssel> python3 -m werk.redaktion quellen lagebild [--aenderungen]   Lagebild: Prognosemärkte, Notenbanken, Termine, Makro-News
+    TW_RK=<Schlüssel> python3 -m werk.redaktion quellen lagebild [--aenderungen]   Lagebild: Prognosemärkte, Notenbanken, Termine, Schlagzeilen, Makro-News
     TW_RK=<Schlüssel> python3 -m werk.redaktion quellen maerkte "fed january"      Prognosemärkte zu einem Begriff (Polymarket, Kalshi)
     TW_RK=<Schlüssel> python3 -m werk.redaktion quellen top                         was gerade Geld anzieht (Umsatz 24 h)
-    TW_RK=<Schlüssel> python3 -m werk.redaktion quellen news '"memory chip"' --tage 7
+    TW_RK=<Schlüssel> python3 -m werk.redaktion quellen schlagzeilen [--tage 2]      was FT, CNBC, MarketWatch, NYT, BBC, Guardian, Economist, Nikkei, NZZ, Handelsblatt bringen
+    TW_RK=<Schlüssel> python3 -m werk.redaktion quellen news '"memory chip"' --tage 7   dieselben Redaktionen nach Begriff, dazu GDELT
     TW_RK=<Schlüssel> python3 -m werk.redaktion quellen edgar '"residual value guarantee"' --formen 8-K,10-Q --tage 365
     TW_RK=<Schlüssel> python3 -m werk.redaktion quellen etf STZ [--sektor Banks]
     TW_RK=<Schlüssel> python3 -m werk.redaktion quellen aufmerksamkeit Micron_Technology SK_Hynix
@@ -88,12 +89,34 @@ def text_top(d: dict) -> str:
     return "\n".join(m + [""])
 
 
+def _artikel(a: dict) -> str:
+    wo = a.get("quelle") or "–"
+    if a.get("herkunft") == "gdelt":
+        wo += f" ({a.get('land') or '–'}, {a.get('sprache') or '–'}, GDELT)"
+    z = f"- {a.get('datum') or 'ohne Datum'} · {wo}: {a.get('titel')} · {a.get('url')}"
+    return z + (f"\n  {a['text'][:220]}" if a.get("text") else "")
+
+
 def text_news(d: dict) -> str:
     m = _kopf(f"Nachrichten zu «{d.get('begriff', '')}» (letzte {d.get('tage', '–')} Tage)", d)
-    for a in d.get("artikel") or []:
-        m.append(f"- {a.get('datum')} · {a.get('quelle')} ({a.get('land') or '–'}, {a.get('sprache') or '–'}): {a.get('titel')} · {a.get('url')}")
-    if not d.get("artikel"):
+    l = d.get("artikel") or []
+    z = [a for a in l if a.get("herkunft") != "gdelt"]
+    g = [a for a in l if a.get("herkunft") == "gdelt"]
+    if z:
+        m += ["**Grosse Redaktionen**", ""] + [_artikel(a) for a in z] + [""]
+    if g:
+        m += ["**GDELT (Ergänzung, englisch)**", ""] + [_artikel(a) for a in g] + [""]
+    if not l:
         m.append("Keine Artikel.")
+    return "\n".join(m + [""])
+
+
+def text_schlagzeilen(d: dict) -> str:
+    m = _kopf(f"Schlagzeilen der grossen Redaktionen seit {d.get('seit', '–')}", d)
+    for name, l in (d.get("zeitungen") or {}).items():
+        m += [f"**{name}**"] + [f"- {a.get('datum') or 'ohne Datum'}: {a.get('titel')} · {a.get('url')}" for a in l or []] + [""]
+    if not d.get("zeitungen"):
+        m.append("Keine Schlagzeilen geliefert.")
     return "\n".join(m + [""])
 
 
@@ -151,10 +174,12 @@ def text_notenbanken(d: dict) -> str:
 
 
 def text_termine(d: dict) -> str:
-    m = _kopf(f"Termine {d.get('von', '')} bis {d.get('bis', '')} (Quartalszahlen: Finnhub, Konjunktur: Nasdaq-Kalender)", d)
+    m = _kopf(f"Termine {d.get('von', '')} bis {d.get('bis', '')} (Quartalszahlen: Finnhub, Konjunktur: ForexFactory)", d)
     k = d.get("konjunktur") or []
     if k:
-        m += ["**Konjunkturdaten**", ""] + [f"- {x.get('datum')} {x.get('zeit') or ''} · {x.get('land')}: {x.get('ereignis')}"
+        m += ["**Konjunkturdaten dieser Woche** (mittlere und hohe Wichtigkeit)", ""]
+        m += [f"- {x.get('datum')} {x.get('zeit') or ''} · {x.get('land')}: {x.get('ereignis')}"
+              f"{' (wichtig)' if x.get('wichtigkeit') == 'hoch' else ''}"
                                             f" (Prognose {x.get('prognose') or '–'}, vorher {x.get('vorher') or '–'})" for x in k] + [""]
     q = d.get("quartalszahlen") or []
     if q:
@@ -166,10 +191,11 @@ def text_termine(d: dict) -> str:
     return "\n".join(m + [""])
 
 
-TEXT = {"maerkte": text_maerkte, "maerkte_top": text_top, "news": text_news, "edgar": text_edgar, "etf": text_etf,
+TEXT = {"maerkte": text_maerkte, "maerkte_top": text_top, "news": text_news, "schlagzeilen": text_schlagzeilen, "edgar": text_edgar, "etf": text_etf,
         "aufmerksamkeit": text_aufmerksamkeit, "cot": text_cot, "notenbanken": text_notenbanken, "termine": text_termine}
 
-# Makro-Lagebild: wenige, breite Suchen (englisch, GDELT-Syntax); was sie finden, sind Hinweise, zitiert wird der Artikel
+# Makro-Lagebild: die Schlagzeilen der grossen Redaktionen und wenige, breite Suchen (Wortgruppen in Anführungszeichen, OR);
+# was sie finden, sind Hinweise, zitiert wird der Artikel
 MAKRO_NEWS = ['("central bank" OR "interest rate" OR inflation) sourcelang:english',
               '(tariff OR sanctions OR "trade war" OR "export controls") sourcelang:english']
 
@@ -212,6 +238,7 @@ def lagebild(netz, ordner: Path, aenderungen: bool = False) -> str:
     teile.append(holen(netz, ordner, "maerkte_top", "top"))
     teile.append(holen(netz, ordner, "notenbanken", "", tage=tage_nb))
     teile.append(holen(netz, ordner, "termine", "", tage=tage_termine))
+    teile.append(holen(netz, ordner, "schlagzeilen", "", tage=2 if aenderungen else 3))
     for q in MAKRO_NEWS:
         teile.append(holen(netz, ordner, "news", q, q=q, tage=tage_news))
     text = "\n".join(teile)
@@ -236,10 +263,10 @@ def befehl(netz, ordner: Path, a) -> int:
         md = holen(netz, ordner, "etf", begriff + (f" {a.sektor}" if a.sektor else ""), symbol=begriff, sektor=a.sektor or "")
     elif art == "aufmerksamkeit":
         md = holen(netz, ordner, "aufmerksamkeit", begriff, artikel="|".join(a.begriff or []), sprache=a.sprache or "en")
-    elif art in ("notenbanken", "termine"):
+    elif art in ("notenbanken", "termine", "schlagzeilen"):
         md = holen(netz, ordner, art, "", **({"tage": a.tage} if a.tage else {}))
     else:
-        print("art: lagebild, top, maerkte, news, edgar, etf, aufmerksamkeit, cot, notenbanken, termine")
+        print("art: lagebild, top, maerkte, schlagzeilen, news, edgar, etf, aufmerksamkeit, cot, notenbanken, termine")
         return 2
     print(md)
     return 0
