@@ -121,3 +121,19 @@ def test_zweites_einreichen_im_selben_lauf_und_vermerk(monkeypatch, tmp_path, ca
     assert "schon veröffentlicht: A-1" in capsys.readouterr().out
     redaktion.main(["vermerk", "Agententyp unbekannt"])
     assert redaktion.mit_vermerken("ok").endswith("Vermerk: Agententyp unbekannt")
+
+
+def test_werk_rechnet_je_us_handelstag_einmal(monkeypatch):
+    import datetime as dt
+    from werk import lauf
+    z = lambda s: dt.datetime.fromisoformat(s + "+00:00")
+    assert lauf.letzter_us_schluss(z("2026-12-21T21:29")) == z("2026-12-18T21:30")
+    assert lauf.letzter_us_schluss(z("2026-12-21T21:31")) == z("2026-12-21T21:30")
+    assert lauf.letzter_us_schluss(z("2026-12-20T12:00")) == z("2026-12-18T21:30")   # Sonntag
+    assert lauf.letzter_us_schluss(z("2026-07-15T23:00")) == z("2026-07-15T20:30")   # Sommerzeit
+    assert lauf.noetig("2026-12-21T09:08:08.166+00:00", z("2026-12-21T22:00")) and lauf.noetig(None, z("2026-12-21T22:00"))
+    assert not lauf.noetig("2026-12-21T21:45:00+00:00", z("2026-12-22T02:00"))
+    assert not lauf.noetig("2026-12-19T00:22:39+00:00", z("2026-12-21T18:00"))       # vor dem Schluss am Montag
+    monkeypatch.setattr(netz, "get", lambda *a, **k: {"abdeckung": {"_aktualisiert_at": "2999-01-01T00:00:00+00:00"}})
+    monkeypatch.setattr(netz, "post", lambda *a, **k: pytest.fail("darf keinen Lauf anlegen"))
+    assert lauf.main(["alles", "--wenn-noetig"]) == 0

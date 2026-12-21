@@ -4,8 +4,10 @@ name: Werk
 
 on:
   schedule:
-    - cron: "12 21 * * 1-5"   # nach US-Börsenschluss (22:12 Winterzeit, 23:12 Sommerzeit Zürich)
-    - cron: "17 2 * * 1-5"    # Nachlauf vor der Redaktion (03:17 bzw. 04:17 Zürich)
+    # GitHub startet Zeitpläne oft drei bis sechs Stunden zu spät oder lässt sie aus (gemessen 08.–21.12.2026). Darum viele
+    # Startzeiten rund um den US-Börsenschluss; wer seit dem Schluss nichts Neues findet, endet nach Sekunden (--wenn-noetig).
+    - cron: "11,41 17-23 * * 1-5"
+    - cron: "11,41 0-3 * * 2-6"
     - cron: "23 7 * * 6"      # Samstag: Wochenabschluss
   workflow_dispatch:
     inputs:
@@ -42,4 +44,4 @@ jobs:
           STOOQ_APIKEY: ${{ secrets.STOOQ_APIKEY }}
           MASSIVE_APIKEY: ${{ secrets.MASSIVE_APIKEY }}
           EODHD_APIKEY: ${{ secrets.EODHD_APIKEY }}
-        run: python -m werk.lauf "${{ github.event.inputs.teil || 'alles' }}"
+        run: python -m werk.lauf "${{ github.event.inputs.teil || 'alles' }}" ${{ github.event_name == 'schedule' && github.event.schedule != '23 7 * * 6' && '--wenn-noetig' || '' }}

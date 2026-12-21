@@ -3,7 +3,7 @@
 name: Depot
 on:
   schedule:
-    - cron: "58 7-21 * * 1-5"   # Mo-Fr 08:58-22:58 Zuerich (Winterzeit)
+    - cron: "28,58 7-21 * * 1-5"   # Mo-Fr 08:28-22:58 Zuerich (Winterzeit); GitHub laesst viele Starts aus, darum zwei je Stunde
     - cron: "58 8 * * 6"        # Samstag
   workflow_dispatch:
 
