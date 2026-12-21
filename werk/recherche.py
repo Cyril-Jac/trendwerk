@@ -6,7 +6,7 @@ als Markdown in den Arbeitsordner, damit Rechercheur und Autor sie lesen können
     TW_RK=<Schlüssel> python3 -m werk.redaktion quellen top                         was gerade Geld anzieht (Umsatz 24 h)
     TW_RK=<Schlüssel> python3 -m werk.redaktion quellen news '"memory chip"' --tage 7
     TW_RK=<Schlüssel> python3 -m werk.redaktion quellen edgar '"residual value guarantee"' --formen 8-K,10-Q --tage 365
-    TW_RK=<Schlüssel> python3 -m werk.redaktion quellen etf XSD [--sektor Financials]
+    TW_RK=<Schlüssel> python3 -m werk.redaktion quellen etf STZ [--sektor Banks]
     TW_RK=<Schlüssel> python3 -m werk.redaktion quellen aufmerksamkeit Micron_Technology SK_Hynix
     TW_RK=<Schlüssel> python3 -m werk.redaktion quellen cot "crude oil"
     TW_RK=<Schlüssel> python3 -m werk.redaktion quellen notenbanken [--tage 14]
@@ -52,7 +52,7 @@ def _usd(x) -> str:
 
 
 def _p(x) -> str:
-    return "–" if x is None else f"{float(x) * 100:.0f} %"
+    return "–" if x is None else f"{float(x) * 100:.1f} %".replace(".0 %", " %")
 
 
 def _kopf(titel: str, d: dict) -> list[str]:
@@ -111,12 +111,14 @@ def text_edgar(d: dict) -> str:
 
 def text_etf(d: dict) -> str:
     m = _kopf(f"Bestand {d.get('symbol', '')} – {d.get('name', '')} (Stand {d.get('stand') or '–'})", d)
-    if d.get("sektoren"):
-        m += ["Sektoren: " + ", ".join(f"{k} {v:.1f} %" for k, v in sorted(d["sektoren"].items(), key=lambda kv: -kv[1])[:10]), ""]
+    br = d.get("branchen") or d.get("sektoren") or {}
+    if br:
+        m += ["Branchen: " + ", ".join(f"{k} {v:.1f} %" for k, v in sorted(br.items(), key=lambda kv: -kv[1])[:12]), ""]
     if d.get("posten"):
-        m += [f"{d.get('anzahl')} Titel, die grössten:", "", "| Name | Ticker | Gewicht | Sektor | Währung |", "|---|---|---|---|---|"]
+        m += [f"{d.get('anzahl')} Titel, die grössten:", "", "| Name | Ticker / ISIN | Gewicht | Branche | Land | Währung |", "|---|---|---|---|---|---|"]
         for x in d["posten"]:
-            m.append(f"| {x.get('name')} | {x.get('ticker')} | {x.get('gewicht_prozent')} % | {x.get('sektor') or '–'} | {x.get('waehrung') or '–'} |")
+            m.append(f"| {x.get('name')} | {x.get('ticker') or x.get('isin') or '–'} | {x.get('gewicht_prozent')} % | "
+                     f"{x.get('branche') or x.get('sektor') or '–'} | {x.get('land') or '–'} | {x.get('waehrung') or '–'} |")
     return "\n".join(m + [""])
 
 

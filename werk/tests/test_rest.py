@@ -230,7 +230,7 @@ def test_recherche_texte_und_ablage(tmp_path):
     assert "kein Konsens" in recherche.text_maerkte({"begriff": "x", "polymarket": [], "kalshi": []}).replace("keinen Konsens", "kein Konsens")
     p, text = recherche.ablegen(tmp_path, "etf", "XSD", {"symbol": "XSD", "name": "Halbleiter (USA)", "stand": "17-Dec-2026", "anzahl": 1,
                                                        "sektoren": {}, "posten": [{"name": "LATTICE", "ticker": "LSCC", "gewicht_prozent": 3.4}]})
-    assert p.name == "etf_xsd.md" and "| LATTICE | LSCC | 3.4 % |" in text and "quellen/etf_xsd.md" in (tmp_path / "quellen.md").read_text()
+    assert p.name == "etf_xsd.md" and "| LATTICE | LSCC | 3.4 % | – | – | – |" in text and "quellen/etf_xsd.md" in (tmp_path / "quellen.md").read_text()
     assert recherche.dateiname("news", '"memory chip" sourcelang:english') == "news_memory-chip-sourcelang-english"
 
     class Netz:
