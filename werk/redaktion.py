@@ -10,7 +10,8 @@
                       python3 -m werk.redaktion treiber [T-0001]         offene Treiber (Lage) oder einer mit ganzem Verlauf (Schlüssel)
                       python3 -m werk.redaktion pruefen [--endgueltig]   Entwurf prüfen (ohne Schlüssel)
                       python3 -m werk.redaktion tokens autor claude-opus-5-5 123456
-    TW_RK=<Schlüssel> python3 -m werk.redaktion einreichen               prüfen und veröffentlichen
+                      python3 -m werk.redaktion vermerk "Text"           technischer Vermerk, steht am Ende beim Lauf (Betrieb)
+    TW_RK=<Schlüssel> python3 -m werk.redaktion einreichen               prüfen und veröffentlichen (je Lauf genau einmal)
     TW_RK=<Schlüssel> python3 -m werk.redaktion ende nichts "Grund"      Lauf ohne Veröffentlichung abschliessen
                       python3 -m werk.redaktion anlass                   Anlässe für eine Eilmeldung (Exit 3: keine)
     TW_RK=<Schlüssel> python3 -m werk.redaktion statut-vorschlag DATEI --version 1.0 --begruendung "…"
@@ -28,7 +29,7 @@ import sys
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import kursbild, netz, recherche
+from . import frisch, kursbild, netz, recherche
 from .kurse import zahl
 from .pruefen import pruefen as pruefe_entwurf
 
@@ -200,6 +201,8 @@ def entwurf_vorlage(art: str, l: dict) -> dict:
 def befehl_start(a):
     ORDNER.mkdir(parents=True, exist_ok=True)
     l = netz.get("redaktion", "lage")
+    if a.art in ("ausgabe", "eilmeldung"):   # der Quartalsrückblick stützt sich auf das Zeugnis des Werks
+        print(frisch.auffrischen(l))
     schreib("lage.json", l)
     schreib("lage.md", lage_text(l))
     st = (l.get("statut") or {}).get("in_kraft") or {}
@@ -460,7 +463,49 @@ def befehl_tokens(a):
     return 0
 
 
+def befehl_vermerk(a):
+    """Kurzer technischer Vermerk (z. B. «Agententyp unbekannt»), der am Ende beim Lauf in der App unter Betrieb steht."""
+    v = lies("vermerke.json", []) + [a.text[:200]]
+    schreib("vermerke.json", v)
+    print(f"{len(v)} Vermerke")
+    return 0
+
+
+def mit_vermerken(text: str) -> str:
+    v = lies("vermerke.json", [])
+    return text + (f" · Vermerk: {'; '.join(dict.fromkeys(v))}" if v else "")
+
+
+def schon_erschienen(e: dict, seit: str) -> dict | None:
+    """Nach einem Verbindungsabbruch: Steht die Ausgabe dieses Laufs (gleiche Art, gleicher Titel, seit dem Start) schon in der Zeitung?"""
+    zeit = lambda x: dt.datetime.fromisoformat(str(x).replace("Z", "+00:00"))
+    for x in netz.get("redaktion", "lage").get("letzte_ausgaben") or []:
+        if x.get("art") == e.get("art") and x.get("titel") == e.get("titel") and zeit(x.get("veroeffentlicht_at")) >= zeit(seit):
+            return {"id": x["id"], "nummer": x.get("nummer"), "veroeffentlicht_at": x.get("veroeffentlicht_at"), "calls": [],
+                    "fakten": len(e.get("fakten") or []), "probe": x.get("probe")}
+    return None
+
+
+def veroeffentlichen(e: dict, seit: str) -> dict:
+    """Genau einmal veröffentlichen: ein Versuch; antwortet der Server nicht oder mit 5xx, zuerst nachsehen, dann höchstens einmal wiederholen."""
+    for versuch in (1, 2):
+        try:
+            return netz.post("redaktion", "veroeffentlichen", e, versuche=1)
+        except netz.Fehler as x:
+            if not re.search(r"keine Antwort|: 5\d\d ", str(x)):
+                raise   # abgelehnt: Grund lesen und beheben
+            da = schon_erschienen(e, seit)
+            if da:
+                return da
+            if versuch == 2:
+                raise
+
+
 def befehl_einreichen(a):
+    fertig = lies("ergebnis.json")
+    if fertig and fertig.get("lauf") == (lies("lauf.json", {}) or {}).get("id"):
+        print(f"Dieser Lauf hat schon veröffentlicht: {fertig.get('id')}. Nichts mehr zu tun.")
+        return 0
     if befehl_pruefen(a, endgueltig=True):
         print("Nicht eingereicht: zuerst die Fehler beheben.")
         return 1
@@ -478,12 +523,12 @@ def befehl_einreichen(a):
         {"satz": x.get("satz"), "grund": x.get("hinweis")} for x in (fp.get("aussagen") or []) if x.get("urteil") in ("nicht_gedeckt", "falsch")]}
     e["modelle"], e["tokens"] = t.get("modelle") or {}, t.get("tokens") or {}
     e["fakten"] = [{k: v for k, v in f.items()} for f in lies("fakten.json", [])]
-    erg = netz.post("redaktion", "veroeffentlichen", e)
-    schreib("ergebnis.json", erg)
     lauf = lies("lauf.json", {})
+    erg = veroeffentlichen(e, lauf.get("start") or dt.datetime.now(dt.timezone.utc).isoformat())
+    schreib("ergebnis.json", {**erg, "lauf": lauf.get("id")})
     if lauf.get("id"):
         netz.post("redaktion", "lauf", {"id": lauf["id"], "art": lauf.get("art"), "status": "ok", "modelle": e["modelle"], "tokens": e["tokens"],
-                                        "kennzahlen": e["kennzahlen"], "text": f"veröffentlicht {erg.get('id')}"})
+                                        "kennzahlen": e["kennzahlen"], "text": mit_vermerken(f"veröffentlicht {erg.get('id')}")})
     calls = ", ".join(c["id"] for c in erg.get("calls") or []) or "keine neuen Calls"
     print(f"VERÖFFENTLICHT {erg.get('id')} (Nr. {erg.get('nummer')}) um {erg.get('veroeffentlicht_at')} · {calls} · "
           f"{erg.get('fakten')} Fakten{' · Probebetrieb' if erg.get('probe') else ''}")
@@ -493,7 +538,7 @@ def befehl_einreichen(a):
 def befehl_ende(a):
     lauf = lies("lauf.json", {})
     t = lies("tokens.json", {"modelle": {}, "tokens": {}})
-    netz.post("redaktion", "lauf", {"id": lauf.get("id"), "art": lauf.get("art") or "redaktion", "status": a.status, "text": a.text,
+    netz.post("redaktion", "lauf", {"id": lauf.get("id"), "art": lauf.get("art") or "redaktion", "status": a.status, "text": mit_vermerken(a.text),
                                     "modelle": t.get("modelle") or {}, "tokens": t.get("tokens") or {}})
     print(f"Lauf {lauf.get('id')} abgeschlossen: {a.status}")
     return 0
@@ -542,6 +587,8 @@ def main(argv=None):
     en = sub.add_parser("ende")
     en.add_argument("status", choices=["ok", "teilweise", "fehler", "nichts"])
     en.add_argument("text")
+    ve = sub.add_parser("vermerk")
+    ve.add_argument("text")
     sub.add_parser("anlass")
     sv = sub.add_parser("statut-vorschlag")
     sv.add_argument("datei")
@@ -549,7 +596,7 @@ def main(argv=None):
     sv.add_argument("--begruendung", required=True)
     a = p.parse_args(argv)
     f = {"start": befehl_start, "kurse": befehl_kurse, "suche": befehl_suche, "kandidaten": befehl_kandidaten, "einreichungen": befehl_einreichungen, "quellen": befehl_quellen, "treiber": befehl_treiber, "pruefen": befehl_pruefen, "tokens": befehl_tokens, "einreichen": befehl_einreichen,
-         "ende": befehl_ende, "anlass": befehl_anlass, "statut-vorschlag": befehl_statut}[a.befehl]
+         "ende": befehl_ende, "vermerk": befehl_vermerk, "anlass": befehl_anlass, "statut-vorschlag": befehl_statut}[a.befehl]
     try:
         return f(a)
     except netz.Fehler as e:

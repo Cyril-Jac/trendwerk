@@ -51,6 +51,8 @@ export function Betrieb() {
   const fehler = daten.laeufe.filter((l) => l.status === "fehler" && !letzte.includes(l) && Date.parse(l.start_at) > woche);
   const za = zeugnisVon(daten), q = za?.probe.qualitaet || za?.offiziell.qualitaet;
   // Ein Fehler ist behoben, wenn danach ein Lauf derselben Familie (Werk, Redaktion …) erfolgreich war
+  // Nach drei Stunden ohne Ende läuft nichts mehr: Der Lauf ist hängen geblieben (eine Ausgabe braucht rund 40 Minuten)
+  const haengt = (l: Lauf) => l.status === "laeuft" && Date.now() - Date.parse(l.start_at) > 3 * 36e5;
   const familie = (a: string) => a.split("-")[0];
   const behoben = (l: Lauf) => daten.laeufe.some((x) => familie(x.art) === familie(l.art) && x.status === "ok" && x.start_at > l.start_at);
   return (
@@ -76,7 +78,7 @@ export function Betrieb() {
         <ul class="liste-schlicht">
           {[...letzte, ...fehler].map((l) => (
             <li key={l.id}>
-              <div class="zeile"><strong>{LAUF[l.art] || l.art}</strong><span class={`marke${l.status === "fehler" ? " verlust" : l.status === "teilweise" ? " achtung" : ""}`}>{STATUS[l.status] || l.status}</span></div>
+              <div class="zeile"><strong>{LAUF[l.art] || l.art}</strong><span class={`marke${l.status === "fehler" ? " verlust" : l.status === "teilweise" || haengt(l) ? " achtung" : ""}`}>{haengt(l) ? "hängen geblieben" : STATUS[l.status] || l.status}</span></div>
               <div class="meta">{wann(l.start_at)}{l.ende_at ? ` bis ${wann(l.ende_at).replace(/^.*, /, "")}` : ""}{l.status === "fehler" ? `; ${behoben(l) ? "der nächste Lauf lief wieder durch" : "läuft beim nächsten Mal erneut"}` : l.text ? `; ${l.text}` : ""}</div>
               {l.status === "fehler" && l.text && <details class="mehr"><summary>Technische Meldung</summary><pre class="fehler-text">{l.text}</pre></details>}
             </li>
