@@ -12,6 +12,8 @@ export interface Ausgabe {
   faktenpruefung: { geprueft?: number; gestrichen?: { satz: string; grund?: string }[] };
   kennzahlen: Record<string, unknown>; statut_version: string; modelle: Record<string, string>;
   tokens: Record<string, number>; probe: boolean; veroeffentlicht_at: string;
+  /** gesetzt, wenn eine neuere Ausgabe diese ersetzt (zt_korrekturen) */
+  ersetzt_durch?: string;
 }
 
 export interface Fakt {
@@ -133,6 +135,8 @@ export interface CallVoll extends Call { veroeffentlicht_at: string; stand: Prog
 
 export interface Daten {
   ausgaben: Ausgabe[]; calls: CallVoll[]; stand: Record<string, unknown>; fragen: Frage[]; anfragen: Anfrage[]; anfrage_stand: Record<string, PrognoseStand>;
+  /** durch eine neue ersetzte Ausgaben: in keiner Liste, aber über alte Verweise lesbar */
+  ersetzte?: Ausgabe[];
   /** Verzichte (bester Kandidat ohne Kauf), id «V-<Ausgabe>»; fehlt in älteren gespeicherten Ständen */
   verzicht_stand?: Record<string, PrognoseStand>;
   laeufe: Lauf[]; statut: Statut[]; einstellungen: Record<string, unknown>; instrumente: Instrument[]; geladen: string;

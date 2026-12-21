@@ -1,6 +1,6 @@
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "preact/jsx-runtime";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { call as callVon, depot as depotVon, offen, useApp } from "../kontext.js";
+import { ausgabeName, ausgabeVon, call as callVon, depot as depotVon, offen, useApp } from "../kontext.js";
 import { anteil, chfDiff, datum, datumLang, HALTUNG, kurs, kurzName, laenge, pct, quellen, zeit } from "../format.js";
 import { fakten as faktenLaden } from "../daten.js";
 import { belegliste, Text } from "../text.js";
@@ -79,12 +79,12 @@ function FuerDich() {
 }
 export function AusgabeSeite({ id, ganz }) {
     const { daten } = useApp();
-    const a = daten.ausgaben.find((x) => x.id === id);
+    const a = ausgabeVon(daten, id);
     const start = useRef(null);
     if (!a)
         return _jsxs(Leer, { titel: "Diese Ausgabe gibt es nicht.", children: ["Vielleicht ist der Link alt. ", _jsx("a", { href: "#/", children: "Zur neuesten Ausgabe" })] });
     const i = daten.ausgaben.indexOf(a);
-    const neuer = daten.ausgaben[i - 1], aelter = daten.ausgaben[i + 1];
+    const neuer = daten.ausgaben[i - 1], aelter = a.ersetzt_durch ? undefined : daten.ausgaben[i + 1];
     const wischen = (e) => {
         const s = start.current, t = e.changedTouches[0];
         start.current = null;
@@ -96,11 +96,11 @@ export function AusgabeSeite({ id, ganz }) {
         if (ziel)
             location.hash = uebersicht(daten, ziel);
     };
-    return (_jsxs("div", { class: "spalte", onTouchStart: (e) => { const t = e.touches[0]; start.current = t ? { x: t.clientX, y: t.clientY } : null; }, onTouchEnd: ganz ? undefined : wischen, children: [_jsx("p", { children: _jsx("a", { href: ganz ? uebersicht(daten, a) : "#/", class: "meta", children: ganz ? "← Übersicht dieser Ausgabe" : "← Zur neuesten Ausgabe" }) }), ganz ? _jsx(AusgabeAnsicht, { a: a }) : _jsxs(_Fragment, { children: [_jsx(AusgabeKopf, { a: a }), _jsx(Inhalt, { a: a }), (neuer || aelter) && (_jsxs("nav", { class: "blaettern", "aria-label": "Weitere Ausgaben", children: [neuer && _jsxs("a", { class: "neuer", href: uebersicht(daten, neuer), children: [_jsx("span", { class: "kapital", children: "Neuere Ausgabe" }), _jsx("b", { children: neuer.titel })] }), aelter && _jsxs("a", { class: "frueher", href: `#/ausgabe/${aelter.id}`, children: [_jsx("span", { class: "kapital", children: "Fr\u00FChere Ausgabe" }), _jsx("b", { children: aelter.titel })] })] }))] })] }));
+    return (_jsxs("div", { class: "spalte", onTouchStart: (e) => { const t = e.touches[0]; start.current = t ? { x: t.clientX, y: t.clientY } : null; }, onTouchEnd: ganz ? undefined : wischen, children: [_jsx("p", { children: _jsx("a", { href: ganz ? uebersicht(daten, a) : "#/", class: "meta", children: ganz ? "← Übersicht dieser Ausgabe" : "← Zur neuesten Ausgabe" }) }), a.ersetzt_durch && _jsxs("p", { class: "lese klein", children: ["Ersetzt durch ", _jsx("a", { href: `#/ausgabe/${a.ersetzt_durch}`, children: ausgabeName(daten, a.ersetzt_durch) }), "."] }), ganz ? _jsx(AusgabeAnsicht, { a: a }) : _jsxs(_Fragment, { children: [_jsx(AusgabeKopf, { a: a }), _jsx(Inhalt, { a: a }), (neuer || aelter) && (_jsxs("nav", { class: "blaettern", "aria-label": "Weitere Ausgaben", children: [neuer && _jsxs("a", { class: "neuer", href: uebersicht(daten, neuer), children: [_jsx("span", { class: "kapital", children: "Neuere Ausgabe" }), _jsx("b", { children: neuer.titel })] }), aelter && _jsxs("a", { class: "frueher", href: `#/ausgabe/${aelter.id}`, children: [_jsx("span", { class: "kapital", children: "Fr\u00FChere Ausgabe" }), _jsx("b", { children: aelter.titel })] })] }))] })] }));
 }
 export function KapitelSeite({ id, n }) {
     const { daten, chat } = useApp();
-    const a = daten.ausgaben.find((x) => x.id === id);
+    const a = ausgabeVon(daten, id);
     const neue = a ? daten.calls.filter((c) => c.ausgabe_id === a.id) : [];
     const k = a ? kapitelVon(a, neue.length) : [];
     const i = Math.min(Math.max(1, n || 1), Math.max(1, k.length)) - 1;

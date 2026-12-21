@@ -1,7 +1,7 @@
 // Gemeinsamer Zustand der App: Daten, Neu laden, Chat und Ordermaske öffnen.
 import { createContext } from "preact";
 import { useContext } from "preact/hooks";
-import type { CallVoll, Daten, DepotAnalyse, Gruppe, Kostenmodell, Vergleich, ZeugnisAutor } from "./typen.js";
+import type { Ausgabe, CallVoll, Daten, DepotAnalyse, Gruppe, Kostenmodell, Vergleich, ZeugnisAutor } from "./typen.js";
 import { STANDARD_MODELL } from "./rechnen.js";
 import { datum } from "./format.js";
 
@@ -23,9 +23,12 @@ export function call(d: Daten, id: string): CallVoll | undefined { return d.call
 export function depot(d: Daten): DepotAnalyse | null { return (d.stand.depot_analyse as DepotAnalyse) || null; }
 export function kostenmodell(d: Daten): Kostenmodell { return { ...STANDARD_MODELL, ...((d.stand.kostenmodell as Kostenmodell) || {}) }; }
 export function zeugnis(d: Daten): ZeugnisAutor | null { return (d.stand.zeugnis_autor as ZeugnisAutor) || null; }
+export const alleAusgaben = (d: Daten): Ausgabe[] => d.ausgaben.concat(d.ersetzte || []);
+/** Auch ersetzte Ausgaben: Alte Verweise bleiben lesbar. */
+export function ausgabeVon(d: Daten, id: string): Ausgabe | undefined { return alleAusgaben(d).find((x) => x.id === id); }
 /** «Ausgabe Nr. 4», «Eilmeldung vom 8. Dez.» statt der internen Kennung. */
 export function ausgabeName(d: Daten, id: string): string {
-  const a = d.ausgaben.find((x) => x.id === id);
+  const a = ausgabeVon(d, id);
   if (!a) return id;
   return a.art === "ausgabe" || a.art === "quartal" ? `Ausgabe Nr. ${a.nummer}` : `${a.art === "eilmeldung" ? "Eilmeldung" : "These"} vom ${datum(a.veroeffentlicht_at, false)}`;
 }

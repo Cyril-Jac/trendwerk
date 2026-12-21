@@ -1,6 +1,6 @@
 import { jsx as _jsx, Fragment as _Fragment, jsxs as _jsxs } from "preact/jsx-runtime";
 import { useEffect, useState } from "preact/hooks";
-import { ausgabeName, duell, offen, useApp } from "../kontext.js";
+import { alleAusgaben, ausgabeName, duell, offen, useApp } from "../kontext.js";
 import { datum, datumLang, jetzt, kurzName, ZUSTAND } from "../format.js";
 import { Art, CallZeile, Veraenderung } from "../ui.js";
 import { callsGesehen, neueAntworten } from "../lage.js";
@@ -36,7 +36,7 @@ export function SeitCall({ c, etikett }) {
 function Verzichte() {
     const { daten } = useApp();
     const st = daten.verzicht_stand || {};
-    const liste = daten.ausgaben.filter((a) => a.diesmal_nichts && a.bester_kandidat && !a.bester_kandidat.kaufen && st[`V-${a.id}`]);
+    const liste = alleAusgaben(daten).filter((a) => a.diesmal_nichts && a.bester_kandidat && !a.bester_kandidat.kaufen && st[`V-${a.id}`]);
     if (!liste.length)
         return null;
     const z = daten.stand.zeugnis_verzichte;

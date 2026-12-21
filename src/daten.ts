@@ -52,13 +52,22 @@ export function callsZusammen(calls: Call[], ausgaben: Ausgabe[], ereignisse: Er
     ereignisse: ereignisse.filter((e) => e.call_id === c.id) }));
 }
 
+export function trennen(alle: Ausgabe[], korrekturen: { ausgabe_id: string; ersetzt_durch: string | null }[]): { ausgaben: Ausgabe[]; ersetzte: Ausgabe[] } {
+  const ausgaben: Ausgabe[] = [], ersetzte: Ausgabe[] = [];
+  for (const a of alle) {
+    const k = korrekturen.find((x) => x.ausgabe_id === a.id && alle.some((y) => y.id === x.ersetzt_durch));
+    if (k) ersetzte.push({ ...a, ersetzt_durch: k.ersetzt_durch! }); else ausgaben.push(a);
+  }
+  return { ausgaben, ersetzte };
+}
+
 export async function laden(): Promise<Daten> {
   if (TEST) {
     const { beispiel } = await import("./beispiel.js");
     return beispiel();
   }
   const s = client();
-  const [ausgaben, calls, ereignisse, stand, zt, fragen, anfragen, laeufe, statut, einst, inst, edgar] = await Promise.all([
+  const [alleAusgaben, calls, ereignisse, stand, zt, fragen, anfragen, laeufe, statut, einst, inst, edgar, korrekturen] = await Promise.all([
     alle<Ausgabe>((a, b) => s.from("zt_ausgaben").select("*").order("veroeffentlicht_at", { ascending: false }).range(a, b)),
     alle<Call>((a, b) => s.from("zt_calls").select("*").order("id").range(a, b)),
     alle<Ereignis>((a, b) => s.from("zt_call_ereignisse").select("*").order("id").range(a, b)),
@@ -72,13 +81,15 @@ export async function laden(): Promise<Daten> {
     q<Instrument>(s.from("zt_instrumente").select("symbol,name,waehrung,thema,region,benchmark,saxo,handelbar,umsatz_chf")),
     q<{ schluessel: string; datum: string; wert: Omit<Insider, "datum" | "url">; url: string }>(s.from("zt_daten").select("schluessel,datum,wert,url")
       .eq("quelle", "edgar").order("datum", { ascending: false }).limit(80)).catch(() => []),
+    q<{ ausgabe_id: string; ersetzt_durch: string | null }>(s.from("zt_korrekturen").select("ausgabe_id,ersetzt_durch")).catch(() => []),
   ]);
+  const { ausgaben, ersetzte } = trennen(alleAusgaben, korrekturen);
   const insider: Record<string, Insider> = {};
   for (const z of edgar) if (!insider[z.schluessel]) insider[z.schluessel] = { ...z.wert, datum: z.datum, url: z.url };
   const standKarte: Record<string, unknown> = {};
   for (const z of zt) standKarte[z.schluessel] = { ...(z.daten as object), _aktualisiert_at: z.aktualisiert_at };
   const d: Daten = {
-    ausgaben, calls: callsZusammen(calls, ausgaben, ereignisse, stand.filter((x) => x.quelle === "autor")), stand: standKarte,
+    ausgaben, ersetzte, calls: callsZusammen(calls, alleAusgaben, ereignisse, stand.filter((x) => x.quelle === "autor")), stand: standKarte,
     fragen, anfragen, anfrage_stand: Object.fromEntries(stand.filter((x) => x.quelle === "anfrage").map((x) => [x.id, x.daten])),
     verzicht_stand: Object.fromEntries(stand.filter((x) => x.quelle === "verzicht").map((x) => [x.id, x.daten])),
     laeufe, statut, einstellungen: Object.fromEntries(einst.map((e) => [e.schluessel, e.wert])), instrumente: inst, geladen: new Date().toISOString(), insider,
