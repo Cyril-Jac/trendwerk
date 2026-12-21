@@ -1,6 +1,6 @@
 # Ablauf des Quartalsrückblicks (Ombudsmann)
 
-**Keine Freigaben:** Im Lauf ist niemand da, der eine Freigabe beantwortet; ein Schritt, der eine verlangt, hält den ganzen Lauf an. Darum ruft niemand Webseiten ab, auch du nicht (kein WebFetch, kein Browser, kein curl auf fremde Seiten). Web heisst: Websuche, deren Treffer den Text mitliefern, und die eigenen Befehle (`quellen`, `kurse`, `einreichungen`). Die Rollen laufen als eigene Agententypen (`tw-…`), denen das Abrufwerkzeug und alle Konnektoren fehlen.
+**Keine Freigaben:** Im Lauf ist niemand da, der eine Freigabe beantwortet; ein Schritt, der eine verlangt, hält den ganzen Lauf an. Darum ruft niemand Webseiten ab, auch du nicht (kein WebFetch, kein Browser, kein curl auf fremde Seiten). Web heisst: Websuche, deren Treffer den Text mitliefern, und die eigenen Befehle (`quellen`, `kurse`, `einreichungen`). Das gilt für jede Rolle; ihr Text in `redaktion/agenten/` sagt es ihr als Erstes. Wie du die Rollen startest, steht in `ausgabe.md`, Abschnitt 0 («Rollen starten»).
 
 Läuft am 5. Januar, April, Juli und Oktober, und einmal am Ende des Probebetriebs.
 
