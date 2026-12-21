@@ -30,7 +30,7 @@ def test_rollen_haben_kein_werkzeug_das_eine_freigabe_verlangt():
         assert (REPO / ziel).exists()
 
 
-def test_ablaeufe_nennen_nur_vorhandene_typen_und_legen_sie_an():
+def test_ablaeufe_nennen_nur_vorhandene_typen():
     da = {p.stem for p in (REPO / "redaktion/agenten").glob("*.md")}
     alle = ""
     for p in (REPO / "redaktion/ablauf").glob("*.md"):
@@ -39,8 +39,8 @@ def test_ablaeufe_nennen_nur_vorhandene_typen_und_legen_sie_an():
         assert set(re.findall(r'subagent_type: "(tw-[a-z]+)"', t)) <= da, p.name
         assert "Webseiten darum nur über Treffer" not in t and "schon abgerufenen Seite" not in t, p.name
     assert set(re.findall(r'subagent_type: "(tw-[a-z]+)"', alle)) == da
-    for n in ("ausgabe", "auskunft"):
-        assert "cp redaktion/agenten/tw-*.md ~/.claude/agents/" in (REPO / f"redaktion/ablauf/{n}.md").read_text(encoding="utf-8")
+    # Ein Lauf legt selbst nie Agententypen an: Der Auto-Modus blockiert das und damit den ganzen Befehl (Probe 21.12.2026)
+    assert ".claude/agents" not in alle
 
 
 def test_sperrliste_der_quellen_ist_in_beiden_sprachen_gleich():
