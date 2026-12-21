@@ -11,21 +11,24 @@ from werk.kurse import KERN, WELT, leer
 from werk.recherche import GESPERRT
 
 REPO = Path(__file__).resolve().parents[2]
-ERLAUBT = {"Read", "Write", "Edit", "Bash", "Glob", "Grep", "WebSearch"}
+ERLAUBT = {"Read", "Write", "Edit", "Bash", "Glob", "Grep", "WebSearch", "WebFetch"}
 
 
 def kopf(p):
     return dict(z.split(": ", 1) for z in p.read_text(encoding="utf-8").split("---")[1].strip().splitlines())
 
 
-def test_rollen_haben_kein_werkzeug_das_eine_freigabe_verlangt():
+def test_rollen_werkzeuge_und_webregel():
     dateien = sorted((REPO / "redaktion/agenten").glob("*.md"))
     assert len(dateien) == 6
     for p in dateien:
         k = kopf(p)
         assert k["name"] == p.stem and k["model"] in ("opus", "sonnet")
-        # Ohne «tools» erbt eine Rolle alles: Webabruf, Browser und Konnektoren
-        assert set(k["tools"].split(", ")) <= ERLAUBT, p.name
+        # Ohne «tools» erbt eine Rolle alles, auch Browser und Konnektoren. Die Websuche liefert Unteragenten nur Titel:
+        # Wer sucht, darf darum abrufen, aber nur Adressen aus den eigenen Treffern (alle anderen verlangen eine Freigabe).
+        w = set(k["tools"].split(", "))
+        assert w <= ERLAUBT and ("WebSearch" in w) == ("WebFetch" in w), p.name
+        assert "WebSearch" not in w or "Zeichen für Zeichen in einem deiner eigenen Suchtreffer" in p.read_text(encoding="utf-8"), p.name
         ziel = re.search(r"/tmp/tw/(redaktion/\S+\.md)", p.read_text(encoding="utf-8")).group(1)
         assert (REPO / ziel).exists()
 
