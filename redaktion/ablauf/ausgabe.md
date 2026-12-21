@@ -12,7 +12,7 @@ cd /tmp && rm -rf tw && git clone --depth 1 https://github.com/Cyril-Jac/trendwe
 pip install --quiet --break-system-packages requests 2>/dev/null || pip install --quiet requests
 export PYTHONUTF8=1
 ```
-**Rollen starten:** Die Schritte unten nennen je Rolle einen Agententyp (`tw-…`). Steht er in der Liste deiner Agententypen (auch mit Vorsatz, z. B. `digitales-ich:tw-autor`), nimm ihn. Sonst nimm den allgemeinen Typ mit dem genannten Modell und gib ihm als Auftrag zuerst den ganzen Text aus `/tmp/tw/redaktion/agenten/tw-….md` (ohne den Kopf zwischen den Strichen), dann den Auftrag des Schritts. Probier keinen Typ aus, der nicht in der Liste steht, und leg selbst keine Agententypen an.
+**Rollen starten:** Die Schritte unten nennen je Rolle einen Agententyp (`tw-…`). Steht er in der Liste deiner Agententypen (auch mit Vorsatz, z. B. `trendwerk:tw-autor`), nimm ihn. Sonst nimm den allgemeinen Typ mit dem genannten Modell und gib ihm als Auftrag zuerst den ganzen Text aus `/tmp/tw/redaktion/agenten/tw-….md` (ohne den Kopf zwischen den Strichen), dann den Auftrag des Schritts. Probier keinen Typ aus, der nicht in der Liste steht, und leg selbst keine Agententypen an.
 Arbeitsordner ist `/tmp/redaktion` (Variable `ARBEIT`). Alle Befehle laufen aus `/tmp/tw`.
 
 **Schlüssel:** genau eine Abfrage über den Supabase-Konnektor, sonst nichts:
