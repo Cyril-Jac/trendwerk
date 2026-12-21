@@ -595,8 +595,31 @@ def teil_daten():
     log(f"Daten: {len(zeilen)} Datenfakten")
 
 
+def letzter_us_schluss(jetzt: dt.datetime) -> dt.datetime:
+    """Der letzte US-Börsenschluss (16:00 New York, Mo–Fr) plus 30 Minuten Nachlauf vor «jetzt», in UTC. Feiertage zählen als
+    Handelstage: Dann rechnet das Werk einmal umsonst, statt einen Schluss zu verpassen."""
+    ny = jetzt.astimezone(ZoneInfo("America/New_York"))
+    s = ny.replace(hour=16, minute=30, second=0, microsecond=0)
+    while s > ny or s.weekday() > 4:
+        s = (s - dt.timedelta(days=1)).replace(hour=16, minute=30)
+    return s.astimezone(dt.timezone.utc)
+
+
+def noetig(gerechnet_at: str | None, jetzt: dt.datetime) -> bool:
+    """Hat das Werk seit dem letzten US-Schluss noch nicht gerechnet?"""
+    try:
+        return dt.datetime.fromisoformat(str(gerechnet_at).replace("Z", "+00:00")) < letzter_us_schluss(jetzt)
+    except (ValueError, TypeError):
+        return True
+
+
 def main(argv=None):
-    a = (argv or sys.argv[1:] or ["alles"])[0]
+    args = list(argv or sys.argv[1:]) or ["alles"]
+    a = args[0]
+    if "--wenn-noetig" in args:   # GitHub startet Zeitpläne oft Stunden zu spät: viele Startzeiten, aber nur eine Rechnung je Handelstag
+        if not noetig((netz.get("werk", "symbole").get("abdeckung") or {}).get("_aktualisiert_at"), dt.datetime.now(dt.timezone.utc)):
+            log("Seit dem letzten US-Börsenschluss schon gerechnet: nichts zu tun")
+            return 0
     lauf = netz.post("werk", "lauf", {"art": f"werk-{a}", "status": "laeuft"})
     try:
         K = None
