@@ -258,7 +258,24 @@ def test_kurzfassung_und_kandidaten_im_entwurf():
 
 
 def test_termine_text_finnhub_und_hinweis():
-    md = recherche.text_termine({"von": "2026-12-21", "bis": "2027-01-04", "hinweise": ["Nasdaq-Konjunkturkalender antwortet nicht"],
+    md = recherche.text_termine({"von": "2026-12-21", "bis": "2027-01-04", "hinweise": ["Konjunkturkalender (ForexFactory) antwortet nicht (503)"],
                                  "quartalszahlen": [{"datum": "2026-12-23", "symbol": "WS", "umsatz_schaetzung_mrd_usd": 3, "zeit": "nach Börsenschluss"}],
                                  "konjunktur": []})
-    assert "- 2026-12-23 WS · Umsatz geschätzt 3 Mrd. USD, nach Börsenschluss" in md and "Nasdaq-Konjunkturkalender antwortet nicht" in md
+    assert "- 2026-12-23 WS · Umsatz geschätzt 3 Mrd. USD, nach Börsenschluss" in md and "ForexFactory) antwortet nicht" in md
+    md = recherche.text_termine({"von": "2026-12-21", "bis": "2026-12-31", "quartalszahlen": [],
+                                 "konjunktur": [{"datum": "2026-12-23", "zeit": "13:30 UTC", "land": "USA", "ereignis": "Final GDP q/q",
+                                                 "wichtigkeit": "hoch", "prognose": "4.3%", "vorher": "3.8%"}]})
+    assert "13:30 UTC · USA: Final GDP q/q (wichtig) (Prognose 4.3%, vorher 3.8%)" in md
+
+
+def test_news_und_schlagzeilen_text(tmp_path):
+    d = {"begriff": "inflation", "tage": 3, "artikel": [
+        {"titel": "Inflation cools", "url": "https://www.ft.com/a", "quelle": "Financial Times (Märkte)", "datum": "2026-12-21", "text": "Kurz", "herkunft": "rss"},
+        {"titel": "Prices up", "url": "https://x.com/b", "quelle": "x.com", "datum": "2026-12-20", "land": "US", "sprache": "English", "herkunft": "gdelt"}]}
+    md = recherche.text_news(d)
+    assert md.index("**Grosse Redaktionen**") < md.index("Inflation cools") < md.index("**GDELT") < md.index("Prices up")
+    assert "x.com (US, English, GDELT)" in md and "  Kurz" in md
+    md = recherche.text_schlagzeilen({"seit": "2026-12-19", "zeitungen": {"NZZ (Finanzen)": [{"datum": None, "titel": "T", "url": "https://www.nzz.ch/t"}]}})
+    assert "**NZZ (Finanzen)**" in md and "- ohne Datum: T · https://www.nzz.ch/t" in md
+    p, _ = recherche.ablegen(tmp_path, "schlagzeilen", "", {"zeitungen": {}})
+    assert p.name == "schlagzeilen.md"

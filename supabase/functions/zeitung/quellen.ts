@@ -4,13 +4,14 @@
 //
 //   maerkte        Prognosemärkte zu einem Begriff (Polymarket und Kalshi), dünne Märkte fallen weg
 //   maerkte_top    was gerade Geld anzieht: die Polymarket-Ereignisse mit dem grössten Umsatz der letzten 24 h (ohne Sport, Krypto-Kurse, Kultur)
-//   news           Schlagzeilen weltweit (GDELT, 65 Sprachen maschinell übersetzt), ohne gesperrte Seiten
+//   schlagzeilen   was die grossen Redaktionen gerade bringen (FT, CNBC, MarketWatch, NYT, BBC, Guardian, Economist, Nikkei, NZZ, Handelsblatt)
+//   news           Artikel zu einem Begriff: zuerst diese Redaktionen, dann GDELT (englisch) als Ergänzung; gesperrte Seiten fallen weg
 //   edgar          Volltextsuche in Einreichungen bei der SEC, mit den Fundstellen im Text (Garantien, Kunden, Lieferanten)
 //   etf            Bestand eines SPDR-ETFs (Sektor, Branche, Region) als Kandidaten-Universum, optional nach Sektor gefiltert
 //   aufmerksamkeit Wikipedia-Seitenaufrufe: letzte 7 Tage gegen die 30 Tage davor
 //   cot            Positionierung der Spekulanten an US-Terminbörsen (CFTC Commitments of Traders)
 //   notenbanken    Mitteilungen von Fed, EZB, SNB, BoJ und BoE
-//   termine        Quartalszahlen grosser US-Firmen (Finnhub) und Konjunkturdaten der nächsten Tage (Nasdaq-Kalender)
+//   termine        Quartalszahlen grosser US-Firmen (Finnhub) und Konjunkturdaten dieser Woche (ForexFactory)
 
 type Row = Record<string, unknown>;
 const UA = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36" };
@@ -158,29 +159,97 @@ async function maerkteTop() {
   return { ereignisse: aus, regel: "Polymarket-Ereignisse mit dem grössten Umsatz der letzten 24 Stunden, ohne Sport, Krypto-Kurse und Kultur." };
 }
 
-// ------------------------------------------------------------------ Nachrichten (GDELT)
-export async function news(q: string, tage = 7) {
-  if (q.length < 3 || q.length > 200) return { hinweis: "Suchbegriff 3 bis 200 Zeichen; mehrere Wörter in Anführungszeichen setzen" };
-  const t = Math.min(Math.max(tage, 1), 90);
-  const u = `https://api.gdeltproject.org/api/v2/doc/doc?query=${encodeURIComponent(q)}&mode=artlist&format=json&maxrecords=100&timespan=${t}d&sort=hybridrel`;
-  for (let i = 0; i < 3; i++) {
-    const r = await abrufen(u, UA, 1);
-    const text = r && r.ok ? await r.text() : "";
-    if (text.startsWith("{")) {
-      const gesehen = new Set<string>();
-      const artikel = (((JSON.parse(text)?.articles) || []) as Row[]).filter((a) => !gesperrt(String(a.url))).filter((a) => {
-        const k = String(a.title || "").toLowerCase().slice(0, 80);
-        if (gesehen.has(k)) return false;
-        gesehen.add(k);
-        return true;
-      }).slice(0, 40).map((a) => ({ titel: a.title, url: a.url, quelle: a.domain, datum: String(a.seendate || "").replace(/^(\d{4})(\d{2})(\d{2}).*/, "$1-$2-$3"),
-        sprache: a.language, land: a.sourcecountry }));
-      return { begriff: q, tage: t, artikel, regel: "GDELT, nach Relevanz und Aktualität; gesperrte Seiten fallen weg. Schlagzeilen sind Hinweise: als Fakt zitiert wird der Artikel selbst." };
-    }
-    if (text.includes("Your search") || text.includes("too short") || text.includes("Invalid")) return { begriff: q, artikel: [], hinweis: text.slice(0, 200) };
-    await pause(5500);   // GDELT: höchstens eine Abfrage alle fünf Sekunden
+// ------------------------------------------------------------------ Nachrichten
+// Zuerst die Schlagzeilen grosser Redaktionen direkt aus ihren RSS-Feeds (live geprüft 21.12.2026: alle frisch; die WSJ-Feeds
+// unter feeds.a.dj.com sind seit Januar 2025 tot, MarketWatch gehört zum selben Haus). GDELT ergänzt mit der Breite, ist aber
+// von Supabase aus oft überlastet und liefert viele kleine Seiten: darum nur englisch und nur als Ergänzung.
+export const ZEITUNGEN: [string, string, string][] = [
+  ["Financial Times (Märkte)", "https://www.ft.com/markets?format=rss", "en"],
+  ["Financial Times (Firmen)", "https://www.ft.com/companies?format=rss", "en"],
+  ["CNBC", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114", "en"],
+  ["MarketWatch", "https://feeds.content.dowjones.io/public/rss/mw_topstories", "en"],
+  ["New York Times (Wirtschaft)", "https://rss.nytimes.com/services/xml/rss/nyt/Business.xml", "en"],
+  ["BBC (Wirtschaft)", "https://feeds.bbci.co.uk/news/business/rss.xml", "en"],
+  ["The Guardian (Wirtschaft)", "https://www.theguardian.com/business/rss", "en"],
+  ["The Economist (Finanzen)", "https://www.economist.com/finance-and-economics/rss.xml", "en"],
+  ["Nikkei Asia", "https://asia.nikkei.com/rss/feed/nar", "en"],
+  ["NZZ (Finanzen)", "https://www.nzz.ch/finanzen.rss", "de"],
+  ["Handelsblatt (Finanzen)", "https://www.handelsblatt.com/contentexport/feed/finanzen", "de"],
+];
+type Artikel = { titel: string; url: string; quelle: string; datum: string | null; sprache: string; land: string | null; text: string | null; herkunft: string };
+let zeitungenAblage: { bis: number; liste: Artikel[]; hinweise: string[] } | null = null;
+async function zeitungen(): Promise<{ liste: Artikel[]; hinweise: string[] }> {
+  if (zeitungenAblage && zeitungenAblage.bis > Date.now()) return zeitungenAblage;
+  const hinweise: string[] = [];
+  const je = await Promise.all(ZEITUNGEN.map(async ([name, u, sprache]) => {
+    const r = await abrufen(u, UA, 2, 800);
+    if (!r || !r.ok) { hinweise.push(`${name}: keine Antwort (${r?.status ?? "–"})`); return []; }
+    return rssEintraege(await r.text()).filter((e) => e.titel && e.url).map((e) => ({ titel: e.titel, url: e.url, quelle: name,
+      datum: e.datum || null, sprache, land: null, text: e.text ? e.text.slice(0, 300) : null, herkunft: "rss" }));
+  }));
+  zeitungenAblage = { bis: Date.now() + 10 * 60_000, liste: je.flat().filter((a) => !gesperrt(a.url)), hinweise };
+  return zeitungenAblage;
+}
+// Suche wie bei GDELT: Wortgruppen in Anführungszeichen, «OR» trennt Alternativen; innerhalb einer Alternative muss alles vorkommen
+export function passt(text: string, q: string): boolean {
+  const t = text.toLowerCase();
+  const alternativen = q.replace(/sourcelang:\S+|sourcecountry:\S+|domainis?:\S+/gi, " ").replace(/[()]/g, " ").split(/\s+OR\s+/);
+  return alternativen.some((alt) => {
+    const phrasen = [...alt.matchAll(/"([^"]+)"/g)].map((m) => m[1].toLowerCase().trim());
+    const woerter = alt.replace(/"[^"]*"/g, " ").toLowerCase().split(/\s+/).map((w) => w.replace(/[^a-z0-9äöüéèà&.-]/g, "")).filter((w) => w.length > 1);
+    const begriffe = [...phrasen, ...woerter];
+    return begriffe.length > 0 && begriffe.every((b) => new RegExp(`(^|[^a-z0-9])${b.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(t));
+  });
+}
+const frisch = (a: { datum: string | null }, grenze: string) => !a.datum || a.datum >= grenze;
+export async function schlagzeilen(tage = 2) {
+  const grenze = new Date(Date.now() - Math.min(Math.max(tage, 1), 14) * 86400_000).toISOString().slice(0, 10);
+  const { liste, hinweise } = await zeitungen();
+  const je: Record<string, Artikel[]> = {};
+  for (const a of liste.filter((x) => frisch(x, grenze))) (je[a.quelle] ||= []).push(a);
+  const aus = Object.fromEntries(Object.entries(je).map(([k, l]) => [k, l.sort((x, y) => String(y.datum).localeCompare(String(x.datum))).slice(0, 12)]));
+  return { seit: grenze, zeitungen: aus, hinweise,
+    regel: "Stufe C. Schlagzeilen der grossen Redaktionen direkt aus ihren Feeds; als Fakt zitiert wird der Artikel selbst." };
+}
+// GDELT sperrt die Adressen von Supabase oft (live 21.12.2026: 2 von 7 Abfragen beantwortet): ein Versuch mit kurzer Frist, nach
+// einem Ausfall 15 Minuten Pause, damit ein Lauf nicht bei jeder Suche eine halbe Minute wartet
+let gdeltPauseBis = 0;
+async function gdelt(q: string, t: number): Promise<{ artikel: Artikel[]; hinweis?: string }> {
+  if (Date.now() < gdeltPauseBis) return { artikel: [], hinweis: "GDELT übersprungen (kurz vorher nicht erreichbar); ergänzende Quelle" };
+  const such = /sourcelang:/i.test(q) ? q : `${/\sOR\s/.test(q) && !q.trim().startsWith("(") ? `(${q})` : q} sourcelang:english`;
+  const u = `https://api.gdeltproject.org/api/v2/doc/doc?query=${encodeURIComponent(such)}&mode=artlist&format=json&maxrecords=100&timespan=${t}d&sort=hybridrel`;
+  let text = "";
+  try {
+    const r = await fetch(u, { headers: UA, signal: AbortSignal.timeout(15_000) });
+    text = r.ok ? await r.text() : "";
+  } catch (_) { /* unten als Ausfall behandelt */ }
+  if (text.startsWith("{")) {
+    return { artikel: (((JSON.parse(text)?.articles) || []) as Row[]).filter((a) => !gesperrt(String(a.url))).map((a) => ({
+      titel: String(a.title || ""), url: String(a.url), quelle: String(a.domain || ""), datum: String(a.seendate || "").replace(/^(\d{4})(\d{2})(\d{2}).*/, "$1-$2-$3"),
+      sprache: String(a.language || ""), land: a.sourcecountry ? String(a.sourcecountry) : null, text: null, herkunft: "gdelt" })) };
   }
-  return { begriff: q, artikel: [], hinweis: "GDELT antwortet nicht" };
+  if (text.includes("Your search") || text.includes("too short") || text.includes("Invalid")) return { artikel: [], hinweis: "GDELT: " + text.slice(0, 160) };
+  gdeltPauseBis = Date.now() + 15 * 60_000;
+  return { artikel: [], hinweis: "GDELT antwortet nicht (ergänzende Quelle)" };
+}
+export async function news(q: string, tage = 7) {
+  if (q.length < 3 || q.length > 200) return { hinweis: "Suchbegriff 3 bis 200 Zeichen; Wortgruppen in Anführungszeichen, Alternativen mit OR" };
+  const t = Math.min(Math.max(tage, 1), 90);
+  const grenze = new Date(Date.now() - t * 86400_000).toISOString().slice(0, 10);
+  const [z, g] = await Promise.all([zeitungen(), gdelt(q, t)]);
+  const gesehen = new Set<string>();
+  const einmal = (a: Artikel) => {
+    const k = a.titel.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().slice(0, 80);
+    if (!k || gesehen.has(k) || gesehen.has(a.url)) return false;
+    gesehen.add(k); gesehen.add(a.url);
+    return true;
+  };
+  const aus = z.liste.filter((a) => frisch(a, grenze) && passt(`${a.titel} ${a.text || ""}`, q))
+    .sort((x, y) => String(y.datum).localeCompare(String(x.datum))).filter(einmal).slice(0, 25);
+  const breite = g.artikel.filter(einmal).slice(0, Math.max(10, 40 - aus.length));
+  return { begriff: q, tage: t, artikel: [...aus, ...breite], zeitungen: aus.length, gdelt: breite.length,
+    hinweise: [...z.hinweise, g.hinweis].filter(Boolean),
+    regel: "Zuerst grosse Redaktionen (FT, CNBC, MarketWatch, NYT, BBC, Guardian, Economist, Nikkei, NZZ, Handelsblatt; ihre Feeds reichen zwei bis drei Tage zurück), dann GDELT (englisch, oft nicht erreichbar). Für Älteres oder Nischenthemen die Websuche. Schlagzeilen sind Hinweise: als Fakt zitiert wird der Artikel selbst." };
 }
 
 // ------------------------------------------------------------------ SEC-Volltextsuche (Prüfung, nicht Ideensuche)
@@ -373,12 +442,15 @@ const NOTENBANKEN: [string, string][] = [
   ["SNB", "https://www.snb.ch/public/rss/en/pressrel"], ["BoJ", "https://www.boj.or.jp/en/rss/whatsnew.xml"],
   ["BoE", "https://www.bankofengland.co.uk/rss/news"],
 ];
-export function rssEintraege(xml: string): { titel: string; url: string; datum: string }[] {
+export function rssEintraege(xml: string): { titel: string; url: string; datum: string; text: string }[] {
   const feld = (s: string, f: string) => xmlText((new RegExp(`<${f}[^>]*>([\\s\\S]*?)<\\/${f}>`).exec(s)?.[1] || "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")).trim();
-  return [...xml.matchAll(/<item[\s>][\s\S]*?<\/item>/g)].map((m) => {
-    const roh = feld(m[0], "pubDate") || feld(m[0], "dc:date");
+  return [...xml.matchAll(/<(item|entry)[\s>][\s\S]*?<\/\1>/g)].map((m) => {
+    const roh = feld(m[0], "pubDate") || feld(m[0], "dc:date") || feld(m[0], "published") || feld(m[0], "updated");
     const t = Date.parse(roh);
-    return { titel: feld(m[0], "title"), url: feld(m[0], "link"), datum: Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : roh.slice(0, 10) };
+    const link = feld(m[0], "link") || (/<link[^>]*href="([^"]+)"/.exec(m[0])?.[1] ?? "");
+    const text = (feld(m[0], "description") || feld(m[0], "summary")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    return { titel: feld(m[0], "title").replace(/<[^>]+>/g, "").trim(), url: link, text,
+      datum: Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : roh.slice(0, 10) };
   });
 }
 async function notenbanken(tage: number) {
@@ -392,9 +464,9 @@ async function notenbanken(tage: number) {
   return { seit: grenze, mitteilungen: aus, hinweise, regel: "Stufe A. Zitiert wird die Mitteilung selbst (Adresse aus der Liste)." };
 }
 
-// ------------------------------------------------------------------ Termine (Finnhub: Quartalszahlen; Nasdaq: Konjunkturdaten)
+// ------------------------------------------------------------------ Termine (Finnhub: Quartalszahlen; ForexFactory: Konjunkturdaten)
 // Finnhub gratis (Schlüssel finnhub_apikey): Quartalszahlen-Kalender der USA mit Umsatz- und Gewinnschätzung; der Konjunkturkalender
-// ist bei Finnhub kostenpflichtig, darum kommt er vom Nasdaq-Kalender (ohne Schlüssel; fehlt er, steht ein Hinweis da).
+// ist bei Finnhub kostenpflichtig, darum kommt er von ForexFactory (ohne Schlüssel; fehlt er, steht ein Hinweis da).
 export const MIN_UMSATZ_QUARTAL_USD = 1e9;   // grosse Firmen: geschätzter Quartalsumsatz ab 1 Mrd. USD (Finnhub liefert keinen Börsenwert)
 export function finnhubTermine(j: Row): Row[] {
   return (((j?.earningsCalendar) || []) as Row[]).filter((z) => zahl(z.revenueEstimate) >= MIN_UMSATZ_QUARTAL_USD)
@@ -413,23 +485,27 @@ async function termine(tage: number, finnhub: string) {
     if (r && r.ok) quartal = finnhubTermine(await r.json());
     else hinweise.push(`Finnhub antwortet nicht (${r?.status ?? "keine Antwort"})`);
   }
+  // Konjunkturkalender: ForexFactory (Wochendatei, ohne Schlüssel). Nasdaq ist von Supabase aus nicht erreichbar (http2-Fehler,
+  // geprüft 21.12.2026), die Datei für die nächste Woche gibt es nicht mehr: Termine reichen darum bis Sonntag dieser Woche.
   const konjunktur: Row[] = [];
-  const kopf = { ...UA, Accept: "application/json, text/plain, */*", Origin: "https://www.nasdaq.com", Referer: "https://www.nasdaq.com/" };
-  const LAENDER = new Set(["United States", "Euro Zone", "Switzerland", "Japan", "China", "United Kingdom", "Germany"]);
-  for (let i = 0; i < Math.min(t, 10); i++) {
-    const d = new Date(Date.now() + i * 86400_000);
-    if (d.getUTCDay() === 0 || d.getUTCDay() === 6) continue;
-    const tag = d.toISOString().slice(0, 10);
-    const k = await abrufen(`https://api.nasdaq.com/api/calendar/economicevents?date=${tag}`, kopf, 1);
-    if (!k || !k.ok) { hinweise.push("Nasdaq-Konjunkturkalender antwortet nicht; Konjunkturtermine über die Notenbanken und die Websuche"); break; }
-    for (const z of ((((await k.json().catch(() => null))?.data?.rows) || []) as Row[])) {
-      if (LAENDER.has(String(z.country))) konjunktur.push({ datum: tag, zeit: z.gmt, land: z.country, ereignis: z.eventName, prognose: z.consensus || null, vorher: z.previous || null });
+  const WICHTIG = new Set(["High", "Medium"]);
+  const LAND: Record<string, string> = { USD: "USA", EUR: "Eurozone", CHF: "Schweiz", JPY: "Japan", CNY: "China", GBP: "Grossbritannien" };
+  const k = await abrufen("https://nfs.faireconomy.media/ff_calendar_thisweek.json", { ...UA, Accept: "application/json" });
+  if (!k || !k.ok) hinweise.push(`Konjunkturkalender (ForexFactory) antwortet nicht (${k?.status ?? "keine Antwort"}); Konjunkturtermine über die Notenbanken und die Websuche`);
+  else {
+    for (const z of ((await k.json().catch(() => [])) || []) as Row[]) {
+      const d = String(z.date || "");
+      const tag = Number.isFinite(Date.parse(d)) ? new Date(Date.parse(d)).toISOString().slice(0, 10) : d.slice(0, 10);
+      if (!LAND[String(z.country)] || !WICHTIG.has(String(z.impact)) || tag < von || tag > bis) continue;
+      konjunktur.push({ datum: tag, zeit: Number.isFinite(Date.parse(d)) ? new Date(Date.parse(d)).toISOString().slice(11, 16) + " UTC" : null,
+        land: LAND[String(z.country)], ereignis: z.title, wichtigkeit: z.impact === "High" ? "hoch" : "mittel",
+        prognose: z.forecast || null, vorher: z.previous || null });
     }
-    await pause(300);
+    konjunktur.sort((x, y) => String(x.datum).localeCompare(String(y.datum)) || String(x.zeit).localeCompare(String(y.zeit)));
   }
   return { von, bis, quartalszahlen: quartal.slice(0, 80), konjunktur: konjunktur.slice(0, 80), hinweise,
-    url: "https://finnhub.io/docs/api/earnings-calendar",
-    regel: "Stufe C. Quartalszahlen nur von grossen US-Firmen (geschätzter Quartalsumsatz ab 1 Mrd. USD). Termine sind Fahrplan, nie Grund für einen Kandidaten." };
+    url: "https://finnhub.io/docs/api/earnings-calendar", url_konjunktur: "https://www.forexfactory.com/calendar",
+    regel: "Stufe C. Quartalszahlen nur von grossen US-Firmen (geschätzter Quartalsumsatz ab 1 Mrd. USD); Konjunktur nur mittlere und hohe Wichtigkeit, nur diese Woche. Termine sind Fahrplan, nie Grund für einen Kandidaten." };
 }
 
 // ------------------------------------------------------------------ Verteilung
@@ -441,6 +517,7 @@ export async function quellen(url: URL, secKopf: () => Promise<Record<string, st
   if (art === "maerkte") return await maerkte(p("q"));
   if (art === "maerkte_top") return await maerkteTop();
   if (art === "news") return await news(p("q"), tage || 7);
+  if (art === "schlagzeilen") return await schlagzeilen(tage || 2);
   if (art === "edgar") return await edgar(p("q"), p("formen"), tage || 365, await secKopf(), htmlText);
   if (art === "etf") return await etf(p("symbol"), p("sektor"));
   if (art === "aufmerksamkeit") {
@@ -450,5 +527,5 @@ export async function quellen(url: URL, secKopf: () => Promise<Record<string, st
   if (art === "cot") return await cot(p("q"));
   if (art === "notenbanken") return await notenbanken(tage || 14);
   if (art === "termine") return await termine(tage || 10, (await geheim("finnhub_apikey").catch(() => "")).trim());
-  return { hinweis: "art: maerkte, maerkte_top, news, edgar, etf, aufmerksamkeit, cot, notenbanken oder termine" };
+  return { hinweis: "art: maerkte, maerkte_top, schlagzeilen, news, edgar, etf, aufmerksamkeit, cot, notenbanken oder termine" };
 }

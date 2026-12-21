@@ -35,14 +35,15 @@ Die Reihenfolge ist fest: Bestand, Lagebild, Folgerung, Betroffenheit, eingeprei
 | Entscheide und Texte der Notenbanken | Fed, EZB, SNB, BoJ, BoE direkt | `quellen notenbanken` | A |
 | Nächster Zinsschritt, Zölle, Geopolitik, Wahlen | Polymarket und Kalshi | `quellen maerkte "<englischer Begriff>"` | B |
 | Was gerade Geld und Aufmerksamkeit anzieht | Prognosemärkte nach Umsatz 24 h; Wikipedia-Seitenaufrufe | `quellen top`, `quellen aufmerksamkeit <Artikel>` | D |
-| Nachrichtenlage weltweit (65 Sprachen) | GDELT | `quellen news '<Suche>'` | C (Artikel selbst zitieren) |
+| Was die grossen Redaktionen bringen | FT, CNBC, MarketWatch, NYT, BBC, Guardian, Economist, Nikkei Asia, NZZ, Handelsblatt (direkt aus ihren Feeds) | `quellen schlagzeilen` | C (Artikel selbst zitieren) |
+| Nachrichten zu einem Begriff | dieselben Redaktionen (zwei bis drei Tage zurück), dazu GDELT (englisch, oft nicht erreichbar); Älteres über die Websuche | `quellen news '<Suche>'` | C (Artikel selbst zitieren) |
 | Kurse, Sektor- und Länder-ETFs, Rohstoffe, Devisen | Archiv: Massive (US), EZB (Devisen), Yahoo (übrige) | `kurse` | A/B |
 | Welche Firmen zu einem Sektor gehören (Universum) | Bestand der SPDR-ETFs: USA nach Sektor und Branche (z. B. XSD, KRE), Europa nach Sektor mit Branche und Land (STZ, STN, STK …), dazu Welt und Schwellenländer | `quellen etf <Symbol> [--sektor <Branche>]` | A |
 | Zahlen und Bewertung von US-Firmen | SEC XBRL und Einreichungen | `einreichungen` | A |
 | Garantien, Kunden, Lieferanten, Rechtsfälle | SEC-Volltextsuche (Prüfung, nicht Ideensuche) | `quellen edgar '"<Wortgruppe>"'` | A |
 | Insider | Form 4 (Datenfakten in `lage.md`) | – | A |
 | Positionierung der Spekulanten | CFTC Commitments of Traders | `quellen cot "<Markt>"` | B |
-| Quartalszahlen (USA) und Konjunkturdaten der nächsten Tage | Finnhub (Quartalszahlen), Nasdaq-Kalender (Konjunktur) | `quellen termine` | C |
+| Quartalszahlen (USA) und Konjunkturdaten | Finnhub (Quartalszahlen der nächsten Tage), ForexFactory (Konjunktur dieser Woche) | `quellen termine` | C |
 | Branchendaten (Preise, Kapazitäten) | Fachdienste | Websuche des Rechercheurs | C |
 
 Gesperrt als Faktenquelle: Aggregatoren, SEO- und KI-Textseiten (Liste in `werk/recherche.py`, die Prüfung lehnt sie ab) und Kursziele als Begründung.

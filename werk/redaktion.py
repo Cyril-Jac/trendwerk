@@ -523,7 +523,7 @@ def main(argv=None):
     ei.add_argument("--text", action="store_true", help="auch den Text der wichtigen 8-K und 6-K (Tiefenprüfung, offene Calls)")
     ei.add_argument("symbole", nargs="+")
     qu = sub.add_parser("quellen")
-    qu.add_argument("art", choices=["lagebild", "top", "maerkte", "news", "edgar", "etf", "aufmerksamkeit", "cot", "notenbanken", "termine"])
+    qu.add_argument("art", choices=["lagebild", "top", "maerkte", "schlagzeilen", "news", "edgar", "etf", "aufmerksamkeit", "cot", "notenbanken", "termine"])
     qu.add_argument("begriff", nargs="*")
     qu.add_argument("--tage", type=int, default=0)
     qu.add_argument("--formen", default="")
