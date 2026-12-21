@@ -1,0 +1,23 @@
+name: Probe
+on: push
+permissions: {contents: read}
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install -q requests==2.32.3
+          p="python3 werkzeug/quellen_live.py"
+          $p https://polymarket.com/event/next-french-presidential-election "Marine Le Pen" || true
+          $p https://polymarket.com/event/fed-decision-in-january-20260729233815502 "25 bps increase" || true
+          $p https://kalshi.com/markets/kxchipexportlaw || true
+          $p https://kalshi.com/markets/kxfeddecision "Hike 25bps" || true
+          $p https://kalshi.com/markets/kxhormuznorm || true
+          python3 - <<'P'
+          import sys; sys.path.insert(0,'.')
+          from werk import quellen; from werkzeug.quellen_live import hole
+          for s in ("us-x-iran-effective-ceasefire-by-december-31-20261108","will-the-ecb-announce-a-25-bps-increase-at-the-december-2026-meeting"):
+              print(s, hole(quellen.GAMMA+"/markets",{"slug":s})[:1] and "da" or "leer", quellen.treiber_markt(hole,{"slug":s}))
+              print("  geschlossen:", [ (m.get("closed"),m.get("endDate")) for m in hole(quellen.GAMMA+"/markets",{"slug":s,"closed":"true"})])
+          P
