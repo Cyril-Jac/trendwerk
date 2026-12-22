@@ -279,3 +279,11 @@ def test_news_und_schlagzeilen_text(tmp_path):
     assert "**NZZ (Finanzen)**" in md and "- ohne Datum: T · https://www.nzz.ch/t" in md
     p, _ = recherche.ablegen(tmp_path, "schlagzeilen", "", {"zeitungen": {}})
     assert p.name == "schlagzeilen.md"
+
+
+def test_massive_ohne_laufenden_tag_new_york():
+    import datetime as dt
+    from werk import lauf
+    assert lauf.letzte_werktage(dt.date(2026, 12, 21), 5) == ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"]
+    assert "2026-12-21" in lauf.letzte_werktage(dt.date(2026, 12, 22), 5)
+    assert isinstance(lauf.heute_new_york(), dt.date)

@@ -55,6 +55,11 @@ def quellen_schluessel() -> dict:
     return _SCHLUESSEL
 
 
+def heute_new_york() -> dt.date:
+    from zoneinfo import ZoneInfo
+    return dt.datetime.now(ZoneInfo("America/New_York")).date()
+
+
 def letzte_werktage(bis: dt.date, n: int) -> list[str]:
     """Die n letzten Wochentage vor «bis» (US-Feiertage fallen bei Massive einfach leer aus)."""
     aus, d = [], bis
@@ -104,7 +109,9 @@ class Kurse:
             if not schl:
                 self.quellen["massive"]["status"] = "schluessel_fehlt"
                 return self.massive
-            for i, tag in enumerate(letzte_werktage(dt.date.today() + dt.timedelta(days=1), MASSIVE_TAGE)):
+            # Die Gratis-Stufe liefert den laufenden Tag (New Yorker Datum) erst nach Mitternacht New York, davor 403
+            # (geprüft 21./22.12.2026): darum nur abgeschlossene Tage; den jüngsten holt der nächste Lauf, bis dahin gilt Yahoo
+            for i, tag in enumerate(letzte_werktage(heute_new_york(), MASSIVE_TAGE)):
                 if i:
                     time.sleep(13)   # Gratis-Stufe: 5 Aufrufe pro Minute
                 k, grund = massive_tag(tag, schl, sitzung=self.s)
