@@ -31,6 +31,7 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
 import { gesperrt, quellen as quellenHolen } from "./quellen.ts";
+import { eroeffnungAus, fehlenderTag, zusammen } from "./kursluecke.ts";
 
 const SB = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -198,6 +199,16 @@ async function yahoo(symbol: string, tage = 800) {
         zeilen.push({ symbol, datum: d, eroeffnung: n(qq.open?.[i]), hoch: n(qq.high?.[i]), tief: n(qq.low?.[i]), schluss: c / teiler,
           dividende: div[d] || 0, volumen: qq.volume?.[i] ?? null, waehrung, quelle: "yahoo", geholt_at: geholt });
       });
+      const luecke = fehlenderTag(res, laufend, jetzt, NACHLAUF_S);
+      if (luecke) {
+        const h = await fetch(`https://query${1 + i % 2}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=5d&interval=1h`,
+          { headers: KOPF }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+        const eroeffnung = eroeffnungAus(h?.chart?.result?.[0], luecke.datum);
+        const n = (x: number | null) => (x == null ? null : x / teiler);
+        // Ohne Eröffnung bleibt der Tag weg: Ausführungen rechnen mit ihr
+        if (eroeffnung) zeilen.push({ symbol, datum: luecke.datum, eroeffnung: n(eroeffnung), hoch: n(luecke.hoch), tief: n(luecke.tief),
+          schluss: luecke.schluss / teiler, dividende: div[luecke.datum] || 0, volumen: luecke.volumen, waehrung, quelle: "yahoo", geholt_at: geholt });
+      }
       plausibel(zeilen, splits);
       return { waehrung, name: meta.longName || meta.shortName || symbol, kurzname: meta.shortName || null,
         boerse: meta.fullExchangeName || meta.exchangeName, art: meta.instrumentType, zeilen };
@@ -257,7 +268,7 @@ async function kurseHolen(liste: string[], tage = 400) {
           const { error } = await SB.from("zt_kurse").upsert(y.zeilen.slice(i, i + 500), { onConflict: "symbol,datum" });
           if (error) throw new Error(error.message);
         }
-        zeilen = y.zeilen.filter((z) => String(z.datum) >= seit);
+        zeilen = zusammen(zeilen, y.zeilen.filter((z) => String(z.datum) >= seit));
         meta = { ...meta, name: meta.name || y.name, kurzname: meta.kurzname || y.kurzname, waehrung: meta.waehrung || y.waehrung,
           boerse: meta.boerse || y.boerse, art: meta.art || y.art };
         frisch = true;
