@@ -65,6 +65,6 @@ jobs:
       - run: deno check supabase/functions/zeitung/index.ts
         env:
           DENO_NO_PACKAGE_JSON: "1"
-      - run: deno test supabase/functions/zeitung/quellen_test.ts
+      - run: deno test supabase/functions/zeitung/quellen_test.ts supabase/functions/zeitung/kursluecke_test.ts
         env:
           DENO_NO_PACKAGE_JSON: "1"
